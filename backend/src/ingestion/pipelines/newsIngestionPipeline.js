@@ -27,7 +27,7 @@ function isDisallowedTestFeed(sourceId, documentUrl) {
         || ['news.ycombinator.com','hnrss.org'].some(domain=>host===domain||host.endsWith('.'+domain));
 }
 async function fetchPendingExtractions(limit) {
-    const res = await query(`SELECT e.id as "extractionId", e.confidence, e.needs_review as "needsReview", e.text, e.entity,
+    const res = await query(`SELECT e.id as "extractionId", e.confidence, e.needs_review as "needsReview", left(e.text, 4000) as text, e.entity,
             a.id as "artifactId", a.document_url as "documentUrl", a.title, a.published_at as "publishedAt",
             a.source_id as "sourceId"
      FROM scraping.extractions e

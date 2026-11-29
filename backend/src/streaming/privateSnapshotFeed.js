@@ -17,7 +17,7 @@ export async function readAuthorizedSnapshot({database,verifyAccess,token,table,
 // A bounded reconciliation feed for the existing WebSocket transport. It polls
 // only while subscribed, releases each SQL connection after its transaction,
 // and sends changed snapshots. It is not a PostgreSQL change-log/CDC service.
-export function createPrivateSnapshotFeed({readSnapshot,send,close,canSend=()=>true,schedule=setTimeout,cancel=clearTimeout,interval=5000}){
+export function createPrivateSnapshotFeed({readSnapshot,send,close,canSend=()=>true,schedule=setTimeout,cancel=clearTimeout,interval=15000}){
  if(!Number.isInteger(interval)||interval<5000||interval>60000)throw Error('Private feed polling interval must be between five and sixty seconds');
  const subscriptions=new Map();let timer,running=false,closed=false;
  const key=(table,id)=>table+':'+id;

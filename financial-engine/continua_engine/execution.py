@@ -129,7 +129,8 @@ def backtest(bars, req, actions):
         downside=[min(0.0,x) for x in daily_rets]
         dd_sd=math.sqrt(sum(x*x for x in downside)/len(downside))
         if dd_sd>0: sortino=round4((mean_r/dd_sd)*math.sqrt(252))
-    calmar=round4(cagr/result['maxDrawdownPercent']) if cagr is not None and result['maxDrawdownPercent']>0 else None
+    max_dd=rnd(result['maxDrawdownPercent'])
+    calmar=round4(cagr/max_dd) if cagr is not None and max_dd>0 else None
     gross_win=sum(t['returnPercent'] for t in trades if t['returnPercent']>0)
     gross_loss=abs(sum(t['returnPercent'] for t in trades if t['returnPercent']<0))
     profit_factor=round4(gross_win/gross_loss) if gross_loss>0 else (None if gross_win==0 else 99.99)
@@ -163,7 +164,12 @@ def volume_profile(bars,symbol,exchange,start,end,count=24):
                 overlap=max(0,min(b['high'],buckets[i]['priceHigh'])-max(b['low'],buckets[i]['priceLow']))
                 buckets[i]['volume']+=b['volume']*(overlap/span)
     for b in buckets: b['volume']=math.floor(b['volume']+.5)
-    total=sum(b['volume'] for b in buckets);poc=max(range(count),key=lambda i:buckets[i]['volume']);lo=hi=poc;enclosed=buckets[poc]['volume']
+    total=sum(b['volume'] for b in buckets)
+    if total<=0:
+        return {'symbol':symbol,'exchange':exchange,'from':start,'to':end,'buckets':buckets,'pointOfControl':None,
+            'valueAreaLow':None,'valueAreaHigh':None,'totalVolume':0,
+            'caveat':"Approximated from daily OHLCV: each day's volume is spread evenly across that day's high-low range, not from true intraday trade prints. Directionally useful over weeks/months; not a substitute for an intraday profile on a single day."}
+    poc=max(range(count),key=lambda i:buckets[i]['volume']);lo=hi=poc;enclosed=buckets[poc]['volume']
     while enclosed<total*.7 and (lo>0 or hi<count-1):
         below=buckets[lo-1]['volume'] if lo>0 else -1;above=buckets[hi+1]['volume'] if hi<count-1 else -1
         if above>=below: hi+=1;enclosed+=buckets[hi]['volume']

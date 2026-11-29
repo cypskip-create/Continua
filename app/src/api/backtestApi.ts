@@ -1,6 +1,14 @@
 import { continuaFetch } from "./client";
 
-export type BacktestStrategy = "sma_cross" | "ema_cross" | "rsi_reversion";
+export type BacktestStrategy =
+  | "sma_cross"
+  | "ema_cross"
+  | "rsi_reversion"
+  | "macd_cross"
+  | "boll_breakout"
+  | "kdj_cross"
+  | "sar_reversal"
+  | "multi_signal";
 
 export interface BacktestTrade {
   entryDate: string;
@@ -11,6 +19,12 @@ export interface BacktestTrade {
   holdingDays: number;
 }
 
+/** Marked-to-close simulated equity per session (executionSimulation.js). */
+export interface BacktestEquityPoint {
+  date: string;
+  value: number;
+}
+
 export interface BacktestResult {
   symbol: string;
   exchange: string;
@@ -19,6 +33,7 @@ export interface BacktestResult {
   from: string;
   to: string;
   trades: BacktestTrade[];
+  equityCurve?: BacktestEquityPoint[];
   metrics: {
     totalTrades: number;
     winRate: number | null;
@@ -26,14 +41,26 @@ export interface BacktestResult {
     buyHoldReturnPercent: number;
     maxDrawdownPercent: number;
     averageHoldingDays: number | null;
+    annualizedReturnPercent?: number | null;
+    volatilityPercent?: number | null;
+    sharpeRatio?: number | null;
+    sortinoRatio?: number | null;
+    calmarRatio?: number | null;
+    profitFactor?: number | null;
+    expectancyPercent?: number | null;
+    bestTradePercent?: number | null;
+    worstTradePercent?: number | null;
   };
   caveat: string;
-  execution?: {feeBps:number;slippageBps:number;skipped:number;openPosition:boolean};
-  evaluation?: {inSampleReturn:number;outOfSampleReturn:number|null;splitDate:string|null};
+  execution?: { feeBps: number; slippageBps: number; skipped: number; openPosition: boolean };
+  evaluation?: { inSampleReturn: number; outOfSampleReturn: number | null; splitDate: string | null };
 }
 
 export interface BacktestRequest {
-  feeBps?:number;slippageBps?:number;initialCapital?:number;maxVolumeParticipation?:number;
+  feeBps?: number;
+  slippageBps?: number;
+  initialCapital?: number;
+  maxVolumeParticipation?: number;
   exchange?: string;
   symbol: string;
   strategy: BacktestStrategy;

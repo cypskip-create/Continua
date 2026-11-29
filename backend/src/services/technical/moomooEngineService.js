@@ -4,10 +4,13 @@ import { ApiError } from "../../api/middleware/errorHandler.js";
 
 export const MOOMOO_EXTRA_INDICATORS = new Set([
     "WMA", "DEMA", "TEMA", "HMA", "VWMA", "BBI",
-    "BOLL", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT", "VWAP", "NINE",
-    "KDJ", "STOCHRSI", "CCI", "WMSR", "DMI",
+    "BOLL", "BBIBOLL", "BBW", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT",
+    "VWAP", "TWAP", "NINE", "GMMA", "LSMA", "TSF", "CDP", "MIKE",
+    "KDJ", "SLOWKD", "STOCHRSI", "SRSI", "CRSI", "RMI", "CCI", "WMSR", "DMI",
+    "DMA", "CR", "ADTM", "DPO", "ARBR", "DDI", "PRICEOSC", "MI", "SRMI",
+    "FISHER", "ER", "EFI", "EWO", "OSC", "RCI", "SMIE", "SQUEEZE", "RVGI",
     "ROC", "MTM", "TRIX", "BIAS", "AROON", "PSY", "BOP", "CMO", "CHOP", "TSI", "AO",
-    "ATR", "OBV", "MFI", "VR", "RVOL", "EMV", "WVAD", "VOSC", "VOLAT",
+    "ATR", "OBV", "MFI", "VR", "RVOL", "EMV", "WVAD", "VOSC", "VMACD", "VROC", "VRSI", "VSTD", "VOLAT",
 ]);
 
 function lastValid(values) {

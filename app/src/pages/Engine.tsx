@@ -45,15 +45,25 @@ import {AdvancedResearchLab} from '@/components/engine/AdvancedResearchLab';
 import {ForecastNotebook} from '@/components/engine/ForecastNotebook';
 import {LearningResearchDesk} from '@/components/engine/LearningResearchDesk';
 import {FinancialVersionDesk} from '@/components/engine/FinancialVersionDesk';
+import { MoomooTechnicalsStudio, MyLangFormulaStudio } from "@/components/engine/MoomooTechnicalsStudio";
+import { MoomooChipCapitalDesk } from "@/components/engine/MoomooChipCapitalDesk";
+import { MoomooF10Desk } from "@/components/engine/MoomooF10Desk";
+import { MoomooMarketMonitorDesk, StockNotesCard } from "@/components/engine/MoomooMarketMonitorDesk";
+
+const QUICK_NSE_TICKERS = ["SCOM", "EQTY", "KCB", "COOP", "EABL", "ABSA", "SCBK", "BAT"];
 
 const tools = [
   "Briefing",
+  "F10 Deep",
   "Forecast",
   "News",
   "Earnings & Reports",
   "Valuation",
   "Ownership",
   "Technicals",
+  "Chips & Flow",
+  "MyLang Studio",
+  "Market Monitor",
   "Scenario lab",
   "Risk lab",
   "Risk Intelligence",
@@ -80,6 +90,7 @@ const groups: { name: string; tools: Tool[] }[] = [
     name: "Company",
     tools: [
       "Briefing",
+      "F10 Deep",
       "Forecast",
       "News",
       "Earnings & Reports",
@@ -92,7 +103,23 @@ const groups: { name: string; tools: Tool[] }[] = [
   },
   {
     name: "Analysis",
-    tools: ["Evidence", "Technicals", "Scenario lab", "Risk lab", "Risk Intelligence", "Peers", "Macro", "Factors", "Optimization", "Backtesting", "Monte Carlo", "Exposure Graph"],
+    tools: [
+      "Technicals",
+      "Chips & Flow",
+      "MyLang Studio",
+      "Market Monitor",
+      "Backtesting",
+      "Evidence",
+      "Scenario lab",
+      "Risk lab",
+      "Risk Intelligence",
+      "Peers",
+      "Macro",
+      "Factors",
+      "Optimization",
+      "Monte Carlo",
+      "Exposure Graph",
+    ],
   },
   {
     name: "My workspace",
@@ -100,6 +127,10 @@ const groups: { name: string; tools: Tool[] }[] = [
   },
 ];
 const toolHelp: Record<Tool, string> = {
+  "F10 Deep": "Moomoo-grade DuPont 3/5-factor ROE decomposition, operational efficiency, historical valuation bands, and moat health.",
+  "Chips & Flow": "CYQ shareholder cost distribution, profit ratio, 70%/90% concentration bands, and CLV/CMF20 capital inflows.",
+  "MyLang Studio": "Write and execute custom Moomoo-compatible MyLang technical indicator formulas against recorded NSE bars.",
+  "Market Monitor": "Live exchange breadth (ADD/ADR), session price/volume anomalies, and one-click quantitative screener presets.",
   "Monte Carlo": "Simulate source-backed owned portfolio paths, tail losses and explicit stress assumptions.",
   Liquidity: "Inspect reported trading activity, missing observations and hypothetical position capacity.",
   "Exposure Graph": "Explore dated verified relationships separately from hypothetical shock propagation.",
@@ -186,7 +217,7 @@ export default function Engine() {
   );
   const fullEngine = profile?.subscription_plan === "premium_plus";
   const toolAllowed = canUseEngineTool(profile?.subscription_plan, tool);
-  const query = useEngineBundle(symbol,exchange,toolAllowed&&group.name!=='My workspace'&&tool!=='Risk lab'&&tool!=='Risk Intelligence'&&!['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case'].includes(tool),tool==='News');
+  const query = useEngineBundle(symbol,exchange,toolAllowed&&group.name!=='My workspace'&&tool!=='Risk lab'&&tool!=='Risk Intelligence'&&!['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case','Market Monitor'].includes(tool),tool==='News');
   const data = query.data;
   const {
     settings: researchPreferences,
@@ -302,40 +333,63 @@ export default function Engine() {
         ) : (
           <>
             {!fullEngine && <p className="py-4 text-sm text-muted-foreground">Premium includes all company research and the Evidence ledger. Premium Plus adds technical analysis, scenario labs, peer comparisons and personal workspace tools.</p>}
-            <section className="flex items-center justify-between gap-3 border-b border-border/70 py-4">
-              <label className="text-xs text-muted-foreground">
-                Stock · {exchangeMeta.code}
-                <select
-                  aria-label="Engine stock"
-                  value={symbol}
-                  onChange={(event) => {
-                    const next = new URLSearchParams(params);
-                    next.set("symbol", event.target.value);
-                    setParams(next);
-                  }}
-                  className="ml-3 max-w-52 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
-                >
-                  {[
-                    ...new Set([
-                      symbol,
-                      ...instruments.map((item) => item.symbol),
-                    ]),
-                  ].map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
+            <section className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 py-3.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Stock · {exchangeMeta.code}
+                  <select
+                    aria-label="Engine stock"
+                    value={symbol}
+                    onChange={(event) => {
+                      const next = new URLSearchParams(params);
+                      next.set("symbol", event.target.value);
+                      setParams(next);
+                    }}
+                    className="ml-2.5 max-w-52 rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-semibold text-foreground"
+                  >
+                    {[
+                      ...new Set([
+                        symbol,
+                        ...instruments.map((item) => item.symbol),
+                      ]),
+                    ].map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="hidden md:flex items-center gap-1" aria-label="Quick NSE tickers">
+                  {QUICK_NSE_TICKERS.map((tk) => (
+                    <button
+                      key={tk}
+                      type="button"
+                      onClick={() => {
+                        const next = new URLSearchParams(params);
+                        next.set("symbol", tk);
+                        setParams(next);
+                      }}
+                      className={`rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors ${
+                        symbol === tk
+                          ? "bg-[#FF771C]/15 text-[#FF771C]"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`}
+                    >
+                      {tk}
+                    </button>
                   ))}
-                </select>
-              </label>
+                </div>
+              </div>
               <button
                 aria-label="Refresh Engine analysis"
                 onClick={() => void refreshAnalysis()}
                 disabled={refreshing || query.isFetching}
-                className="p-2"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:border-[#FF771C]"
               >
                 <RefreshCw
-                  className={`h-4 w-4 ${refreshing || query.isFetching ? "animate-spin" : ""}`}
+                  className={`h-3.5 w-3.5 ${refreshing || query.isFetching ? "animate-spin text-[#FF771C]" : ""}`}
                 />
+                <span className="hidden sm:inline">Refresh</span>
               </button>
             </section>
             <nav
@@ -374,7 +428,10 @@ export default function Engine() {
                       if(next<0)return; event.preventDefault(); setTool(list[next]);
                       (event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next])?.focus();
                     }}
-                    onClick={() => setTool(item)}
+                    onClick={(event) => {
+                      setTool(item);
+                      event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                    }}
                     className={`min-h-10 shrink-0 rounded-full px-4 text-sm ${tool === item ? "bg-foreground font-semibold text-background" : "text-muted-foreground hover:bg-muted"}`}
                   >
                     {item}
@@ -391,7 +448,7 @@ export default function Engine() {
               <p className="font-semibold flex items-center gap-2">{tool}{["Portfolio", "Preferences"].includes(tool) ? "" : ` · ${symbol}`}<ToolHelp tool={tool} description={toolHelp[tool]}/></p>
               <p className="text-sm text-muted-foreground">{toolHelp[tool]}</p>
             </div>
-            {!toolAllowed ? <section className="py-6 space-y-3"><h3 className="text-lg font-semibold">{tool} is included with Premium Plus</h3><p className="text-sm text-muted-foreground">Your Premium company research and all expanded Fundamentals Forecast details remain available.</p><Link to="/upgrade" className="text-primary font-semibold">Explore Premium Plus →</Link></section> : group.name === "My workspace" || (tool==='Risk lab'||tool==='Risk Intelligence'||['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case'].includes(tool)) ? null : query.isLoading ? (
+            {!toolAllowed ? <section className="py-6 space-y-3"><h3 className="text-lg font-semibold">{tool} is included with Premium Plus</h3><p className="text-sm text-muted-foreground">Your Premium company research and all expanded Fundamentals Forecast details remain available.</p><Link to="/upgrade" className="text-primary font-semibold">Explore Premium Plus →</Link></section> : group.name === "My workspace" || (tool==='Risk lab'||tool==='Risk Intelligence'||['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case','Market Monitor'].includes(tool)) ? null : query.isLoading ? (
               <p role="status" className="py-10 text-sm text-muted-foreground">
                 Preparing your analysis…
               </p>
@@ -462,18 +519,28 @@ export default function Engine() {
                           Focus could not sync. Try again in Preferences.
                         </p>
                       )}
-                      <div className="flex gap-3 overflow-x-auto border-y border-border/70 py-1 text-sm font-semibold text-primary" aria-label="Briefing next steps">
-                        <button className="shrink-0 whitespace-nowrap" onClick={() => setTool("Evidence")}>
+                      <div className="flex gap-3 overflow-x-auto border-y border-border/70 py-2 text-xs font-semibold text-primary scrollbar-hide" aria-label="Briefing next steps">
+                        <button className="shrink-0 whitespace-nowrap rounded-full bg-[#FF771C]/10 px-3 py-1 text-[#FF771C]" onClick={() => setTool("Technicals")}>
+                          Technical Rating &amp; Signals →
+                        </button>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("F10 Deep")}>
+                          F10 DuPont &amp; Bands →
+                        </button>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Chips & Flow")}>
+                          CYQ Chips &amp; Flow →
+                        </button>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Market Monitor")}>
+                          Market Monitor →
+                        </button>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Evidence")}>
                           What changed? →
                         </button>
-                        <button className="shrink-0 whitespace-nowrap" onClick={() => setTool("Monitoring")}>
-                          Monitor {symbol} →
-                        </button>
-                        <button className="shrink-0 whitespace-nowrap" onClick={() => setTool("Journal")}>
-                          Keep research notes →
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Journal")}>
+                          Stock notes →
                         </button>
                       </div>
                       <Briefing data={data} goal={goal} />
+                      <StockNotesCard symbol={symbol} />
                       <BriefingDecisionDesk key={symbol} data={data}/>
                     </>
                   )}
@@ -556,18 +623,38 @@ export default function Engine() {
                       )}
                     </section>
                   )}
+                  {tool === "F10 Deep" && <MoomooF10Desk key={symbol} symbol={symbol} exchange={exchange} />}
+                  {tool === "Chips & Flow" && <MoomooChipCapitalDesk key={symbol} symbol={symbol} exchange={exchange} currency={data.currency} />}
+                  {tool === "MyLang Studio" && <MyLangFormulaStudio key={symbol} symbol={symbol} exchange={exchange} />}
                   {tool === "Ownership" && <OwnershipAuditDesk key={symbol} data={data}/>}
                   {tool === "Technicals" && (
-                    <>
+                    <div className="space-y-6">
+                      <MoomooTechnicalsStudio key={`studio:${symbol}`} symbol={symbol} exchange={exchange} currency={data.currency} />
                       <TechnicalsTab symbol={symbol} currency={data.currency} />
                       <TechnicalResearchDesk key={symbol} symbol={symbol}/>
-                      <button
-                        className="rounded-full bg-foreground px-4 py-2.5 text-sm font-semibold text-background"
-                        onClick={() => setAlertsOpen(true)}
-                      >
-                        Create a custom alert
-                      </button>
-                    </>
+                      <div className="flex flex-wrap gap-3">
+                        <button
+                          className="rounded-full bg-foreground px-4 py-2.5 text-sm font-semibold text-background"
+                          onClick={() => setAlertsOpen(true)}
+                        >
+                          Create a custom alert
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-full border border-[#FF771C]/50 px-4 py-2.5 text-sm font-semibold text-[#FF771C]"
+                          onClick={() => setTool("Chips & Flow")}
+                        >
+                          Open CYQ Chips &amp; Capital Flow →
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-full border border-border px-4 py-2.5 text-sm font-semibold"
+                          onClick={() => setTool("MyLang Studio")}
+                        >
+                          Open MyLang Formula Studio →
+                        </button>
+                      </div>
+                    </div>
                   )}
                   {tool === "Scenario lab" && <><EarningsSensitivityLab key={`sensitivity:${symbol}`} symbol={symbol}/><ScenarioWorkbench key={symbol} symbol={symbol} currency={data.currency}/></>}
                   <div className="flex gap-4 border-t border-border/70 pt-4 text-xs font-semibold text-primary">
@@ -582,6 +669,7 @@ export default function Engine() {
               )
             )}
             {[
+              "Market Monitor",
               "Peers",
               "Portfolio",
               "Events",
@@ -601,15 +689,30 @@ export default function Engine() {
               "Research questions",
             ].includes(tool) && toolAllowed && (
               <div className="py-5">
+                {tool === "Market Monitor" && (
+                  <MoomooMarketMonitorDesk
+                    symbol={symbol}
+                    exchange={exchange}
+                    onSelectSymbol={(sym) => {
+                      const next = new URLSearchParams(params);
+                      next.set("symbol", sym);
+                      next.set("tool", "Technicals");
+                      setParams(next);
+                    }}
+                  />
+                )}
                 {tool === "Risk Intelligence" && <RiskIntelligence exchange={exchange} stockSymbol={symbol}/>}
                 {tool === "Risk lab" && <><EngineRiskLab /><div className="mt-8"><AdvancedResearchLab key={symbol} symbol={symbol}/></div></>}
                 {tool === 'Research questions' && <ForecastNotebook key={`${user?.id}:${symbol}`} symbol={symbol}/>}
                 {tool === "Journal" && (
-                  <ResearchJournal
-                    account={user?.id ?? "guest"}
-                    exchange={exchange}
-                    symbol={symbol}
-                  />
+                  <div className="space-y-6">
+                    <StockNotesCard symbol={symbol} />
+                    <ResearchJournal
+                      account={user?.id ?? "guest"}
+                      exchange={exchange}
+                      symbol={symbol}
+                    />
+                  </div>
                 )}
                 {tool === "Peers" && (
                   <EnginePeersPanel symbol={symbol} exchange={exchange} />

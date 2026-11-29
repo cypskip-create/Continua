@@ -8,17 +8,18 @@ import { ingestionLogRepository } from "../../storage/repositories/ingestionLogR
 import { deadLetterRepository } from "../../storage/repositories/deadLetterRepository.js";
 import { marketEventBus } from "../../streaming/pubsub.js";
 import { logger } from "../../monitoring/logger.js";
+const lastPersistedQuotes = new Map();
+function quoteSignature(q) {
+    return `${q.lastPrice}|${q.open}|${q.high}|${q.low}|${q.previousClose}|${q.volume}|${q.marketCap ?? ''}|${q.timestamp}`;
+}
 export async function runPriceIngestion(adapter, symbols = []) {
     const startedAt = new Date().toISOString();
     const errors = [];
     let accepted = [];
+    let changed = [];
     try {
         const raw = await priceCollector.collectQuotes(adapter, symbols);
         const normalized = raw.map(normalizePrice);
-        // zod's inferred type widens `exchange`/`status` etc. from our literal
-        // union types back to `string` — validateBatch only tells us shape
-        // validity, so we keep working with the original typed `Quote` objects
-        // for anything that passed, rather than the zod-inferred shape.
         const { valid: validShapes, rejected } = validateBatch(QuoteSchema, normalized);
         for (const r of rejected) {
             errors.push(`Quote rejected: ${JSON.stringify(r.issues)}`);
@@ -32,32 +33,44 @@ export async function runPriceIngestion(adapter, symbols = []) {
         const valid = normalized.filter((q) => validSymbols.has(q.securityId));
         for (const quote of valid) {
             accepted.push(quote);
+            const sig = quoteSignature(quote);
+            if (lastPersistedQuotes.get(quote.securityId) !== sig) {
+                changed.push(quote);
+            }
         }
-        if (accepted.length > 0) {
-            await pricesRepository.upsertQuotesBatch(accepted);
-            for (const q of accepted) {
-                await cache.set(CacheKeys.quote(q.exchange, q.symbol), q, 10_000);
+        if (changed.length > 0) {
+            await pricesRepository.upsertQuotesBatch(changed);
+            for (const q of changed) {
+                lastPersistedQuotes.set(q.securityId, quoteSignature(q));
+                await cache.set(CacheKeys.quote(q.exchange, q.symbol), q, 30_000);
                 marketEventBus.publishQuote(q);
+            }
+        }
+        else {
+            // Keep warm memory cache alive without writing unchanged ticks to Neon.
+            for (const q of accepted) {
+                await cache.set(CacheKeys.quote(q.exchange, q.symbol), q, 30_000);
             }
         }
     }
     catch (err) {
-        // Collector exhausted its retries and threw — the whole tick failed for
-        // this adapter. Still record it (dead-letter + ingestion log) instead
-        // of letting the exception erase all trace of the attempt.
         errors.push(`Price collection failed: ${String(err)}`);
         await deadLetterRepository.record({
             exchange: adapter.exchange, dataset: "price", symbol: null,
             payload: { symbols }, error: String(err),
         });
     }
-    await ingestionLogRepository.log({
-        exchange: adapter.exchange, dataset: "price",
-        status: errors.length === 0 ? "success" : (accepted.length > 0 ? "partial" : "failed"),
-        recordCount: accepted.length, errorCount: errors.length,
-        startedAt, finishedAt: new Date().toISOString(),
-        errors: errors.length ? errors.slice(0, 20) : undefined,
-    });
+    // Only write ingestion_logs when quotes actually changed or an error occurred
+    // to avoid spamming Neon with empty 30-second log writes.
+    if (changed.length > 0 || errors.length > 0) {
+        await ingestionLogRepository.log({
+            exchange: adapter.exchange, dataset: "price",
+            status: errors.length === 0 ? "success" : (accepted.length > 0 ? "partial" : "failed"),
+            recordCount: changed.length, errorCount: errors.length,
+            startedAt, finishedAt: new Date().toISOString(),
+            errors: errors.length ? errors.slice(0, 20) : undefined,
+        });
+    }
     if (errors.length)
         logger.warn({ exchange: adapter.exchange, errorCount: errors.length }, "Price ingestion completed with errors");
 }

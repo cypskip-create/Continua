@@ -60,7 +60,7 @@ services:
       # How often the price/index workers poll (ms). Non-default on
       # Railway — same values carried over here.
       - key: PRICE_POLL_INTERVAL_MS
-        value: "30000"
+        value: "60000"
       - key: INDEX_POLL_INTERVAL_MS
         value: "1800000"
       # Deliberately NOT included: DEV_API_KEY. The code (config/env.js)
@@ -100,7 +100,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: NEWS_CRAWL_CRON
-        value: "*/10 * * * *"
+        value: "*/30 * * * *"
       # Same value as continua-backend's DATABASE_URL above — this service
       # only ever touches the `scraping` schema of that same database.
       - key: DATABASE_URL

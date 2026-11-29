@@ -21,6 +21,7 @@ export async function runResearchRefreshOnce() {
     }
 }
 export function startResearchRefreshWorker() {
-    void runResearchRefreshOnce();
+    // Do not run an unthrottled full-exchange recompute on every Render cold start;
+    // the scheduler's freshness-gated bootstrap and 6-hour cron handle refreshes.
     return cron.schedule('37 */6 * * *', () => {void runResearchRefreshOnce();}, {timezone: 'UTC'});
 }

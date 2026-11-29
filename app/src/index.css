@@ -658,12 +658,14 @@ body { overflow-x: clip; }
 
 /* Engine's own tools: flat sections, sourced figures and a compact hierarchy.
    The app's bottom navigation and other pages are deliberately not selected. */
-.engine-workbench main { max-width: 1040px; }
-.engine-workbench .engine-tool-tabs [role="tab"] { font-size: .75rem; min-height: 36px; padding-inline: .9rem; }
-.engine-workbench .engine-tool-tabs [aria-selected="true"] { background: hsl(var(--primary) / .1); color: hsl(var(--primary)); }
+.engine-workbench main { max-width: 1120px; }
+.engine-workbench .engine-tool-tabs { scroll-snap-type: inline proximity; }
+.engine-workbench .engine-tool-tabs [role="tab"] { position: relative; font-size: .75rem; min-height: 36px; padding-inline: .9rem; scroll-snap-align: start; transition: background-color .15s ease, color .15s ease; }
+.engine-workbench .engine-tool-tabs [aria-selected="true"] { background: rgba(255, 119, 28, .12); color: #FF771C; }
+.engine-workbench .engine-tool-tabs [aria-selected="true"]::after { content: ""; position: absolute; inset: auto .75rem 0; border-block-end: 2px solid #FF771C; border-radius: 999px; }
 .engine-tool-finder { padding: .7rem 0; border-bottom: 1px solid hsl(var(--border) / .5); }
 .engine-tool-finder > summary { cursor: pointer; color: hsl(var(--muted-foreground)); font-size: .6875rem; }
-.engine-company-hero { display: flex; justify-content: space-between; gap: 1rem; padding: 0 0 1rem; border-bottom: 1px solid hsl(var(--border) / .5); }
+.engine-company-hero { display: flex; justify-content: space-between; gap: 1rem; padding: 1rem 1.15rem; border: 1px solid hsl(var(--border) / .65); border-radius: 1rem; background: hsl(var(--card) / .45); }
 .engine-company-hero > div { min-width: 0; }
 .engine-kicker { color: hsl(var(--muted-foreground)); font-size: .625rem; }
 .engine-company-hero h2 { font-size: 1.6rem; font-weight: 750; letter-spacing: -.04em; margin: .25rem 0; }

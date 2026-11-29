@@ -3,10 +3,30 @@ import { continuaFetch } from "./client";
 
 export type MoomooIndicatorType =
   | "SMA" | "EMA" | "WMA" | "DEMA" | "TEMA" | "HMA" | "VWMA" | "BBI"
-  | "BOLL" | "KC" | "DC" | "ENE" | "SAR" | "IC" | "ALLIGAT" | "VWAP" | "NINE"
-  | "RSI" | "MACD" | "KDJ" | "STOCHRSI" | "CCI" | "WMSR" | "DMI"
+  | "BOLL" | "BBIBOLL" | "BBW" | "KC" | "DC" | "ENE" | "SAR" | "IC" | "ALLIGAT"
+  | "VWAP" | "TWAP" | "NINE" | "GMMA" | "LSMA" | "TSF" | "CDP" | "MIKE"
+  | "RSI" | "MACD" | "KDJ" | "SLOWKD" | "STOCHRSI" | "SRSI" | "CRSI" | "RMI" | "CCI" | "WMSR" | "DMI"
+  | "DMA" | "CR" | "ADTM" | "DPO" | "ARBR" | "DDI" | "PRICEOSC" | "MI" | "SRMI"
+  | "FISHER" | "ER" | "EFI" | "EWO" | "OSC" | "RCI" | "SMIE" | "SQUEEZE" | "RVGI"
   | "ROC" | "MTM" | "TRIX" | "BIAS" | "AROON" | "PSY" | "BOP" | "CMO" | "CHOP" | "TSI" | "AO"
-  | "ATR" | "OBV" | "MFI" | "VR" | "RVOL" | "EMV" | "WVAD" | "VOSC" | "VOLAT";
+  | "ATR" | "OBV" | "MFI" | "VR" | "RVOL" | "EMV" | "WVAD" | "VOSC" | "VMACD" | "VROC" | "VRSI" | "VSTD" | "VOLAT";
+
+export const MOOMOO_INDICATOR_CATALOG: Record<"Trend & Overlays" | "Momentum & Oscillators" | "Volume & Volatility", MoomooIndicatorType[]> = {
+  "Trend & Overlays": [
+    "SMA", "EMA", "WMA", "DEMA", "TEMA", "HMA", "VWMA", "BBI",
+    "BOLL", "BBIBOLL", "BBW", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT",
+    "VWAP", "TWAP", "NINE", "GMMA", "LSMA", "TSF", "CDP", "MIKE",
+  ],
+  "Momentum & Oscillators": [
+    "RSI", "MACD", "KDJ", "SLOWKD", "STOCHRSI", "SRSI", "CRSI", "RMI", "CCI", "WMSR", "DMI",
+    "DMA", "CR", "ADTM", "DPO", "ARBR", "DDI", "PRICEOSC", "MI", "SRMI",
+    "FISHER", "ER", "EFI", "EWO", "OSC", "RCI", "SMIE", "SQUEEZE", "RVGI",
+    "ROC", "MTM", "TRIX", "BIAS", "AROON", "PSY", "BOP", "CMO", "CHOP", "TSI", "AO",
+  ],
+  "Volume & Volatility": [
+    "ATR", "OBV", "MFI", "VR", "RVOL", "EMV", "WVAD", "VOSC", "VMACD", "VROC", "VRSI", "VSTD", "VOLAT",
+  ],
+};
 
 export interface QuantSignalItem {
   id: string;

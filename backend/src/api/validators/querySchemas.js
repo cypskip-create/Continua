@@ -81,10 +81,13 @@ export const ScreenerQuerySchema = ExchangeQuery.extend({
 export const IndicatorQuerySchema = ExchangeQuery.extend({
     type: z.enum([
         "SMA", "EMA", "WMA", "DEMA", "TEMA", "HMA", "VWMA", "BBI",
-        "BOLL", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT", "VWAP", "NINE",
-        "RSI", "MACD", "KDJ", "STOCHRSI", "CCI", "WMSR", "DMI",
+        "BOLL", "BBIBOLL", "BBW", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT",
+        "VWAP", "TWAP", "NINE", "GMMA", "LSMA", "TSF", "CDP", "MIKE",
+        "RSI", "MACD", "KDJ", "SLOWKD", "STOCHRSI", "SRSI", "CRSI", "RMI", "CCI", "WMSR", "DMI",
+        "DMA", "CR", "ADTM", "DPO", "ARBR", "DDI", "PRICEOSC", "MI", "SRMI",
+        "FISHER", "ER", "EFI", "EWO", "OSC", "RCI", "SMIE", "SQUEEZE", "RVGI",
         "ROC", "MTM", "TRIX", "BIAS", "AROON", "PSY", "BOP", "CMO", "CHOP", "TSI", "AO",
-        "ATR", "OBV", "MFI", "VR", "RVOL", "EMV", "WVAD", "VOSC", "VOLAT",
+        "ATR", "OBV", "MFI", "VR", "RVOL", "EMV", "WVAD", "VOSC", "VMACD", "VROC", "VRSI", "VSTD", "VOLAT",
     ]),
     period: z.coerce.number().int().positive().max(500).optional(),
     fast: z.coerce.number().int().positive().max(500).optional(),

@@ -22,11 +22,12 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/dividends/upcoming` | Public project API key; public market/research data | [corporateActions.routes.js:11](../../backend/src/api/routes/corporateActions.routes.js#L11) |
 | GET | `/earnings/:symbol` | Public project API key; public market/research data | [corporateActions.routes.js:13](../../backend/src/api/routes/corporateActions.routes.js#L13) |
 | GET | `/earnings/recent` | Public project API key; public market/research data | [corporateActions.routes.js:12](../../backend/src/api/routes/corporateActions.routes.js#L12) |
-| GET | `/engine/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:28](../../backend/src/api/routes/engine.routes.js#L28) |
+| GET | `/engine/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:36](../../backend/src/api/routes/engine.routes.js#L36) |
 | POST | `/engine/assistant` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:208](../../backend/src/api/routes/engineWorkbench.routes.js#L208) |
-| GET | `/engine/basic/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:18](../../backend/src/api/routes/engine.routes.js#L18) |
+| GET | `/engine/basic/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:26](../../backend/src/api/routes/engine.routes.js#L26) |
 | POST | `/engine/cash-flows` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:187](../../backend/src/api/routes/engineWorkbench.routes.js#L187) |
 | DELETE | `/engine/cash-flows/:id` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:192](../../backend/src/api/routes/engineWorkbench.routes.js#L192) |
+| GET | `/engine/f10/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:10](../../backend/src/api/routes/engine.routes.js#L10) |
 | GET | `/engine/financial-versions` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:144](../../backend/src/api/routes/engineWorkbench.routes.js#L144) |
 | POST | `/engine/institutional/calculate` | Verified owner; fresh Premium or Plus | [institutional.routes.js:45](../../backend/src/api/routes/institutional.routes.js#L45) |
 | POST | `/engine/institutional/company/:symbol` | Verified owner; fresh Premium or Plus | [institutional.routes.js:40](../../backend/src/api/routes/institutional.routes.js#L40) |
@@ -73,8 +74,8 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/engine/preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:179](../../backend/src/api/routes/engineWorkbench.routes.js#L179) |
 | POST | `/engine/preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:180](../../backend/src/api/routes/engineWorkbench.routes.js#L180) |
 | GET | `/engine/recommendations` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:143](../../backend/src/api/routes/engineWorkbench.routes.js#L143) |
-| GET | `/engine/research-access/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:15](../../backend/src/api/routes/engine.routes.js#L15) |
-| GET | `/engine/risk/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:9](../../backend/src/api/routes/engine.routes.js#L9) |
+| GET | `/engine/research-access/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:23](../../backend/src/api/routes/engine.routes.js#L23) |
+| GET | `/engine/risk/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:17](../../backend/src/api/routes/engine.routes.js#L17) |
 | GET | `/engine/usage` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:207](../../backend/src/api/routes/engineWorkbench.routes.js#L207) |
 | GET | `/financials/:symbol` | Public project API key; public market/research data | [financials.routes.js:33](../../backend/src/api/routes/financials.routes.js#L33) |
 | GET | `/financials/:symbol/collected-research` | Public project API key; public market/research data | [financials.routes.js:11](../../backend/src/api/routes/financials.routes.js#L11) |
@@ -90,7 +91,11 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/historical/:symbol` | Public project API key; public market/research data | [historical.routes.js:9](../../backend/src/api/routes/historical.routes.js#L9) |
 | GET | `/historical/:symbol/performance` | Public project API key; public market/research data | [historical.routes.js:10](../../backend/src/api/routes/historical.routes.js#L10) |
 | GET | `/historical/sparklines` | Public project API key; public market/research data | [historical.routes.js:8](../../backend/src/api/routes/historical.routes.js#L8) |
-| GET | `/indicators/:symbol` | Public project API key; public market/research data | [indicators.routes.js:7](../../backend/src/api/routes/indicators.routes.js#L7) |
+| GET | `/indicators/:symbol` | Public project API key; public market/research data | [indicators.routes.js:12](../../backend/src/api/routes/indicators.routes.js#L12) |
+| POST | `/indicators/:symbol/formula` | Verified owner; fresh Premium or Plus | [indicators.routes.js:11](../../backend/src/api/routes/indicators.routes.js#L11) |
+| GET | `/indicators/:symbol/patterns` | Public project API key; public market/research data | [indicators.routes.js:9](../../backend/src/api/routes/indicators.routes.js#L9) |
+| GET | `/indicators/:symbol/signals` | Public project API key; public market/research data | [indicators.routes.js:8](../../backend/src/api/routes/indicators.routes.js#L8) |
+| GET | `/indicators/:symbol/summary` | Public project API key; public market/research data | [indicators.routes.js:10](../../backend/src/api/routes/indicators.routes.js#L10) |
 | GET | `/indices` | Public project API key; public market/research data | [indices.routes.js:16](../../backend/src/api/routes/indices.routes.js#L16) |
 | GET | `/instruments` | Public project API key; public market/research data | [instruments.routes.js:7](../../backend/src/api/routes/instruments.routes.js#L7) |
 | GET | `/market-research/earnings` | Public project API key; public market/research data | [marketResearch.routes.js:26](../../backend/src/api/routes/marketResearch.routes.js#L26) |
@@ -111,14 +116,17 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/relationships/pending` | Public project API key; public market/research data | [admin.routes.js:29](../../backend/src/api/routes/admin.routes.js#L29) |
 | GET | `/research/:symbol` | Public project API key; public market/research data | [research.routes.js:9](../../backend/src/api/routes/research.routes.js#L9) |
 | GET | `/research/batch` | Public project API key; public market/research data | [research.routes.js:8](../../backend/src/api/routes/research.routes.js#L8) |
-| GET | `/screener` | Public project API key; public market/research data | [screener.routes.js:7](../../backend/src/api/routes/screener.routes.js#L7) |
+| GET | `/screener` | Public project API key; public market/research data | [screener.routes.js:8](../../backend/src/api/routes/screener.routes.js#L8) |
+| GET | `/screener/presets` | Public project API key; public market/research data | [screener.routes.js:7](../../backend/src/api/routes/screener.routes.js#L7) |
 | GET | `/sectors` | Public project API key; public market/research data | [sectors.routes.js:5](../../backend/src/api/routes/sectors.routes.js#L5) |
 | GET | `/securities` | Public project API key; public market/research data | [admin.routes.js:19](../../backend/src/api/routes/admin.routes.js#L19) |
 | GET | `/statistics/:symbol` | Public project API key; public market/research data | [statistics.routes.js:13](../../backend/src/api/routes/statistics.routes.js#L13) |
 | GET | `/valuation/:symbol` | Public project API key; public market/research data | [valuation.routes.js:11](../../backend/src/api/routes/valuation.routes.js#L11) |
 | GET | `/valuation/:symbol/history` | Public project API key; public market/research data | [valuation.routes.js:10](../../backend/src/api/routes/valuation.routes.js#L10) |
 | GET | `/valuation/batch` | Public project API key; public market/research data | [valuation.routes.js:9](../../backend/src/api/routes/valuation.routes.js#L9) |
-| GET | `/volume-profile/:symbol` | Verified owner; fresh Premium or Plus | [volumeProfile.routes.js:8](../../backend/src/api/routes/volumeProfile.routes.js#L8) |
+| GET | `/volume-profile/:symbol` | Verified owner; fresh Premium or Plus | [volumeProfile.routes.js:10](../../backend/src/api/routes/volumeProfile.routes.js#L10) |
+| GET | `/volume-profile/:symbol/capital-flow` | Verified owner; fresh Premium or Plus | [volumeProfile.routes.js:9](../../backend/src/api/routes/volumeProfile.routes.js#L9) |
+| GET | `/volume-profile/:symbol/chips` | Verified owner; fresh Premium or Plus | [volumeProfile.routes.js:8](../../backend/src/api/routes/volumeProfile.routes.js#L8) |
 
 ## Nonliteral and separately mounted surfaces
 

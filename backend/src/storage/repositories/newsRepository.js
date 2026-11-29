@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../db.js";
+import { cache } from "../cache.js";
 import { cleanArticleContent, dedupeNewsItems, isFinancialNews } from "../../domain/newsQuality.js";
 import { newsImpact } from "../../services/research/newsImpact.js";
 import { analyzeNewsIssuers } from "../../services/research/newsRelevance.js";
@@ -33,7 +34,7 @@ function mapRow(row, directory) {
 // useFollowedNews.ts), so this resolves it at read time rather than
 // storing it denormalized and risking it drifting from securities.symbol.
 const SELECT_WITH_SECURITIES = `
-  SELECT n.id::text, n.headline, n.excerpt, max(e.text) as "matchingText", n.article_url as "articleUrl", n.source, n.source_name as "sourceName",
+  SELECT n.id::text, n.headline, n.excerpt, left(max(e.text), 1200) as "matchingText", n.article_url as "articleUrl", n.source, n.source_name as "sourceName",
          n.category, n.image_url as "imageUrl", n.scraped_artifact_id as "scrapedArtifactId", n.scraped_extraction_id as "scrapedExtractionId",
          n.extraction_confidence as "extractionConfidence", n.needs_review as "needsReview", n.published_at as "publishedAt",
          COALESCE(array_agg(DISTINCT nis.security_id) FILTER (WHERE nis.security_id IS NOT NULL), '{}') as "securityIds",
@@ -55,6 +56,13 @@ const TRUSTED_NEWS_FILTER = `
   AND lower(coalesce(n.headline, '') || ' ' || coalesce(n.excerpt, '')) !~
     '(road accident|car crash|bus crash|crash leaves|pilgrims? dead|murder|football|celebrity|entertainment|church service|obituary)'
 `;
+const trackedNewsCacheKeys = new Set();
+async function invalidateNewsCache() {
+    if (!trackedNewsCacheKeys.size) return;
+    const keys = [...trackedNewsCacheKeys];
+    trackedNewsCacheKeys.clear();
+    await Promise.all(keys.map((k) => cache.del(k).catch(() => {})));
+}
 export const newsRepository = {
     /** Repair historical associations without changing article text or dates. */
     async revalidateBatch(afterId = "0", limit = 100) {
@@ -137,25 +145,34 @@ export const newsRepository = {
                 await client.query(`INSERT INTO market.news_item_securities (news_item_id, security_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [newsItemId, securityId]);
             }
         });
+        await invalidateNewsCache();
     },
     async listRecent(limit = 50, category) {
-        const candidateLimit = Math.min(Math.max(limit * 4, 80), 400);
-        const res = category
-            ? await query(`${SELECT_WITH_SECURITIES} WHERE ${TRUSTED_NEWS_FILTER} AND n.category = $2 GROUP BY n.id ORDER BY n.published_at DESC NULLS LAST, n.created_at DESC LIMIT $1`, [candidateLimit, category])
-            : await query(`${SELECT_WITH_SECURITIES} WHERE ${TRUSTED_NEWS_FILTER} GROUP BY n.id ORDER BY n.published_at DESC NULLS LAST, n.created_at DESC LIMIT $1`, [candidateLimit]);
-        const directory = await loadNewsIssuerDirectory("NSE");
-        return dedupeNewsItems(res.rows.map(row => mapRow(row, directory)).filter((item) => isFinancialNews(item.headline, item.excerpt ?? "", item.securityIds.length > 0))).slice(0, limit);
+        const cacheKey = `news:recent:${category ?? "all"}:${limit}`;
+        trackedNewsCacheKeys.add(cacheKey);
+        return cache.getOrSet(cacheKey, 60_000, async () => {
+            const candidateLimit = Math.min(Math.max(limit * 2, 40), 120);
+            const res = category
+                ? await query(`${SELECT_WITH_SECURITIES} WHERE ${TRUSTED_NEWS_FILTER} AND n.category = $2 GROUP BY n.id ORDER BY n.published_at DESC NULLS LAST, n.created_at DESC LIMIT $1`, [candidateLimit, category])
+                : await query(`${SELECT_WITH_SECURITIES} WHERE ${TRUSTED_NEWS_FILTER} GROUP BY n.id ORDER BY n.published_at DESC NULLS LAST, n.created_at DESC LIMIT $1`, [candidateLimit]);
+            const directory = await loadNewsIssuerDirectory("NSE");
+            return dedupeNewsItems(res.rows.map(row => mapRow(row, directory)).filter((item) => isFinancialNews(item.headline, item.excerpt ?? "", item.securityIds.length > 0))).slice(0, limit);
+        });
     },
     async listBySecurity(securityId, limit = 50) {
-        const candidateLimit = 800;
-        const res = await query(`${SELECT_WITH_SECURITIES} WHERE ${TRUSTED_NEWS_FILTER} AND (n.id IN (
+        const cacheKey = `news:security:${securityId}:${limit}`;
+        trackedNewsCacheKeys.add(cacheKey);
+        return cache.getOrSet(cacheKey, 60_000, async () => {
+            const candidateLimit = 180;
+            const res = await query(`${SELECT_WITH_SECURITIES} WHERE ${TRUSTED_NEWS_FILTER} AND (n.id IN (
          SELECT historical.id FROM market.news_items historical
          JOIN market.news_item_securities links ON links.news_item_id=historical.id
-         WHERE links.security_id=$1 ORDER BY historical.published_at DESC NULLS LAST, historical.created_at DESC LIMIT 400)
-       OR n.id IN (SELECT id FROM market.news_items ORDER BY published_at DESC NULLS LAST, created_at DESC LIMIT 400))
+         WHERE links.security_id=$1 ORDER BY historical.published_at DESC NULLS LAST, historical.created_at DESC LIMIT 120)
+       OR n.id IN (SELECT id FROM market.news_items ORDER BY published_at DESC NULLS LAST, created_at DESC LIMIT 60))
        GROUP BY n.id ORDER BY n.published_at DESC NULLS LAST, n.created_at DESC LIMIT $2`, [securityId, candidateLimit]);
-        const directory = await loadNewsIssuerDirectory("NSE");
-        return dedupeNewsItems(res.rows.map(row => mapRow(row, directory)).filter(item => item.securityIds.includes(securityId) && isFinancialNews(item.headline, item.excerpt ?? "", true))).slice(0, limit);
+            const directory = await loadNewsIssuerDirectory("NSE");
+            return dedupeNewsItems(res.rows.map(row => mapRow(row, directory)).filter(item => item.securityIds.includes(securityId) && isFinancialNews(item.headline, item.excerpt ?? "", true))).slice(0, limit);
+        });
     },
     async getById(id) {
         const res = await query(`${SELECT_WITH_SECURITIES.replace("n.excerpt,", "n.excerpt, max(e.text) as content,")}

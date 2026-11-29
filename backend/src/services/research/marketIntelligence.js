@@ -66,7 +66,7 @@ export function analyseMarket(rows) {
         })
         .sort((a, b) => b.changePercent - a.changePercent);
     const anomalies = valid
-        .map((r) => ({ symbol: r.symbol, sector: r.sector, lastPrice: r.lastPrice, changePercent: r.changePercent, signals: detectAnomalies(r) }))
+        .map((r) => ({ symbol: r.symbol, sector: r.sector ?? null, lastPrice: r.lastPrice ?? null, changePercent: r.changePercent, signals: detectAnomalies(r) }))
         .filter((a) => a.signals.length > 0)
         .sort((a, b) => (b.signals.length - a.signals.length) || (Math.abs(b.changePercent) - Math.abs(a.changePercent)))
         .slice(0, 30);

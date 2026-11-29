@@ -707,12 +707,458 @@ def historical_volatility(candles, period=20, trading_days=252):
     return [round4(x * scale) if x is not None else None for x in sd]
 
 
+# ── Extended Moomoo .ftindex Catalog (34 additional equity indicators) ────────
+
+def bbiboll(candles, period=11, width=6.0):
+    _validate_period(period, lo=2)
+    base = bbi(candles)
+    sd = _std_series(base, period, ddof=0)
+    upper = [round4(b + width * s) if b is not None and s is not None else None for b, s in zip(base, sd)]
+    lower = [round4(b - width * s) if b is not None and s is not None else None for b, s in zip(base, sd)]
+    return {"bbi": base, "upper": upper, "lower": lower}
+
+
+def bbw(candles, period=20, width=2.0):
+    return boll(candles, period, width)["bandwidth"]
+
+
+def gmma(candles):
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    return {
+        "short3": _ema_series(c, 3),
+        "short5": _ema_series(c, 5),
+        "short8": _ema_series(c, 8),
+        "short10": _ema_series(c, 10),
+        "short12": _ema_series(c, 12),
+        "short15": _ema_series(c, 15),
+        "long30": _ema_series(c, 30),
+        "long35": _ema_series(c, 35),
+        "long40": _ema_series(c, 40),
+        "long45": _ema_series(c, 45),
+        "long50": _ema_series(c, 50),
+        "long60": _ema_series(c, 60),
+    }
+
+
+def _linreg_value(window, offset=0):
+    n = len(window)
+    if n < 2:
+        return window[-1] if window else None
+    xm = (n - 1) / 2.0
+    ym = sum(window) / n
+    num = sum((i - xm) * (y - ym) for i, y in enumerate(window))
+    den = sum((i - xm) ** 2 for i in range(n))
+    slope = num / den if den != 0 else 0.0
+    intercept = ym - slope * xm
+    return intercept + slope * ((n - 1) + offset)
+
+
+def lsma(candles, period=25):
+    _validate_period(period, lo=2)
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    return [round4(_linreg_value(c[i - period + 1 : i + 1], 0)) if i >= period - 1 else None for i in range(n)]
+
+
+def tsf(candles, period=14):
+    _validate_period(period, lo=2)
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    return [round4(_linreg_value(c[i - period + 1 : i + 1], 1)) if i >= period - 1 else None for i in range(n)]
+
+
+def cdp(candles):
+    _, h, l, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    ah, nh, cdp_v, nl, al = [None] * n, [None] * n, [None] * n, [None] * n, [None] * n
+    for i in range(1, n):
+        pt = h[i - 1] - l[i - 1]
+        mid = (h[i - 1] + l[i - 1] + 2 * c[i - 1]) / 4.0
+        cdp_v[i] = round4(mid)
+        ah[i] = round4(mid + pt)
+        nh[i] = round4(2 * mid - l[i - 1])
+        nl[i] = round4(2 * mid - h[i - 1])
+        al[i] = round4(mid - pt)
+    return {"cdp": cdp_v, "ah": ah, "nh": nh, "nl": nl, "al": al}
+
+
+def mike(candles, period=12):
+    _validate_period(period)
+    _, h, l, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    wr, mr, sr, ws, ms, ss = [None] * n, [None] * n, [None] * n, [None] * n, [None] * n, [None] * n
+    for i in range(period - 1, n):
+        hh = max(h[i - period + 1 : i + 1])
+        ll = min(l[i - period + 1 : i + 1])
+        typ = (h[i] + l[i] + c[i]) / 3.0
+        wr[i] = round4(typ + (typ - ll))
+        mr[i] = round4(typ + (hh - ll))
+        sr[i] = round4(2 * hh - ll)
+        ws[i] = round4(typ - (hh - typ))
+        ms[i] = round4(typ - (hh - ll))
+        ss[i] = round4(2 * ll - hh)
+    return {"wr": wr, "mr": mr, "sr": sr, "ws": ws, "ms": ms, "ss": ss}
+
+
+def twap(candles):
+    o, h, l, c, _ = _extract_ohlcv(candles)
+    out = []
+    cum = 0.0
+    for idx, (op, hi, lo, cl) in enumerate(zip(o, h, l, c), start=1):
+        cum += (op + hi + lo + cl) / 4.0
+        out.append(round4(cum / idx))
+    return out
+
+
+def dma(candles, fast=10, slow=50, signal=10):
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    mf = _sma_series(c, fast)
+    ms = _sma_series(c, slow)
+    dif = [round4(a - b) if a is not None and b is not None else None for a, b in zip(mf, ms)]
+    ama = _sma_series(dif, signal)
+    return {"dif": dif, "ama": ama}
+
+
+def cr(candles, period=26):
+    _validate_period(period)
+    _, h, l, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    mid = [(h[i] + l[i] + c[i]) / 3.0 for i in range(n)]
+    up = [None] + [max(0.0, h[i] - mid[i - 1]) for i in range(1, n)]
+    dn = [None] + [max(0.0, mid[i - 1] - l[i]) for i in range(1, n)]
+    line = [None] * n
+    for i in range(period, n):
+        su = sum(up[i - period + 1 : i + 1])
+        sd = sum(dn[i - period + 1 : i + 1])
+        line[i] = round4(su / sd * 100.0) if sd > 0 else None
+    return {"cr": line, "ma1": _sma_series(line, 5), "ma2": _sma_series(line, 10), "ma3": _sma_series(line, 20)}
+
+
+def adtm(candles, period=23, ma_period=8):
+    _validate_period(period)
+    o, h, l, _, _ = _extract_ohlcv(candles)
+    n = len(o)
+    dtm, dbm = [0.0] * n, [0.0] * n
+    for i in range(1, n):
+        if o[i] > o[i - 1]:
+            dtm[i] = max(h[i] - o[i], o[i] - o[i - 1])
+        elif o[i] < o[i - 1]:
+            dbm[i] = max(o[i] - l[i], o[i - 1] - o[i])
+    line = [None] * n
+    for i in range(period, n):
+        stm = sum(dtm[i - period + 1 : i + 1])
+        sbm = sum(dbm[i - period + 1 : i + 1])
+        if stm > sbm and stm > 0:
+            line[i] = round4((stm - sbm) / stm)
+        elif stm < sbm and sbm > 0:
+            line[i] = round4((stm - sbm) / sbm)
+        else:
+            line[i] = 0.0
+    return {"adtm": line, "maadtm": _sma_series(line, ma_period)}
+
+
+def dpo(candles, period=20, ma_period=6):
+    _validate_period(period, lo=2)
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    ma = _sma_series(c, period)
+    shift = period // 2 + 1
+    n = len(c)
+    line = [round4(c[i] - ma[i - shift]) if i >= shift and ma[i - shift] is not None else None for i in range(n)]
+    return {"dpo": line, "madpo": _sma_series(line, ma_period)}
+
+
+def arbr(candles, period=26):
+    _validate_period(period)
+    o, h, l, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    ar, br = [None] * n, [None] * n
+    for i in range(period, n):
+        ho = sum(max(0.0, h[j] - o[j]) for j in range(i - period + 1, i + 1))
+        ol = sum(max(0.0, o[j] - l[j]) for j in range(i - period + 1, i + 1))
+        ar[i] = round4(ho / ol * 100.0) if ol > 0 else None
+        hc = sum(max(0.0, h[j] - c[j - 1]) for j in range(i - period + 1, i + 1))
+        cl = sum(max(0.0, c[j - 1] - l[j]) for j in range(i - period + 1, i + 1))
+        br[i] = round4(hc / cl * 100.0) if cl > 0 else None
+    return {"ar": ar, "br": br}
+
+
+def ddi(candles, period=13, smooth=30, signal=5):
+    _validate_period(period)
+    _, h, l, _, _ = _extract_ohlcv(candles)
+    n = len(h)
+    dmz, dmf = [0.0] * n, [0.0] * n
+    for i in range(1, n):
+        delta = max(abs(h[i] - h[i - 1]), abs(l[i] - l[i - 1]))
+        if h[i] + l[i] > h[i - 1] + l[i - 1]:
+            dmz[i] = delta
+        elif h[i] + l[i] < h[i - 1] + l[i - 1]:
+            dmf[i] = delta
+    line = [None] * n
+    for i in range(period, n):
+        sz = sum(dmz[i - period + 1 : i + 1])
+        sf = sum(dmf[i - period + 1 : i + 1])
+        tot = sz + sf
+        line[i] = round4((sz - sf) / tot) if tot > 0 else 0.0
+    addi = _rma_series(line, min(smooth, max(2, period)))
+    ad = _sma_series(addi, signal)
+    return {"ddi": line, "addi": addi, "ad": ad}
+
+
+def priceosc(candles, fast=12, slow=26):
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    mf = _sma_series(c, fast)
+    ms = _sma_series(c, slow)
+    return [round4((a - b) / a * 100.0) if a is not None and b is not None and a != 0 else None for a, b in zip(mf, ms)]
+
+
+def mass_index(candles, ema_period=9, sum_period=25):
+    _validate_period(ema_period)
+    _validate_period(sum_period)
+    _, h, l, _, _ = _extract_ohlcv(candles)
+    hl = [hi - lo for hi, lo in zip(h, l)]
+    e1 = _ema_series(hl, ema_period)
+    e2 = _ema_series(e1, ema_period)
+    ratio = [a / b if a is not None and b is not None and b != 0 else None for a, b in zip(e1, e2)]
+    n = len(ratio)
+    out = [None] * n
+    for i in range(sum_period - 1, n):
+        win = ratio[i - sum_period + 1 : i + 1]
+        if any(x is None for x in win):
+            continue
+        out[i] = round4(sum(win))
+    return out
+
+
+def srmi(candles, period=9):
+    _validate_period(period)
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    out = [None] * len(c)
+    for i in range(period, len(c)):
+        denom = max(c[i], c[i - period])
+        out[i] = round4((c[i] - c[i - period]) / denom) if denom > 0 else 0.0
+    return out
+
+
+def fisher_transform(candles, period=9):
+    _validate_period(period)
+    _, h, l, _, _ = _extract_ohlcv(candles)
+    med = [(hi + lo) / 2.0 for hi, lo in zip(h, l)]
+    n = len(med)
+    fish, trig = [None] * n, [None] * n
+    val = 0.0
+    prev_f = 0.0
+    for i in range(period - 1, n):
+        win = med[i - period + 1 : i + 1]
+        hi, lo = max(win), min(win)
+        raw = 0.0 if hi == lo else 2.0 * ((med[i] - lo) / (hi - lo) - 0.5)
+        val = max(-0.999, min(0.999, 0.33 * raw + 0.67 * val))
+        cur_f = 0.5 * math.log((1.0 + val) / (1.0 - val)) + 0.5 * prev_f
+        fish[i] = round4(cur_f)
+        trig[i] = round4(prev_f) if i > period - 1 else None
+        prev_f = cur_f
+    return {"fisher": fish, "trigger": trig}
+
+
+def elder_ray(candles, period=13):
+    _validate_period(period)
+    _, h, l, c, _ = _extract_ohlcv(candles)
+    ema_c = _ema_series(c, period)
+    bull = [round4(hi - e) if e is not None else None for hi, e in zip(h, ema_c)]
+    bear = [round4(lo - e) if e is not None else None for lo, e in zip(l, ema_c)]
+    return {"bullPower": bull, "bearPower": bear}
+
+
+def elder_force_index(candles, period=13):
+    _validate_period(period)
+    _, _, _, c, v = _extract_ohlcv(candles)
+    raw = [None] + [(c[i] - c[i - 1]) * v[i] for i in range(1, len(c))]
+    return _ema_series(raw, period)
+
+
+def elliott_wave_osc(candles, fast=5, slow=35):
+    return awesome_oscillator(candles, fast, slow)
+
+
+def osc(candles, period=10, ma_period=6):
+    _validate_period(period)
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    ma = _sma_series(c, period)
+    line = [round4(cl - m) if m is not None else None for cl, m in zip(c, ma)]
+    return {"osc": line, "maosc": _sma_series(line, ma_period)}
+
+
+def rci(candles, period=9):
+    _validate_period(period, lo=2)
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    out = [None] * n
+    denom = period * (period * period - 1)
+    for i in range(period - 1, n):
+        win = c[i - period + 1 : i + 1]
+        # Rank descending (1 = highest), ties get average rank
+        sorted_vals = sorted(win, reverse=True)
+        d2 = 0.0
+        for idx, price in enumerate(win):
+            time_rank = period - idx
+            first = sorted_vals.index(price) + 1
+            count = sorted_vals.count(price)
+            price_rank = first + (count - 1) / 2.0
+            d2 += (time_rank - price_rank) ** 2
+        out[i] = round4((1.0 - 6.0 * d2 / denom) * 100.0)
+    return out
+
+
+def rmi(candles, period=14, momentum=4):
+    _validate_period(period)
+    _validate_period(momentum)
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    gains = [None] * n
+    losses = [None] * n
+    for i in range(momentum, n):
+        diff = c[i] - c[i - momentum]
+        gains[i] = max(diff, 0.0)
+        losses[i] = max(-diff, 0.0)
+    ag = _rma_series(gains, period)
+    al = _rma_series(losses, period)
+    out = [None] * n
+    for i in range(n):
+        if ag[i] is None or al[i] is None:
+            continue
+        if ag[i] + al[i] == 0:
+            out[i] = 50.0
+        elif al[i] == 0:
+            out[i] = 100.0
+        else:
+            out[i] = round4(100.0 - 100.0 / (1.0 + ag[i] / al[i]))
+    return out
+
+
+def smie(candles, long_period=20, short_period=5, signal_period=5):
+    return tsi(candles, long_period, short_period, signal_period)
+
+
+def squeeze(candles, period=20, bb_mult=2.0, kc_mult=1.5):
+    bb = boll(candles, period, bb_mult)
+    kc = keltner_channel(candles, period, kc_mult)
+    _, h, l, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    on = [None] * n
+    mom = [None] * n
+    delta = [None] * n
+    for i in range(period - 1, n):
+        if None not in (bb["upper"][i], bb["lower"][i], kc["upper"][i], kc["lower"][i]):
+            on[i] = bool(bb["lower"][i] > kc["lower"][i] and bb["upper"][i] < kc["upper"][i])
+        hh = max(h[i - period + 1 : i + 1])
+        ll = min(l[i - period + 1 : i + 1])
+        mid_dc = (hh + ll) / 2.0
+        sma_c = sum(c[i - period + 1 : i + 1]) / period
+        delta[i] = c[i] - (mid_dc + sma_c) / 2.0
+    for i in range(2 * period - 2, n):
+        win = delta[i - period + 1 : i + 1]
+        if any(x is None for x in win):
+            continue
+        mom[i] = round4(_linreg_value(win, 0))
+    return {"squeezeOn": on, "momentum": mom}
+
+
+def connors_rsi(candles, rsi_period=3, streak_period=2, rank_period=100):
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    r3 = base_ind.rsi(candles, rsi_period)
+    streak = [0.0] * n
+    for i in range(1, n):
+        if c[i] > c[i - 1]:
+            streak[i] = streak[i - 1] + 1.0 if streak[i - 1] > 0 else 1.0
+        elif c[i] < c[i - 1]:
+            streak[i] = streak[i - 1] - 1.0 if streak[i - 1] < 0 else -1.0
+    streak_candles = [{"close": s} for s in streak]
+    sr = base_ind.rsi(streak_candles, streak_period)
+    roc1 = [None] + [(c[i] - c[i - 1]) / c[i - 1] * 100.0 if c[i - 1] != 0 else 0.0 for i in range(1, n)]
+    eff_rank = min(rank_period, max(5, n - 1))
+    out = [None] * n
+    for i in range(eff_rank, n):
+        if r3[i] is None or sr[i] is None or roc1[i] is None:
+            continue
+        prev_rocs = [x for x in roc1[i - eff_rank : i] if x is not None]
+        if not prev_rocs:
+            continue
+        pr = sum(1 for x in prev_rocs if x < roc1[i]) / len(prev_rocs) * 100.0
+        out[i] = round4((r3[i] + sr[i] + pr) / 3.0)
+    return out
+
+
+def slow_kd(candles, period=9, k_smooth=3, d_smooth=3):
+    res = kdj(candles, period, k_smooth, d_smooth)
+    slow_k = _sma_series(res["k"], k_smooth)
+    slow_d = _sma_series(slow_k, d_smooth)
+    return {"k": slow_k, "d": slow_d}
+
+
+def rvgi(candles, period=10):
+    _validate_period(period)
+    o, h, l, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    num, den = [None] * n, [None] * n
+    for i in range(3, n):
+        co = [(c[j] - o[j]) for j in range(i - 3, i + 1)]
+        hl = [(h[j] - l[j]) for j in range(i - 3, i + 1)]
+        num[i] = (co[3] + 2 * co[2] + 2 * co[1] + co[0]) / 6.0
+        den[i] = (hl[3] + 2 * hl[2] + 2 * hl[1] + hl[0]) / 6.0
+    rvi = [None] * n
+    for i in range(period + 2, n):
+        sn = sum(num[i - period + 1 : i + 1])
+        sd = sum(den[i - period + 1 : i + 1])
+        rvi[i] = round4(sn / sd) if sd != 0 else 0.0
+    sig = [None] * n
+    for i in range(period + 5, n):
+        win = rvi[i - 3 : i + 1]
+        if any(x is None for x in win):
+            continue
+        sig[i] = round4((win[3] + 2 * win[2] + 2 * win[1] + win[0]) / 6.0)
+    return {"rvgi": rvi, "signal": sig}
+
+
+def vmacd(candles, fast=12, slow=26, signal=9):
+    _, _, _, _, v = _extract_ohlcv(candles)
+    ef = _ema_series(v, fast)
+    es = _ema_series(v, slow)
+    dif = [round4(a - b) if a is not None and b is not None else None for a, b in zip(ef, es)]
+    dea = _ema_series(dif, signal)
+    hist = [round4(a - b) if a is not None and b is not None else None for a, b in zip(dif, dea)]
+    return {"macd": dif, "signal": dea, "histogram": hist}
+
+
+def vroc(candles, period=12):
+    _validate_period(period)
+    _, _, _, _, v = _extract_ohlcv(candles)
+    return [
+        round4((v[i] - v[i - period]) / v[i - period] * 100.0) if i >= period and v[i - period] > 0 else None
+        for i in range(len(v))
+    ]
+
+
+def vrsi(candles, period=14):
+    _validate_period(period)
+    _, _, _, _, v = _extract_ohlcv(candles)
+    return base_ind.rsi([{"close": x} for x in v], period)
+
+
+def vstd(candles, period=10):
+    _validate_period(period)
+    _, _, _, _, v = _extract_ohlcv(candles)
+    return _std_series(v, period, ddof=0)
+
+
 SUPPORTED_INDICATORS = (
     "SMA", "EMA", "WMA", "DEMA", "TEMA", "HMA", "VWMA", "BBI",
-    "BOLL", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT", "VWAP", "NINE",
-    "RSI", "MACD", "KDJ", "STOCHRSI", "CCI", "WMSR", "DMI",
+    "BOLL", "BBIBOLL", "BBW", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT",
+    "VWAP", "TWAP", "NINE", "GMMA", "LSMA", "TSF", "CDP", "MIKE",
+    "RSI", "MACD", "KDJ", "SLOWKD", "STOCHRSI", "SRSI", "CRSI", "RMI", "CCI", "WMSR", "DMI",
+    "DMA", "CR", "ADTM", "DPO", "ARBR", "DDI", "PRICEOSC", "MI", "SRMI",
+    "FISHER", "ER", "EFI", "EWO", "OSC", "RCI", "SMIE", "SQUEEZE", "RVGI",
     "ROC", "MTM", "TRIX", "BIAS", "AROON", "PSY", "BOP", "CMO", "CHOP", "TSI", "AO",
-    "ATR", "OBV", "MFI", "VR", "RVOL", "EMV", "WVAD", "VOSC", "VOLAT",
+    "ATR", "OBV", "MFI", "VR", "RVOL", "EMV", "WVAD", "VOSC", "VMACD", "VROC", "VRSI", "VSTD", "VOLAT",
 )
 
 
@@ -728,6 +1174,8 @@ def compute_indicator(candles, indicator_type, params=None):
     if t == "VWMA": return vwma(candles, int(params.get("period", 20)))
     if t == "BBI": return bbi(candles)
     if t == "BOLL": return boll(candles, int(params.get("period", 20)), float(params.get("width", 2.0)))
+    if t == "BBIBOLL": return bbiboll(candles, int(params.get("period", 11)), float(params.get("width", 6.0)))
+    if t == "BBW": return bbw(candles, int(params.get("period", 20)), float(params.get("width", 2.0)))
     if t == "KC": return keltner_channel(candles, int(params.get("period", 20)), float(params.get("mult", 2.0)))
     if t == "DC": return donchian_channel(candles, int(params.get("period", 20)))
     if t == "ENE": return envelope(candles, int(params.get("period", 10)))
@@ -735,14 +1183,41 @@ def compute_indicator(candles, indicator_type, params=None):
     if t == "IC": return ichimoku(candles, int(params.get("tenkan", 9)), int(params.get("kijun", 26)), int(params.get("senkouB", 52)))
     if t == "ALLIGAT": return alligator(candles)
     if t == "VWAP": return vwap(candles)
+    if t == "TWAP": return twap(candles)
     if t == "NINE": return td_sequential_nine(candles)
+    if t == "GMMA": return gmma(candles)
+    if t == "LSMA": return lsma(candles, int(params.get("period", 25)))
+    if t == "TSF": return tsf(candles, int(params.get("period", 14)))
+    if t == "CDP": return cdp(candles)
+    if t == "MIKE": return mike(candles, int(params.get("period", 12)))
     if t == "RSI": return base_ind.rsi(candles, int(params.get("period", 14)))
     if t == "MACD": return base_ind.macd(candles, int(params.get("fast", 12)), int(params.get("slow", 26)), int(params.get("signal", 9)))
     if t == "KDJ": return kdj(candles, int(params.get("period", 9)), int(params.get("m1", 3)), int(params.get("m2", 3)))
-    if t == "STOCHRSI": return stoch_rsi(candles, int(params.get("period", 14)), int(params.get("stochPeriod", 14)))
+    if t == "SLOWKD": return slow_kd(candles, int(params.get("period", 9)), int(params.get("m1", 3)), int(params.get("m2", 3)))
+    if t in ("STOCHRSI", "SRSI"): return stoch_rsi(candles, int(params.get("period", 14)), int(params.get("stochPeriod", 14)))
+    if t == "CRSI": return connors_rsi(candles, int(params.get("fast", 3)), int(params.get("signal", 2)), int(params.get("period", 100)))
+    if t == "RMI": return rmi(candles, int(params.get("period", 14)), int(params.get("signal", 4)))
     if t == "CCI": return cci(candles, int(params.get("period", 14)))
     if t == "WMSR": return williams_r(candles, int(params.get("period", 14)))
     if t == "DMI": return dmi(candles, int(params.get("period", 14)), int(params.get("adxPeriod", 14)))
+    if t == "DMA": return dma(candles, int(params.get("fast", 10)), int(params.get("slow", 50)), int(params.get("signal", 10)))
+    if t == "CR": return cr(candles, int(params.get("period", 26)))
+    if t == "ADTM": return adtm(candles, int(params.get("period", 23)), int(params.get("signal", 8)))
+    if t == "DPO": return dpo(candles, int(params.get("period", 20)), int(params.get("signal", 6)))
+    if t == "ARBR": return arbr(candles, int(params.get("period", 26)))
+    if t == "DDI": return ddi(candles, int(params.get("period", 13)), int(params.get("slow", 30)), int(params.get("signal", 5)))
+    if t == "PRICEOSC": return priceosc(candles, int(params.get("fast", 12)), int(params.get("slow", 26)))
+    if t == "MI": return mass_index(candles, int(params.get("fast", 9)), int(params.get("period", 25)))
+    if t == "SRMI": return srmi(candles, int(params.get("period", 9)))
+    if t == "FISHER": return fisher_transform(candles, int(params.get("period", 9)))
+    if t == "ER": return elder_ray(candles, int(params.get("period", 13)))
+    if t == "EFI": return elder_force_index(candles, int(params.get("period", 13)))
+    if t == "EWO": return elliott_wave_osc(candles, int(params.get("fast", 5)), int(params.get("slow", 35)))
+    if t == "OSC": return osc(candles, int(params.get("period", 10)), int(params.get("signal", 6)))
+    if t == "RCI": return rci(candles, int(params.get("period", 9)))
+    if t == "SMIE": return smie(candles, int(params.get("slow", 20)), int(params.get("fast", 5)), int(params.get("signal", 5)))
+    if t == "SQUEEZE": return squeeze(candles, int(params.get("period", 20)), float(params.get("width", 2.0)))
+    if t == "RVGI": return rvgi(candles, int(params.get("period", 10)))
     if t == "ROC": return roc(candles, int(params.get("period", 12)))
     if t == "MTM": return mtm(candles, int(params.get("period", 12)), int(params.get("signal", 6)))
     if t == "TRIX": return trix(candles, int(params.get("period", 12)), int(params.get("signal", 9)))
@@ -762,5 +1237,9 @@ def compute_indicator(candles, indicator_type, params=None):
     if t == "EMV": return emv(candles, int(params.get("period", 14)), int(params.get("signal", 9)))
     if t == "WVAD": return wvad(candles, int(params.get("period", 24)))
     if t == "VOSC": return vosc(candles, int(params.get("fast", 12)), int(params.get("slow", 26)))
+    if t == "VMACD": return vmacd(candles, int(params.get("fast", 12)), int(params.get("slow", 26)), int(params.get("signal", 9)))
+    if t == "VROC": return vroc(candles, int(params.get("period", 12)))
+    if t == "VRSI": return vrsi(candles, int(params.get("period", 14)))
+    if t == "VSTD": return vstd(candles, int(params.get("period", 10)))
     if t == "VOLAT": return historical_volatility(candles, int(params.get("period", 20)))
     raise ValueError(f"unsupported_indicator:{t}")

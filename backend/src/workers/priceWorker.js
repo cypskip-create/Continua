@@ -31,8 +31,9 @@ import { logger } from "../monitoring/logger.js";
  * clobber a real company name/sector the fundamentals pipeline already
  * populated with this adapter's placeholder (symbol-as-name, "Unknown"
  * sector) version. */
+const seededExchanges = new Set();
 async function ensureListingsSeeded(adapter) {
-    if (!adapter.listSecuritiesWithCompanies)
+    if (!adapter.listSecuritiesWithCompanies || seededExchanges.has(adapter.exchange))
         return;
     let entries;
     try {
@@ -42,26 +43,26 @@ async function ensureListingsSeeded(adapter) {
         logger.warn({ exchange: adapter.exchange, err }, "Failed to enumerate listings for seeding — skipping this pass");
         return;
     }
+    const existingRows = await securitiesRepository.listByExchange(adapter.exchange).catch(() => []);
+    const existingSymbols = new Set(existingRows.map((s) => s.symbol));
     for (const { security, company, sector } of entries) {
-        const existing = await securitiesRepository.getBySymbol(adapter.exchange, security.symbol).catch(() => null);
-        if (existing)
+        if (existingSymbols.has(security.symbol))
             continue;
         try {
-            // Reuse an existing sector row by NAME if one already exists (see
-            // getSectorByName's doc comment) — only create a new sector row
-            // when the name is genuinely not present yet.
             const existingSector = await securitiesRepository.getSectorByName(sector.name);
             const resolvedSectorId = existingSector?.id ?? sector.id;
             if (!existingSector)
                 await securitiesRepository.upsertSector(sector);
             await securitiesRepository.upsertCompany({ ...company, sectorId: resolvedSectorId });
             await securitiesRepository.upsertSecurity(security);
+            existingSymbols.add(security.symbol);
             logger.info({ exchange: adapter.exchange, symbol: security.symbol }, "Seeded bare-bones security listing (no fundamentals yet)");
         }
         catch (err) {
             logger.warn({ exchange: adapter.exchange, symbol: security.symbol, err }, "Failed to seed security listing");
         }
     }
+    seededExchanges.add(adapter.exchange);
 }
 let intervalHandle = null;
 /** One full pass over every active symbol on every registered exchange.

@@ -1,6 +1,15 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useState } from "react";
 import { Loader2, TrendingUp, TrendingDown, Minus, Play } from "lucide-react";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -173,13 +182,18 @@ const STRATEGY_LABELS: Record<BacktestStrategy, string> = {
   sma_cross: "SMA Crossover",
   ema_cross: "EMA Crossover",
   rsi_reversion: "RSI Mean-Reversion",
+  macd_cross: "MACD Signal Cross",
+  boll_breakout: "Bollinger Breakout",
+  kdj_cross: "KDJ Golden/Death Cross",
+  sar_reversal: "Parabolic SAR Reversal",
+  multi_signal: "Multi-Signal Confluence",
 };
 
 function BacktesterSection({ symbol }: { symbol: string }) {
   const [strategy, setStrategy] = useState<BacktestStrategy>("sma_cross");
   const [months, setMonths] = useState(12);
-  const [feeBps,setFeeBps]=useState(20);
-  const [slippageBps,setSlippageBps]=useState(10);
+  const [feeBps, setFeeBps] = useState(20);
+  const [slippageBps, setSlippageBps] = useState(10);
   const { runBacktest, result, isRunning, isError, error } = useBacktest();
 
   const handleRun = () => {
@@ -189,10 +203,43 @@ function BacktesterSection({ symbol }: { symbol: string }) {
     runBacktest({ symbol, strategy, feeBps, slippageBps, from: from.toISOString(), to: to.toISOString() });
   };
 
+  const equityPoints = (result?.equityCurve ?? [])
+    .filter((pt) => Number.isFinite(pt.value))
+    .map((pt) => ({ date: String(pt.date).slice(0, 10), equity: pt.value }));
+
   return (
-    <div>
-      <Eyebrow>Strategy Backtester</Eyebrow><div className="flex flex-wrap gap-3 py-3 text-xs"><label>Fee (basis points)<input aria-label="Backtest fee basis points" className="ml-2 w-16 border border-border bg-background rounded px-2 py-1" type="number" min={0} max={500} value={feeBps} onChange={e=>setFeeBps(Number(e.target.value))}/></label><label>Slippage (basis points)<input aria-label="Backtest slippage basis points" className="ml-2 w-16 border border-border bg-background rounded px-2 py-1" type="number" min={0} max={500} value={slippageBps} onChange={e=>setSlippageBps(Number(e.target.value))}/></label></div>
-      <div className="border-t border-border/60 pt-3 space-y-3">
+    <div className="rounded-2xl border border-border/70 bg-card/40 p-4 sm:p-5">
+      <p className="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-[#FF771C]">
+        Moomoo Quant Backtest Engine
+      </p>
+      <Eyebrow>8-Strategy Quant Backtester</Eyebrow>
+      <div className="flex flex-wrap gap-3 py-2 text-xs">
+        <label className="text-muted-foreground">
+          Fee (bps)
+          <input
+            aria-label="Backtest fee basis points"
+            className="ml-2 w-16 rounded border border-border bg-background px-2 py-1 text-foreground tabular-nums"
+            type="number"
+            min={0}
+            max={500}
+            value={feeBps}
+            onChange={(e) => setFeeBps(Number(e.target.value))}
+          />
+        </label>
+        <label className="text-muted-foreground">
+          Slippage (bps)
+          <input
+            aria-label="Backtest slippage basis points"
+            className="ml-2 w-16 rounded border border-border bg-background px-2 py-1 text-foreground tabular-nums"
+            type="number"
+            min={0}
+            max={500}
+            value={slippageBps}
+            onChange={(e) => setSlippageBps(Number(e.target.value))}
+          />
+        </label>
+      </div>
+      <div className="border-t border-border/60 pt-3 space-y-4">
         <div className="flex items-center gap-2">
           <Select value={strategy} onValueChange={(v) => setStrategy(v as BacktestStrategy)}>
             <SelectTrigger className="h-9 text-xs flex-1"><SelectValue /></SelectTrigger>
@@ -205,32 +252,154 @@ function BacktesterSection({ symbol }: { symbol: string }) {
           <Select value={String(months)} onValueChange={(v) => setMonths(Number(v))}>
             <SelectTrigger className="h-9 text-xs w-24"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {[3, 6, 12, 24].map((m) => <SelectItem key={m} value={String(m)} className="text-xs"><RollingNumber value={m} />mo</SelectItem>)}
+              {[3, 6, 12, 24, 36].map((m) => (
+                <SelectItem key={m} value={String(m)} className="text-xs">
+                  <RollingNumber value={m} />mo
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
-          <Button size="sm" onClick={handleRun} disabled={isRunning} className="h-9 shrink-0">
+          <Button size="sm" onClick={handleRun} disabled={isRunning} className="h-9 shrink-0 bg-[#FF771C] text-white hover:bg-[#FF771C]/90">
             {isRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
           </Button>
         </div>
 
-        {isError && <p className="text-xs text-bear">{error instanceof Error ? error.message : "Backtest failed — not enough history for this range."}</p>}
+        {isError && (
+          <p className="text-xs text-bear">
+            {error instanceof Error ? error.message : "Backtest failed — not enough history for this range."}
+          </p>
+        )}
 
         {result && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <StatBox label="Strategy Return" value={`${result.metrics.totalReturnPercent >= 0 ? "+" : ""}${result.metrics.totalReturnPercent.toFixed(2)}%`} positive={result.metrics.totalReturnPercent >= 0} />
-              <StatBox label="Buy & Hold Return" value={`${result.metrics.buyHoldReturnPercent >= 0 ? "+" : ""}${result.metrics.buyHoldReturnPercent.toFixed(2)}%`} positive={result.metrics.buyHoldReturnPercent >= 0} />
-              <StatBox label="Win Rate" value={result.metrics.winRate != null ? `${result.metrics.winRate.toFixed(0)}%` : "—"} />
-              <StatBox label="Max Drawdown" value={`-${result.metrics.maxDrawdownPercent.toFixed(2)}%`} positive={false} />
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <StatBox
+                label="Strategy Return"
+                value={`${result.metrics.totalReturnPercent >= 0 ? "+" : ""}${result.metrics.totalReturnPercent.toFixed(2)}%`}
+                positive={result.metrics.totalReturnPercent >= 0}
+              />
+              <StatBox
+                label="Buy & Hold"
+                value={`${result.metrics.buyHoldReturnPercent >= 0 ? "+" : ""}${result.metrics.buyHoldReturnPercent.toFixed(2)}%`}
+                positive={result.metrics.buyHoldReturnPercent >= 0}
+              />
+              <StatBox
+                label="Win Rate"
+                value={result.metrics.winRate != null ? `${result.metrics.winRate.toFixed(0)}%` : "—"}
+              />
+              <StatBox
+                label="Max Drawdown"
+                value={`-${result.metrics.maxDrawdownPercent.toFixed(2)}%`}
+                positive={false}
+              />
+              {result.metrics.annualizedReturnPercent != null && (
+                <StatBox
+                  label="Annualized (CAGR)"
+                  value={`${result.metrics.annualizedReturnPercent >= 0 ? "+" : ""}${result.metrics.annualizedReturnPercent.toFixed(2)}%`}
+                  positive={result.metrics.annualizedReturnPercent >= 0}
+                />
+              )}
+              {result.metrics.sharpeRatio != null && (
+                <StatBox
+                  label="Sharpe Ratio"
+                  value={result.metrics.sharpeRatio.toFixed(2)}
+                  positive={result.metrics.sharpeRatio >= 0}
+                />
+              )}
+              {result.metrics.sortinoRatio != null && (
+                <StatBox label="Sortino Ratio" value={result.metrics.sortinoRatio.toFixed(2)} />
+              )}
+              {result.metrics.profitFactor != null && (
+                <StatBox
+                  label="Profit Factor"
+                  value={`${result.metrics.profitFactor.toFixed(2)}×`}
+                  positive={result.metrics.profitFactor >= 1}
+                />
+              )}
+              {result.metrics.calmarRatio != null && (
+                <StatBox label="Calmar Ratio" value={result.metrics.calmarRatio.toFixed(2)} />
+              )}
+              {result.metrics.expectancyPercent != null && (
+                <StatBox
+                  label="Expectancy / Trade"
+                  value={`${result.metrics.expectancyPercent >= 0 ? "+" : ""}${result.metrics.expectancyPercent.toFixed(2)}%`}
+                  positive={result.metrics.expectancyPercent >= 0}
+                />
+              )}
+              {result.metrics.volatilityPercent != null && (
+                <StatBox label="Volatility (ann.)" value={`${result.metrics.volatilityPercent.toFixed(2)}%`} />
+              )}
+              {result.metrics.bestTradePercent != null && result.metrics.worstTradePercent != null && (
+                <StatBox
+                  label="Best / Worst Trade"
+                  value={`${result.metrics.bestTradePercent.toFixed(1)}% / ${result.metrics.worstTradePercent.toFixed(1)}%`}
+                />
+              )}
             </div>
-            <p className="text-[0.625rem] text-muted-foreground"><RollingNumber value={result.metrics.totalTrades} /> trade{result.metrics.totalTrades === 1 ? "" : "s"} · {result.caveat}</p>
+
+            {equityPoints.length >= 2 && (
+              <div className="rounded-xl border border-border/60 bg-background/80 p-3">
+                <p className="mb-2 text-[0.6875rem] font-semibold text-muted-foreground">
+                  Simulated Equity Curve (marked to each session close)
+                </p>
+                <div className="h-44 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={equityPoints} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+                      <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 4" vertical={false} />
+                      <XAxis
+                        dataKey="date"
+                        minTickGap={40}
+                        tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        width={46}
+                        domain={["auto", "auto"]}
+                        tickFormatter={(v) => Intl.NumberFormat("en", { notation: "compact" }).format(Number(v))}
+                        tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          background: "hsl(var(--popover))",
+                          border: "1px solid hsl(var(--border))",
+                          borderRadius: "8px",
+                          fontSize: "11px",
+                        }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="equity"
+                        name="Strategy"
+                        stroke="#FF771C"
+                        fill="#FF771C"
+                        fillOpacity={0.14}
+                        strokeWidth={2}
+                        isAnimationActive={false}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+
+            <p className="text-[0.625rem] text-muted-foreground">
+              <RollingNumber value={result.metrics.totalTrades} /> trade{result.metrics.totalTrades === 1 ? "" : "s"} · {result.caveat}
+            </p>
 
             {result.trades.length > 0 && (
               <div className="border-t border-border/40 divide-y divide-border/30">
-                {result.trades.slice(-5).reverse().map((t, i) => (
+                {result.trades.slice(-6).reverse().map((t, i) => (
                   <div key={i} className="flex items-center justify-between py-2">
-                    <span className="text-[0.625rem] text-muted-foreground">{new Date(t.entryDate).toLocaleDateString()} → {new Date(t.exitDate).toLocaleDateString()}</span>
-                    <span className={`text-xs font-semibold tabular ${t.returnPercent >= 0 ? "text-bull" : "text-bear"}`}>{t.returnPercent >= 0 ? "+" : ""}<RollingNumber value={t.returnPercent.toFixed(2)} />%</span>
+                    <span className="text-[0.625rem] text-muted-foreground">
+                      {new Date(t.entryDate).toLocaleDateString()} → {new Date(t.exitDate).toLocaleDateString()} ({t.holdingDays}d)
+                    </span>
+                    <span className={`text-xs font-semibold tabular ${t.returnPercent >= 0 ? "text-bull" : "text-bear"}`}>
+                      {t.returnPercent >= 0 ? "+" : ""}
+                      <RollingNumber value={t.returnPercent.toFixed(2)} />%
+                    </span>
                   </div>
                 ))}
               </div>

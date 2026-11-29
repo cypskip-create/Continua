@@ -19,6 +19,22 @@ import { runAnnouncementsBridgeOnce, startAnnouncementsWorker } from "./announce
 import { runFinancialCandidatesBridgeOnce, startFinancialCandidatesWorker } from "./financialStatementCandidatesWorker.js";
 import { runNewsBridgeOnce, startNewsWorker } from "./newsWorker.js";
 import { logger } from "../monitoring/logger.js";
+import { query } from "../storage/db.js";
+async function recentlyCompleted(dataset, maxAgeMinutes) {
+    try {
+        const res = await query(
+            `SELECT 1 FROM market.ingestion_logs
+             WHERE dataset = $1 AND status IN ('success', 'partial')
+               AND finished_at >= now() - ($2::text || ' minutes')::interval
+             LIMIT 1`,
+            [dataset, String(maxAgeMinutes)],
+        );
+        return res.rowCount > 0;
+    }
+    catch {
+        return false;
+    }
+}
 export async function startAllWorkers() {
     const ownedApplicationTask = startOwnedApplicationWorker();
     const researchRefreshTask = startResearchRefreshWorker();
@@ -46,25 +62,29 @@ export async function startAllWorkers() {
             }
         });
     });
-    // Enrichment is deliberately detached from service readiness. It can take
-    // minutes on a cold database and must never delay quotes for app users.
+    // Enrichment is deliberately detached from service readiness and freshness-gated
+    // so Render free-tier cold starts after 15m idle do not hammer Neon bandwidth.
     void (async () => {
-        logger.info("Bootstrapping reference data + fundamentals in background…");
-        await runFinancialsSyncOnce();
+        const [candlesFresh, financialsFresh] = await Promise.all([
+            recentlyCompleted("candles", 360),
+            recentlyCompleted("financials", 360),
+        ]);
+        logger.info({ candlesFresh, financialsFresh }, "Evaluating freshness-gated background bootstrap…");
+        if (!financialsFresh)
+            await runFinancialsSyncOnce();
         await serialBootstrap([
-            { name: 'actions', run: runCorporateActionsSyncOnce },
+            ...(!financialsFresh ? [{ name: 'actions', run: runCorporateActionsSyncOnce }] : []),
             { name: 'announcements', run: runAnnouncementsBridgeOnce },
             { name: 'financial-candidates', run: runFinancialCandidatesBridgeOnce },
-            { name: 'news', run: runNewsBridgeOnce },
-            { name: 'candles', run: runCandlesBackfillOnce },
+            ...(!candlesFresh ? [{ name: 'candles', run: runCandlesBackfillOnce }] : []),
         ], (worker, err) => logger.error({ err, worker }, 'Enrichment failed; continuing independent workers'));
-        // Populate symbols that could not be priced until financials created
-        // their security rows, then compute derived research data.
-        await Promise.allSettled([
-            runPriceIngestionOnce({ respectTradingCalendar: false }),
-            runIndexIngestionOnce({ respectTradingCalendar: false }),
-        ]);
-        await runResearchRefreshOnce();
+        if (!financialsFresh || !candlesFresh) {
+            await Promise.allSettled([
+                runPriceIngestionOnce({ respectTradingCalendar: false }),
+                runIndexIngestionOnce({ respectTradingCalendar: false }),
+            ]);
+            await runResearchRefreshOnce();
+        }
         logger.info("Background bootstrap complete");
     })().catch((err) => logger.error({ err }, "Background bootstrap failed"));
     logger.info("All recurring workers started; enrichment continuing in background");

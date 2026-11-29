@@ -3,27 +3,36 @@ export function publisherNumber(raw) {
     const stripped = raw.replace(/[▲▼↑↓,]/g, '').trim();
     const negative = stripped.startsWith('(') && stripped.endsWith(')');
     const clean = negative ? stripped.slice(1, -1).trim() : stripped;
-    const match = /^(?:KES\s*)?(\(?-?\d+(?:\.\d+)?\)?)\s*([KMBT%])?$/i.exec(clean);
+    const match = /^(?:(?:KES|KSHS?|SHS)\s*)?(\(?-?\d+(?:\.\d+)?\)?)\s*([KMBT%])?$/i.exec(clean);
     if (!match)
         return { value: null, unit: null, approximate: false };
     const value = Number(match[1].replace(/[()]/g, '')) * (negative || match[1].startsWith('(') ? -1 : 1), suffix = match[2]?.toUpperCase();
-    return { value: value * ({ K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[suffix ?? ''] ?? 1), unit: suffix === '%' ? 'percent' : /KES/i.test(raw) ? 'KES' : suffix ?? null, approximate: !!suffix && suffix !== '%' };
+    return { value: value * ({ K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[suffix ?? ''] ?? 1), unit: suffix === '%' ? 'percent' : /\b(?:KES|KSHS?|SHS)\b/i.test(raw) ? 'KES' : suffix ?? null, approximate: !!suffix && suffix !== '%' };
 }
 export function publisherDate(raw) {
     const text = raw.trim();
     let date;
-    const short = /^(\d{2})\/(\d{2})\/(\d{2}|\d{4})$/.exec(text);
-    if (short)
-        date = `${short[3].length === 2 ? '20' : ''}${short[3]}-${short[2]}-${short[1]}`;
+    if (/^20\d{2}-\d{2}-\d{2}$/.test(text)) {
+        date = text;
+    }
     else {
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const long = /^(\d{1,2})\s+([A-Za-z]+)\s+(20\d{2})$/.exec(text);
-        if (!long)
-            return null;
-        const month = months.findIndex(m => long[2].toLowerCase().startsWith(m.toLowerCase()));
-        if (month < 0)
-            return null;
-        date = `${long[3]}-${String(month + 1).padStart(2, '0')}-${long[1].padStart(2, '0')}`;
+        const short = /^(\d{2})\/(\d{2})\/(\d{2}|\d{4})$/.exec(text);
+        if (short)
+            date = `${short[3].length === 2 ? '20' : ''}${short[3]}-${short[2]}-${short[1]}`;
+        else {
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const long = /^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s+(20\d{2})$/.exec(text);
+            const usLong = long ? null : /^([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})$/.exec(text);
+            if (!long && !usLong)
+                return null;
+            const dayStr = long ? long[1] : usLong[2];
+            const monStr = long ? long[2] : usLong[1];
+            const yrStr = long ? long[3] : usLong[3];
+            const month = months.findIndex(m => monStr.toLowerCase().startsWith(m.toLowerCase()));
+            if (month < 0)
+                return null;
+            date = `${yrStr}-${String(month + 1).padStart(2, '0')}-${dayStr.padStart(2, '0')}`;
+        }
     }
     const d = new Date(date + 'T00:00:00Z');
     return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === date ? date : null;
