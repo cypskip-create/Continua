@@ -71,7 +71,7 @@ export function loadIndicatorSettings(): IndicatorSettings {
     // `volume`, added later) still come back with well-defined values instead of undefined.
     retainedSettings = {
       overlays: { ...DEFAULT_INDICATOR_SETTINGS.overlays, ...parsed.overlays },
-      volume: typeof (parsed as any).volume === "boolean" ? (parsed as any).volume : false,
+      volume: typeof (parsed as any).volume === "boolean" ? (parsed as any).volume : DEFAULT_INDICATOR_SETTINGS.volume,
       subPanel: parsed.subPanel ?? "none",
     };
     return copySettings(retainedSettings);

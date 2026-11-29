@@ -3,18 +3,10 @@ import { getQuery } from "../middleware/validateQuery.js";
 export const screenerController = {
     async run(req, res) {
         const q = getQuery(req);
-        const filters = {
-            exchange: q.exchange,
-            sector: q.sector,
-            minMarketCap: q.minMarketCap,
-            maxPe: q.maxPe,
-            minDividendYield: q.minDividendYield,
-            minAfriScore: q.minAfriScore,
-            sortBy: q.sortBy,
-            sortDirection: q.sortDirection,
-            limit: q.limit,
-        };
-        const results = await screeningService.screen(filters);
+        const results = await screeningService.screen(q);
         res.json({ data: results });
+    },
+    async presets(_req, res) {
+        res.json({ data: screeningService.listPresets() });
     },
 };

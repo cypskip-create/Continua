@@ -91,7 +91,7 @@ function buildUrl(path: string, params?: ContinuaRequestOptions["params"]): stri
  *  instead of re-parsing the response body everywhere. */
 export async function continuaFetch<T>(path: string, options: ContinuaRequestOptions = {}): Promise<T> {
   let subscriberHeaders: Record<string, string> = {};
-  if (/^\/(engine|billing|backtest|volume-profile)(\/|$)/.test(path)) {
+  if (/^\/(engine|billing|backtest|volume-profile)(\/|$)|^\/indicators\/[^/]+\/formula$/.test(path)) {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) throw new ContinuaApiError("Sign in to use Continua Engine", 401, path, "session");
     subscriberHeaders = { "X-User-Token": session.access_token };

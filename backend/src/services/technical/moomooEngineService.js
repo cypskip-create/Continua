@@ -1,0 +1,66 @@
+/** Clean-room Moomoo Engine bridge invoking the bounded Python financial-engine worker. */
+import { pythonCalculation } from "../research/pythonCalculations.js";
+import { ApiError } from "../../api/middleware/errorHandler.js";
+
+export const MOOMOO_EXTRA_INDICATORS = new Set([
+    "WMA", "DEMA", "TEMA", "HMA", "VWMA", "BBI",
+    "BOLL", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT", "VWAP", "NINE",
+    "KDJ", "STOCHRSI", "CCI", "WMSR", "DMI",
+    "ROC", "MTM", "TRIX", "BIAS", "AROON", "PSY", "BOP", "CMO", "CHOP", "TSI", "AO",
+    "ATR", "OBV", "MFI", "VR", "RVOL", "EMV", "WVAD", "VOSC", "VOLAT",
+]);
+
+function lastValid(values) {
+    if (Array.isArray(values)) {
+        for (let i = values.length - 1; i >= 0; i--) {
+            if (values[i] != null) return values[i];
+        }
+        return null;
+    }
+    if (values && typeof values === "object") {
+        const latest = {};
+        for (const [k, arr] of Object.entries(values)) {
+            latest[k] = lastValid(arr);
+        }
+        return latest;
+    }
+    return null;
+}
+
+export const moomooEngineService = {
+    async computeIndicator(candles, type, params = {}) {
+        const values = await pythonCalculation("moomoo_indicator", [candles, type, params]);
+        return { values, latest: lastValid(values) };
+    },
+    async evaluateFormula(candles, formula, params = {}) {
+        try {
+            return await pythonCalculation("mylang_formula", [candles, formula, params]);
+        } catch (err) {
+            if (err instanceof ApiError && err.statusCode === 503) {
+                throw new ApiError(400, "Invalid or unsupported MyLang formula syntax.");
+            }
+            throw err;
+        }
+    },
+    async detectSignals(candles) {
+        return pythonCalculation("quant_signals", [candles]);
+    },
+    async detectPatterns(candles, lookback = 60) {
+        return pythonCalculation("chart_patterns", [candles, lookback]);
+    },
+    async technicalSummary(candles) {
+        return pythonCalculation("technical_summary", [candles]);
+    },
+    async chipDistribution(candles, options = {}) {
+        return pythonCalculation("chip_distribution", [candles]);
+    },
+    async capitalFlow(candles) {
+        return pythonCalculation("capital_flow", [candles]);
+    },
+    async f10MoatHealth(periods, sectorKind = "general") {
+        return pythonCalculation("moat_health", [periods]);
+    },
+    async valuationBands(points) {
+        return pythonCalculation("valuation_bands", [points]);
+    },
+};

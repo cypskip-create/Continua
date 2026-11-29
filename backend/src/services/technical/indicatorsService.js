@@ -1,5 +1,6 @@
 import { candlesRepository } from "../../storage/repositories/candlesRepository.js";
 import { sma, ema, rsi, macd } from "./indicators.js";
+import { moomooEngineService, MOOMOO_EXTRA_INDICATORS } from "./moomooEngineService.js";
 export const indicatorsService = {
     async compute(req, observations) {
         const securityId = `${req.exchange}:${req.symbol}`;
@@ -32,7 +33,40 @@ export const indicatorsService = {
                     latest: { macd: values.macd[n - 1] ?? null, signal: values.signal[n - 1] ?? null, histogram: values.histogram[n - 1] ?? null },
                 };
             }
+            default: {
+                if (!MOOMOO_EXTRA_INDICATORS.has(req.type))
+                    return null;
+                const params = {};
+                if (req.period != null) params.period = req.period;
+                if (req.fast != null) params.fast = req.fast;
+                if (req.slow != null) params.slow = req.slow;
+                if (req.signal != null) params.signal = req.signal;
+                if (req.width != null) params.width = req.width;
+                const { values, latest } = await moomooEngineService.computeIndicator(candles, req.type, params);
+                return { symbol: req.symbol, exchange: req.exchange, type: req.type, timestamps, values, latest };
+            }
         }
+    },
+    async signals(exchange, symbol, from, to) {
+        const candles = await candlesRepository.getCandles(`${exchange}:${symbol}`, "1d", from, to);
+        if (candles.length === 0) return null;
+        return { symbol, exchange, ...(await moomooEngineService.detectSignals(candles)) };
+    },
+    async patterns(exchange, symbol, from, to) {
+        const candles = await candlesRepository.getCandles(`${exchange}:${symbol}`, "1d", from, to);
+        if (candles.length === 0) return null;
+        return { symbol, exchange, ...(await moomooEngineService.detectPatterns(candles)) };
+    },
+    async summary(exchange, symbol, from, to) {
+        const candles = await candlesRepository.getCandles(`${exchange}:${symbol}`, "1d", from, to);
+        if (candles.length === 0) return null;
+        const result = await moomooEngineService.technicalSummary(candles);
+        return result ? { symbol, exchange, ...result } : null;
+    },
+    async evaluateFormula(exchange, symbol, formula, params, from, to) {
+        const candles = await candlesRepository.getCandles(`${exchange}:${symbol}`, "1d", from, to);
+        if (candles.length === 0) return null;
+        return { symbol, exchange, ...(await moomooEngineService.evaluateFormula(candles, formula, params)) };
     },
     async computeMany(requests) {
         // Job-scoped reuse only: no persistent rights/freshness cache and no

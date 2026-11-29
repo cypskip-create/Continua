@@ -8,6 +8,46 @@ import tempfile
 from .process import run_process
 from .tables import text_tables
 
+import re
+
+STATEMENT_TOC_RE = re.compile(
+    r'(?:consolidated\s+)?(?:statement\s+of\s+(?:profit\s+or\s+loss|comprehensive\s+income|financial\s+position|cash\s+flows|changes\s+in\s+equity)|income\s+statement|balance\s+sheet|financial\s+highlights|five[- ]year\s+(?:financial\s+)?(?:summary|record))[^\n]{0,80}?(\d{1,3})\b',
+    re.I,
+)
+
+
+def select_ocr_pages(total_pages, toc_text=None, limit=15):
+    """Selects up to `limit` pages for bounded OCR, prioritizing Table-of-Contents
+    financial statement pages when a large scanned annual report (> limit pages)
+    references them, so financial statements past page 15 are not missed.
+    """
+    if total_pages <= 0:
+        return []
+    if total_pages <= limit:
+        return list(range(1, total_pages + 1))
+    targeted = []
+    if isinstance(toc_text, str) and toc_text:
+        for m in STATEMENT_TOC_RE.finditer(toc_text):
+            page_num = int(m.group(1))
+            if 1 <= page_num <= total_pages:
+                for p in (page_num, page_num + 1):
+                    if p <= total_pages and p not in targeted:
+                        targeted.append(p)
+    # Keep first 5 pages (cover/highlights/TOC) + prioritized statement pages up to limit
+    chosen = list(range(1, min(6, total_pages + 1)))
+    for p in targeted:
+        if len(chosen) >= limit:
+            break
+        if p not in chosen:
+            chosen.append(p)
+    for p in range(6, total_pages + 1):
+        if len(chosen) >= limit:
+            break
+        if p not in chosen:
+            chosen.append(p)
+    return sorted(chosen[:limit])
+
+
 class InvalidPdfEvidence(ValueError):
     safe_code='pdf_invalid_header'
 
@@ -54,10 +94,37 @@ class PdfExtractor:
                 directory=pathlib.Path(directory)
                 # One raster page at a time, not 15 full-resolution resident images.
                 info=(await run_process(['pdfinfo',path],max_output=65536)).decode('utf-8',errors='replace')
-                import re
                 match=re.search(r'^Pages:\s+(\d+)',info,re.M)
                 if not match:raise ValueError('PDF page count unavailable')
-                for number in range(1,min(int(match[1]),15)+1):
+                total_pages=int(match[1])
+                pages_to_ocr=select_ocr_pages(total_pages,limit=15)
+                if total_pages>15:
+                    # OCR first 5 pages first to discover TOC financial statement page numbers
+                    toc_chunks=[]
+                    for number in range(1,min(6,total_pages+1)):
+                        prefix=directory/'page'
+                        await run_process(['pdftoppm','-png','-r','200','-f',str(number),'-l',str(number),'-singlefile',path,prefix],max_output=65536)
+                        image=prefix.with_suffix('.png')
+                        try:
+                            if not image.exists() or image.stat().st_size>50*1024*1024:raise ValueError('OCR image exceeds limit')
+                            tsv=(await run_process(['tesseract',image,'stdout','-l','eng','tsv'],timeout=60,max_output=8*1024*1024)).decode('utf-8',errors='replace')
+                            lines={}
+                            for row in csv.DictReader(io.StringIO(tsv),delimiter='\t'):
+                                text=(row.get('text') or '').strip()
+                                if not text:continue
+                                key=tuple(row.get(k) for k in ('page_num','block_num','par_num','line_num'))
+                                lines.setdefault(key,[]).append(text)
+                                try:
+                                    confidence=float(row.get('conf','-1'))
+                                    if 0<=confidence<=100:confidences.append(confidence)
+                                except ValueError:pass
+                            text='\n'.join(' '.join(words) for words in lines.values())
+                            used+=len(text.encode('utf-8'))
+                            if used>8*1024*1024:raise ValueError('OCR output exceeds limit')
+                            chunks.append(text);toc_chunks.append(text)
+                        finally:image.unlink(missing_ok=True)
+                    pages_to_ocr=[p for p in select_ocr_pages(total_pages,'\n'.join(toc_chunks),limit=15) if p>5]
+                for number in pages_to_ocr:
                     prefix=directory/'page'
                     await run_process(['pdftoppm','-png','-r','200','-f',str(number),'-l',str(number),'-singlefile',path,prefix],max_output=65536)
                     image=prefix.with_suffix('.png')

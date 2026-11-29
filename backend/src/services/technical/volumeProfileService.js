@@ -1,5 +1,6 @@
 /** NSE research data. Coverage depends on the available sources; missing values remain unavailable. */
 import { candlesRepository } from "../../storage/repositories/candlesRepository.js";
+import { moomooEngineService } from "./moomooEngineService.js";
 const CAVEAT = "Approximated from daily OHLCV: each day's volume is spread evenly across " +
     "that day's high-low range, not from true intraday trade prints. Directionally " +
     "useful over weeks/months; not a substitute for an intraday profile on a single day.";
@@ -9,8 +10,11 @@ export const volumeProfileService = {
         const candles = await candlesRepository.getCandles(securityId, "1d", from, to);
         if (candles.length === 0)
             return null;
-        const overallLow = Math.min(...candles.map((c) => c.low));
-        const overallHigh = Math.max(...candles.map((c) => c.high));
+        const validCandles = candles.filter((c) => Number.isFinite(c.low) && Number.isFinite(c.high) && Number.isFinite(c.close));
+        if (validCandles.length === 0)
+            return null;
+        const overallLow = Math.min(...validCandles.map((c) => c.low));
+        const overallHigh = Math.max(...validCandles.map((c) => c.high));
         if (overallHigh <= overallLow)
             return null; // degenerate range (e.g. single flat candle)
         const bucketSize = (overallHigh - overallLow) / bucketCount;
@@ -20,34 +24,46 @@ export const volumeProfileService = {
             priceMid: round(overallLow + (i + 0.5) * bucketSize),
             volume: 0,
         }));
-        for (const candle of candles) {
+        for (const candle of validCandles) {
+            const vol = Number.isFinite(candle.volume) && candle.volume > 0 ? candle.volume : 0;
+            if (vol === 0)
+                continue;
             const dayRange = candle.high - candle.low;
-            // Which overall buckets does this day's [low, high] range overlap?
             const startBucket = Math.max(0, Math.floor((candle.low - overallLow) / bucketSize));
             const endBucket = Math.min(bucketCount - 1, Math.floor((candle.high - overallLow) / bucketSize));
             if (dayRange <= 0 || startBucket === endBucket) {
-                // Flat/near-flat day — all volume goes in the one bucket its
-                // price actually falls in, rather than dividing by a ~0 range.
                 const b = Math.min(bucketCount - 1, Math.max(0, Math.floor((candle.close - overallLow) / bucketSize)));
-                buckets[b].volume += candle.volume;
+                buckets[b].volume += vol;
                 continue;
             }
-            // Distribute proportional to how much of the day's range each
-            // overlapped bucket covers.
             for (let b = startBucket; b <= endBucket; b++) {
                 const overlapLow = Math.max(candle.low, buckets[b].priceLow);
                 const overlapHigh = Math.min(candle.high, buckets[b].priceHigh);
                 const overlapFraction = Math.max(0, overlapHigh - overlapLow) / dayRange;
-                buckets[b].volume += candle.volume * overlapFraction;
+                buckets[b].volume += vol * overlapFraction;
             }
         }
         for (const b of buckets)
             b.volume = Math.round(b.volume);
         const totalVolume = buckets.reduce((s, b) => s + b.volume, 0);
+        if (totalVolume <= 0)
+            return { symbol, exchange, from, to, buckets, pointOfControl: null, valueAreaLow: null, valueAreaHigh: null, totalVolume: 0, caveat: CAVEAT };
         const pocIndex = buckets.reduce((best, b, i) => (b.volume > buckets[best].volume ? i : best), 0);
         const pointOfControl = buckets[pocIndex].priceMid;
         const { valueAreaLow, valueAreaHigh } = computeValueArea(buckets, pocIndex, totalVolume);
         return { symbol, exchange, from, to, buckets, pointOfControl, valueAreaLow, valueAreaHigh, totalVolume, caveat: CAVEAT };
+    },
+    async chipDistribution(exchange, symbol, from, to) {
+        const candles = await candlesRepository.getCandles(`${exchange}:${symbol}`, "1d", from, to);
+        if (candles.length === 0) return null;
+        const res = await moomooEngineService.chipDistribution(candles);
+        return res ? { symbol, exchange, from, to, ...res } : null;
+    },
+    async capitalFlow(exchange, symbol, from, to) {
+        const candles = await candlesRepository.getCandles(`${exchange}:${symbol}`, "1d", from, to);
+        if (candles.length === 0) return null;
+        const res = await moomooEngineService.capitalFlow(candles);
+        return res ? { symbol, exchange, from, to, ...res } : null;
     },
 };
 /** Expands outward from the point-of-control bucket, always taking

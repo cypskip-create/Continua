@@ -8,24 +8,34 @@ def publisher_number(raw):
     stripped=re.sub(r'[▲▼↑↓,]','',raw).strip()
     negative=stripped.startswith('(') and stripped.endswith(')')
     clean=stripped[1:-1].strip() if negative else stripped
-    match=re.fullmatch(r'(?:KES\s*)?(\(?-?\d+(?:\.\d+)?\)?)\s*([KMBT%])?',clean,re.I)
+    match=re.fullmatch(r'(?:(?:KES|KSHS?|SHS)\s*)?(\(?-?\d+(?:\.\d+)?\)?)\s*([KMBT%])?',clean,re.I)
     if not match:return {'value':None,'unit':None,'approximate':False}
     value=float(re.sub(r'[()]','',match[1]))*(-1 if negative or match[1].startswith('(') else 1)
     suffix=match[2].upper() if match[2] else None
     value*= {'K':1e3,'M':1e6,'B':1e9,'T':1e12}.get(suffix,1)
-    return {'value':value if math.isfinite(value) else None,'unit':'percent' if suffix=='%' else 'KES' if re.search('KES',raw,re.I) else suffix,'approximate':bool(suffix and suffix!='%')}
+    return {'value':value if math.isfinite(value) else None,'unit':'percent' if suffix=='%' else 'KES' if re.search(r'\b(?:KES|KSHS?|SHS)\b',raw,re.I) else suffix,'approximate':bool(suffix and suffix!='%')}
 
 def publisher_date(raw):
-    text=raw.strip();short=re.fullmatch(r'(\d{2})/(\d{2})/(\d{2}|\d{4})',text)
+    text=raw.strip()
+    if re.fullmatch(r'20\d{2}-\d{2}-\d{2}',text):
+        try:return text if date.fromisoformat(text).isoformat()==text else None
+        except ValueError:return None
+    short=re.fullmatch(r'(\d{2})/(\d{2})/(\d{2}|\d{4})',text)
     if short:
         stamp=f"{'20' if len(short[3])==2 else ''}{short[3]}-{short[2]}-{short[1]}"
     else:
-        long=re.fullmatch(r'(\d{1,2})\s+([A-Za-z]+)\s+(20\d{2})',text)
-        if not long:return None
         months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
-        month=next((i+1 for i,m in enumerate(months) if long[2].lower().startswith(m)),None)
+        long=re.fullmatch(r'(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s+(20\d{2})',text)
+        us_long=re.fullmatch(r'([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})',text) if not long else None
+        if long:
+            day_s,mon_s,yr_s=long[1],long[2],long[3]
+        elif us_long:
+            mon_s,day_s,yr_s=us_long[1],us_long[2],us_long[3]
+        else:
+            return None
+        month=next((i+1 for i,m in enumerate(months) if mon_s.lower().startswith(m)),None)
         if month is None:return None
-        stamp=f'{long[3]}-{month:02d}-{int(long[1]):02d}'
+        stamp=f'{yr_s}-{month:02d}-{int(day_s):02d}'
     try:return stamp if date.fromisoformat(stamp).isoformat()==stamp else None
     except ValueError:return None
 

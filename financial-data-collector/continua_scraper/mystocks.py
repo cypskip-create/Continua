@@ -22,7 +22,21 @@ def parse_quote(raw,symbol,now=None):
     try:at=datetime.fromtimestamp(stamp,timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
     except (ValueError,OverflowError,OSError):return None
     change=last-previous
-    return {'kind':'market_quote_candidate','symbol':symbol,'lastPrice':last,'previousClose':previous,'open':opening,'high':high,'low':low,'volume':int(volume),'change':math.floor(change*100+.5)/100,'changePercent':math.floor(change/previous*10000+.5)/100,'currency':'KES','timestamp':at,'source':'delayed','basis':'Observed undocumented source array fields; security trading status comes from the issuer registry, not the source market-open flag.'}
+    bid=numeric(values[12]) if len(values)>12 else None
+    ask=numeric(values[13]) if len(values)>13 else None
+    bid_size=numeric(values[14]) if len(values)>14 else None
+    ask_size=numeric(values[15]) if len(values)>15 else None
+    deals=numeric(values[9]) if len(values)>9 else None
+    extra={}
+    if bid is not None and bid>0: extra['bid']=bid
+    if ask is not None and ask>0: extra['ask']=ask
+    if bid_size is not None and bid_size>=0 and bid_size==int(bid_size): extra['bidSize']=int(bid_size)
+    if ask_size is not None and ask_size>=0 and ask_size==int(ask_size): extra['askSize']=int(ask_size)
+    if deals is not None and deals>=0 and deals==int(deals): extra['deals']=int(deals)
+    if previous>0: extra['amplitudePercent']=math.floor(((high-low)/previous)*10000+.5)/100
+    if 'bidSize' in extra and 'askSize' in extra and (extra['bidSize']+extra['askSize'])>0:
+        extra['bidAskRatio']=math.floor(((extra['bidSize']-extra['askSize'])/(extra['bidSize']+extra['askSize']))*10000+.5)/100
+    return {'kind':'market_quote_candidate','symbol':symbol,'lastPrice':last,'previousClose':previous,'open':opening,'high':high,'low':low,'volume':int(volume),'change':math.floor(change*100+.5)/100,'changePercent':math.floor(change/previous*10000+.5)/100,**extra,'currency':'KES','timestamp':at,'source':'delayed','basis':'Observed undocumented source array fields; security trading status comes from the issuer registry, not the source market-open flag.'}
 
 def chart_closes(html,from_date,to_date,now=None):
     node=soup(html).select_one('#myStocksChart_JS')

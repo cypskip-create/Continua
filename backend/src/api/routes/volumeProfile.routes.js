@@ -5,4 +5,6 @@ import { validateQuery } from "../middleware/validateQuery.js";
 import { HistoricalQuerySchema } from "../validators/querySchemas.js";
 import { requireSubscriber } from "../middleware/requireSubscriber.js";
 export const volumeProfileRoutes = Router();
+volumeProfileRoutes.get("/volume-profile/:symbol/chips", requireSubscriber, validateQuery(HistoricalQuerySchema), asyncHandler(volumeProfileController.chips));
+volumeProfileRoutes.get("/volume-profile/:symbol/capital-flow", requireSubscriber, validateQuery(HistoricalQuerySchema), asyncHandler(volumeProfileController.capitalFlow));
 volumeProfileRoutes.get("/volume-profile/:symbol", requireSubscriber, validateQuery(HistoricalQuerySchema), asyncHandler(volumeProfileController.get));

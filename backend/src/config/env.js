@@ -22,7 +22,7 @@ export function booleanEnv(defaultValue) {
  */
 const EnvSchema = z.object({
     ENGINE_CALCULATION_RUNTIME: z.enum(['node', 'python']).default('node'),
-    ENGINE_PYTHON_BIN: z.string().min(1).default('python3'),
+    ENGINE_PYTHON_BIN: z.string().min(1).default(process.platform === "win32" ? "python" : "python3"),
     PAYSTACK_SECRET_KEY: z.string().optional(),
     PAYSTACK_LIVE_CHECKOUT_ENABLED: booleanEnv(false),
     PAYMENT_DURABILITY_ENABLED: booleanEnv(false),

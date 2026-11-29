@@ -24,6 +24,10 @@ let lastRequestAt = 0;
  * page, no matter how often callers ask.
  */
 const pageCache = new Map();
+let consecutiveBlockedCount = 0;
+let circuitOpenUntil = 0;
+const CIRCUIT_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 5 * 60_000;
 async function loadRobotsRules() {
     if (robotsDisallowedPaths)
         return robotsDisallowedPaths;
@@ -69,6 +73,10 @@ async function fetchPage(path) {
     if (cached && Date.now() - cached.fetchedAt < env.AFX_POLL_INTERVAL_MS) {
         return cached.html;
     }
+    if (Date.now() < circuitOpenUntil) {
+        logger.warn({ path }, "AfxClient: circuit breaker open after repeated blocks — serving cache");
+        return cached?.html ?? null;
+    }
     const allowed = await isAllowed(path);
     if (!allowed) {
         logger.warn({ path }, "AfxClient: path disallowed by robots.txt — skipping");
@@ -76,13 +84,26 @@ async function fetchPage(path) {
     }
     await throttle();
     const url = `${BASE_URL}${path}`;
-    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
-    if (!res.ok) {
-        logger.warn({ url, status: res.status }, "AfxClient: fetch failed");
-        // Serve stale cache rather than nothing, if we have it — a transient
-        // failure shouldn't blank out a quote that was fine 4 minutes ago.
+    let res;
+    try {
+        res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(15_000) });
+    }
+    catch (err) {
+        logger.warn({ url, err: err instanceof Error ? err.message : err }, "AfxClient: network error");
         return cached?.html ?? null;
     }
+    if (!res.ok) {
+        logger.warn({ url, status: res.status }, "AfxClient: fetch failed");
+        if (res.status === 403 || res.status === 429) {
+            consecutiveBlockedCount++;
+            if (consecutiveBlockedCount >= CIRCUIT_THRESHOLD) {
+                circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
+                logger.warn({ cooldownMs: CIRCUIT_COOLDOWN_MS }, "AfxClient: opening circuit breaker after repeated 403/429 responses");
+            }
+        }
+        return cached?.html ?? null;
+    }
+    consecutiveBlockedCount = 0;
     const html = await res.text();
     pageCache.set(path, { html, fetchedAt: Date.now() });
     return html;

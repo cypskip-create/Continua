@@ -5,6 +5,18 @@
   "runtimeImplementationsUseTypeScript": false,
   "features": [
     {
+      "file": "financial-engine/continua_engine/moomoo_indicators.py",
+      "category": "Moomoo reverse-engineered technical indicators, MyLang formula engine, Quant signals, pattern recognition, CYQ chips, capital flow, F10 analytics and upgraded NSE scraper",
+      "language": "Python 3.13+ (matching Moomoo's embedded Python quant runtime in futu.zip) for financial-engine and financial-data-collector, Node.js ESM for live backend API routes, and React/TypeScript typed client helpers",
+      "runtime": "Existing bounded Python worker, existing Render Node API, existing GitHub Actions collector; zero added paid services or C++/Qt desktop runtime overhead",
+      "reason": "Binary analysis of Moomoo Desktop 15.27.12608 confirmed C++/Qt5 is strictly its native desktop shell while Python (futu.zip) + MyLang DSL power its quantitative engine and JavaScript powers embedded web views. Implementing all 44 indicators, AST-safe MyLang evaluator, 26 QuantPB signal detectors, candlestick/chart pattern recognition, CYQ chip distribution, capital flow, F10 DuPont/valuation-bands/moat, 8-strategy backtester with Sharpe/Sortino/Calmar/Profit Factor, AI market monitor, and smart TOC-targeted PDF OCR in Continua's existing Python engine + Node API keeps compilation and deployment effortless on Cloudflare, Render 512MB free tier, and GitHub Actions while preserving every existing contract.",
+      "references": [
+        "docs/architecture/MOOMOO_ENGINE_BLUEPRINT.md",
+        "https://docs.python.org/3/library/math.html",
+        "https://nodejs.org/api/child_process.html"
+      ]
+    },
+    {
       "file": "financial-data-collector/scheduled_collect.py",
       "category": "Scheduled collector budget recovery and safe failure diagnostics",
       "language": "Existing Python 3.13 asyncio runtime",

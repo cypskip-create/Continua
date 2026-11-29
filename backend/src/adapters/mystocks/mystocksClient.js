@@ -78,6 +78,7 @@ const USER_AGENT = "Mozilla/5.0 (compatible; ContinuaBot/1.0; +https://github.co
 const SYMBOL_TO_MYSTOCKS_SLUG = {
     DTB: "DTK", // Diamond Trust Bank Kenya
     STANBIC: "SBIC", // Stanbic Holdings
+    HFCB: "HFCK", // HF Group PLC
 };
 function toSlug(symbol) {
     return SYMBOL_TO_MYSTOCKS_SLUG[symbol] ?? symbol;
@@ -100,10 +101,29 @@ export function parseMarketCapMillions(raw) {
  *  (e.g. priceWorker's poll interval) doesn't hammer the endpoint more
  *  than the site's own "update" cadence (30s, per observed responses). */
 const CACHE_TTL_MS = 30_000;
+const STALE_FALLBACK_TTL_MS = 5 * 60_000;
 const quoteCache = new Map();
+const inFlightQuotes = new Map();
 const chartSessionCache = new Map();
 const CHART_SESSION_TTL_MS = 20 * 60_000;
 const CHART_EPOCH_OFFSET_DAYS = 719_162; // ChartDirector day 1 -> Unix epoch
+async function fetchWithRetry(url, init, retries = 1) {
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+            const res = await fetch(url, init);
+            if (res.ok || (res.status < 500 && res.status !== 429) || attempt === retries)
+                return res;
+            await new Promise((r) => setTimeout(r, 250 * (attempt + 1) + Math.floor(Math.random() * 150)));
+        }
+        catch (err) {
+            lastErr = err;
+            if (attempt === retries) throw err;
+            await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        }
+    }
+    throw lastErr;
+}
 async function getChartSession(slug) {
     const cached = chartSessionCache.get(slug);
     if (cached && Date.now() - cached.fetchedAt < CHART_SESSION_TTL_MS)
@@ -126,7 +146,7 @@ async function getChartSession(slug) {
         return null;
     }
 }
-async function fetchDailyHistory(symbol, from, to) {
+async function fetchDailyHistory(symbol, from, to, retried = false) {
     const slug = toSlug(symbol);
     const token = await getChartSession(slug);
     if (!token)
@@ -135,7 +155,7 @@ async function fetchDailyHistory(symbol, from, to) {
     const range = requestedDays <= 360 ? 360 : requestedDays <= 720 ? 720 : requestedDays <= 1080 ? 1080 : requestedDays <= 1800 ? 1800 : 3600;
     const url = `${BASE_URL}/graphs/chart/${slug}?mspgsid=${encodeURIComponent(token)};r=${range};f=d;t=avg;v=ovr;id=${Date.now()};w=600`;
     try {
-        const res = await fetch(url, {
+        const res = await fetchWithRetry(url, {
             headers: { Accept: "text/html", Referer: `${BASE_URL}/stock=${slug}?historical`, "User-Agent": USER_AGENT, "X-MSL-Chart": token },
             signal: AbortSignal.timeout(15_000),
         });
@@ -143,8 +163,13 @@ async function fetchDailyHistory(symbol, from, to) {
             return [];
         const html = await res.text();
         const encoded = /<div id=['"]?myStocksChart_JS['"]?[^>]*>([\s\S]*?)<\/div>/i.exec(html)?.[1];
-        if (!encoded)
+        if (!encoded) {
+            if (!retried) {
+                chartSessionCache.delete(slug);
+                return fetchDailyHistory(symbol, from, to, true);
+            }
             return [];
+        }
         const model = JSON.parse(encoded);
         const chart = model.charts?.[0];
         const labels = chart?.axes?.[0]?.labels ?? {};
@@ -170,79 +195,103 @@ async function fetchOneQuote(symbol) {
     const cached = quoteCache.get(symbol);
     if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS)
         return cached.quote;
-    const slug = toSlug(symbol);
-    const cacheBuster = Math.floor(Date.now() / 1000);
-    const url = `${BASE_URL}/x/f${cacheBuster}-${slug}`;
-    let res;
+    if (inFlightQuotes.has(symbol))
+        return inFlightQuotes.get(symbol);
+    const job = (async () => {
+        const slug = toSlug(symbol);
+        const cacheBuster = Math.floor(Date.now() / 1000);
+        const url = `${BASE_URL}/x/f${cacheBuster}-${slug}`;
+        const staleFallback = () => (cached && Date.now() - cached.fetchedAt < STALE_FALLBACK_TTL_MS ? cached.quote : null);
+        let res;
+        try {
+            res = await fetchWithRetry(url, {
+                headers: {
+                    Accept: "application/json",
+                    Referer: `${BASE_URL}/stock=${slug}`,
+                    "User-Agent": USER_AGENT,
+                },
+                signal: AbortSignal.timeout(10_000),
+            });
+        }
+        catch (err) {
+            logger.warn({ symbol, err: err instanceof Error ? err.message : err }, "MyStocksClient: fetch failed");
+            return staleFallback();
+        }
+        if (!res.ok) {
+            logger.warn({ symbol, status: res.status }, "MyStocksClient: non-OK response");
+            return staleFallback();
+        }
+        let parsed;
+        try {
+            parsed = (await res.json());
+        }
+        catch {
+            logger.warn({ symbol }, "MyStocksClient: response wasn't valid JSON");
+            return staleFallback();
+        }
+        const d = parsed.data;
+        if (!Array.isArray(d) || d.length < 8) {
+            logger.warn({ symbol, data: d }, "MyStocksClient: unexpected data shape");
+            return null;
+        }
+        const last = parseNumber(d[0]);
+        const prevClose = parseNumber(d[2]);
+        const open = parseNumber(d[4]);
+        const high = parseNumber(d[5]);
+        const low = parseNumber(d[6]);
+        const volume = parseNumber(d[7]);
+        if (![last,prevClose,open,high,low].every(v => v !== null && v > 0)
+            || volume === null || !Number.isSafeInteger(volume) || volume < 0
+            || high < Math.max(open,low,last) || low > Math.min(open,last)
+            || !Number.isFinite(parsed.stamp) || parsed.stamp <= 0 || parsed.stamp * 1000 > Date.now()+60000) {
+            logger.warn({symbol}, 'MyStocksClient: incomplete or inconsistent observed quote; withholding update');
+            return null;
+        }
+        const change = prevClose ? last - prevClose : 0;
+        const changePct = prevClose ? (change / prevClose) * 100 : 0;
+        const bid = parseNumber(d[12]);
+        const ask = parseNumber(d[13]);
+        const bidSize = parseNumber(d[14]);
+        const askSize = parseNumber(d[15]);
+        const deals = parseNumber(d[9]);
+        const turnoverMn = parseMarketCapMillions(d[8]);
+        const amplitudePct = prevClose > 0 ? Math.round(((high - low) / prevClose) * 10000) / 100 : undefined;
+        const bidAskRatio = bidSize != null && askSize != null && (bidSize + askSize) > 0
+            ? Math.round(((bidSize - askSize) / (bidSize + askSize)) * 10000) / 100
+            : undefined;
+        const quote = {
+            Symbol: symbol,
+            LastTradedPrice: last,
+            Open: open,
+            High: high,
+            Low: low,
+            PrevClose: prevClose,
+            Change: Math.round(change * 100) / 100,
+            ChangePct: Math.round(changePct * 100) / 100,
+            Volume: volume,
+            MarketCapMn: parseMarketCapMillions(d[10]),
+            ...(turnoverMn !== undefined ? { TurnoverMn: turnoverMn } : {}),
+            ...(deals !== null && Number.isSafeInteger(deals) && deals >= 0 ? { Deals: deals } : {}),
+            ...(bid !== null && bid > 0 ? { Bid: bid } : {}),
+            ...(ask !== null && ask > 0 ? { Ask: ask } : {}),
+            ...(bidSize !== null && Number.isSafeInteger(bidSize) && bidSize >= 0 ? { BidSize: bidSize } : {}),
+            ...(askSize !== null && Number.isSafeInteger(askSize) && askSize >= 0 ? { AskSize: askSize } : {}),
+            ...(amplitudePct !== undefined ? { AmplitudePct: amplitudePct } : {}),
+            ...(bidAskRatio !== undefined ? { BidAskRatio: bidAskRatio } : {}),
+            Currency: "KES",
+            TradingStatus: "ACTIVE",
+            EventTimestamp: new Date(parsed.stamp * 1000).toISOString(),
+        };
+        quoteCache.set(symbol, { quote, fetchedAt: Date.now() });
+        return quote;
+    })();
+    inFlightQuotes.set(symbol, job);
     try {
-        res = await fetch(url, {
-            headers: {
-                Accept: "application/json",
-                Referer: `${BASE_URL}/stock=${slug}`,
-                "User-Agent": USER_AGENT,
-            },
-            signal: AbortSignal.timeout(10_000),
-        });
+        return await job;
     }
-    catch (err) {
-        logger.warn({ symbol, err: err instanceof Error ? err.message : err }, "MyStocksClient: fetch failed");
-        return null;
+    finally {
+        inFlightQuotes.delete(symbol);
     }
-    if (!res.ok) {
-        logger.warn({ symbol, status: res.status }, "MyStocksClient: non-OK response");
-        return null;
-    }
-    let parsed;
-    try {
-        parsed = (await res.json());
-    }
-    catch {
-        logger.warn({ symbol }, "MyStocksClient: response wasn't valid JSON");
-        return null;
-    }
-    const d = parsed.data;
-    if (!Array.isArray(d) || d.length < 8) {
-        logger.warn({ symbol, data: d }, "MyStocksClient: unexpected data shape");
-        return null;
-    }
-    const last = parseNumber(d[0]);
-    const prevClose = parseNumber(d[2]);
-    const open = parseNumber(d[4]);
-    const high = parseNumber(d[5]);
-    const low = parseNumber(d[6]);
-    const volume = parseNumber(d[7]);
-    if (![last,prevClose,open,high,low].every(v => v !== null && v > 0)
-        || volume === null || !Number.isSafeInteger(volume) || volume < 0
-        || high < Math.max(open,low,last) || low > Math.min(open,last)
-        || !Number.isFinite(parsed.stamp) || parsed.stamp <= 0 || parsed.stamp * 1000 > Date.now()+60000) {
-        logger.warn({symbol}, 'MyStocksClient: incomplete or inconsistent observed quote; withholding update');
-        return null;
-    }
-    // Sign derived from actual prices, NOT from the unsigned "X (Y%)"
-    // string in d[1] or from "klass" — see file header comment for why.
-    const change = prevClose ? last - prevClose : 0;
-    const changePct = prevClose ? (change / prevClose) * 100 : 0;
-    const quote = {
-        Symbol: symbol,
-        LastTradedPrice: last,
-        Open: open,
-        High: high,
-        Low: low,
-        PrevClose: prevClose,
-        Change: Math.round(change * 100) / 100,
-        ChangePct: Math.round(changePct * 100) / 100,
-        Volume: volume,
-        MarketCapMn: parseMarketCapMillions(d[10]),
-        Currency: "KES",
-        // "market open/closed" here refers to the exchange's trading session,
-        // not this security's own trading status (suspended/halted/delisted),
-        // which this source doesn't expose — so this is always "ACTIVE"
-        // unless a future pass finds a real per-security status field.
-        TradingStatus: "ACTIVE",
-        EventTimestamp: new Date(parsed.stamp * 1000).toISOString(),
-    };
-    quoteCache.set(symbol, { quote, fetchedAt: Date.now() });
-    return quote;
 }
 export class MyStocksClient {
     async fetchSecurities() {

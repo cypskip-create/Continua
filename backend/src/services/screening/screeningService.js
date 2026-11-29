@@ -1,46 +1,114 @@
 /**
- * Powers the stock screener: filter the whole exchange by any combination
- * of quote + ratio + score fields. Kept as one parameterized SQL query
- * rather than N+1 lookups, since screeners are exactly the kind of feature
- * that gets used with wide-open date ranges and no symbol filter.
+ * Powers the Moomoo-inspired stock screener V2: filter the whole exchange by any
+ * combination of quote + ratio + momentum + score fields or preset strategies.
+ * Kept as one parameterized SQL query rather than N+1 lookups.
  */
 import { query } from "../../storage/db.js";
+
+export const SCREENER_PRESETS = {
+    value_gems: {
+        id: "value_gems",
+        name: "Value Gems",
+        description: "Low valuation multiples (P/E <= 12, P/B <= 1.5) with positive profitability.",
+        filters: { maxPe: 12, maxPb: 1.5, minRoe: 8, sortBy: "pe", sortDirection: "asc" },
+    },
+    high_dividend: {
+        id: "high_dividend",
+        name: "High Dividend NSE",
+        description: "Income-focused NSE stocks yielding >= 6% with sustainable margins.",
+        filters: { minDividendYield: 6, minNetMargin: 5, sortBy: "dividendYield", sortDirection: "desc" },
+    },
+    quality_compounders: {
+        id: "quality_compounders",
+        name: "Quality Compounders",
+        description: "High return on equity (ROE >= 15%) and strong net margins (>= 10%).",
+        filters: { minRoe: 15, minNetMargin: 10, sortBy: "roe", sortDirection: "desc" },
+    },
+    momentum_leaders: {
+        id: "momentum_leaders",
+        name: "Momentum Leaders",
+        description: "Stocks outperforming over the past 3 months with positive session participation.",
+        filters: { minMomentum3m: 5, sortBy: "priceMomentum3m", sortDirection: "desc" },
+    },
+    low_debt_defensive: {
+        id: "low_debt_defensive",
+        name: "Low-Debt Defensive",
+        description: "Conservative balance sheets (D/E <= 0.8, Current Ratio >= 1.5) with dividends.",
+        filters: { maxDebtToEquity: 0.8, minCurrentRatio: 1.5, minDividendYield: 3, sortBy: "afriScore", sortDirection: "desc" },
+    },
+    oversold_pullbacks: {
+        id: "oversold_pullbacks",
+        name: "Pullback Watch",
+        description: "Quality companies experiencing a short-term pullback.",
+        filters: { maxChangePercent: -1, minRoe: 10, sortBy: "changePercent", sortDirection: "asc" },
+    },
+};
+
+const SORT_COLUMNS = {
+    afriScore: "sc.afri_score",
+    changePercent: "q.change_percent",
+    marketCap: "q.market_cap",
+    dividendYield: "r.dividend_yield",
+    pe: "r.pe",
+    pb: "r.pb",
+    roe: "r.roe",
+    roa: "r.roa",
+    netMargin: "r.net_margin",
+    debtToEquity: "r.debt_to_equity",
+    volume: "q.volume",
+    lastPrice: "q.last_price",
+    priceMomentum3m: "r.price_momentum_3m",
+};
+
 export const screeningService = {
-    async screen(filters) {
+    listPresets() {
+        return Object.values(SCREENER_PRESETS);
+    },
+    async screen(rawFilters) {
+        const presetDef = rawFilters.preset ? SCREENER_PRESETS[rawFilters.preset] : null;
+        const filters = presetDef ? { ...presetDef.filters, ...Object.fromEntries(Object.entries(rawFilters).filter(([, v]) => v !== undefined)) } : rawFilters;
+
         const conditions = ["s.exchange = $1", "s.status = 'active'"];
         const params = [filters.exchange];
         let p = 2;
-        // Filters by the sector's stable id/slug (e.g. "banking"), matching what
-        // GET /sectors returns as `id` — NOT `sectors.name`, and NOT a
-        // nonexistent `sectors.sector_id` column (sectors.id IS the id).
+
         if (filters.sector) {
             conditions.push(`LOWER(c.id) = LOWER($${p++})`);
             params.push(filters.sector);
         }
-        if (filters.minMarketCap != null) {
-            conditions.push(`q.market_cap >= $${p++}`);
-            params.push(filters.minMarketCap);
+        if (filters.search) {
+            const term = `%${String(filters.search).trim().toLowerCase()}%`;
+            conditions.push(`(LOWER(s.symbol) LIKE $${p} OR LOWER(co.name) LIKE $${p})`);
+            params.push(term);
+            p++;
         }
-        if (filters.maxPe != null) {
-            conditions.push(`r.pe <= $${p++}`);
-            params.push(filters.maxPe);
-        }
-        if (filters.minDividendYield != null) {
-            conditions.push(`r.dividend_yield >= $${p++}`);
-            params.push(filters.minDividendYield);
-        }
-        if (filters.minAfriScore != null) {
-            conditions.push(`sc.afri_score >= $${p++}`);
-            params.push(filters.minAfriScore);
-        }
-        const sortColumn = {
-            afriScore: "sc.afri_score", changePercent: "q.change_percent", marketCap: "q.market_cap",
-            dividendYield: "r.dividend_yield", pe: "r.pe",
-        }[filters.sortBy ?? "afriScore"];
+        if (filters.minPrice != null) { conditions.push(`q.last_price >= $${p++}`); params.push(filters.minPrice); }
+        if (filters.maxPrice != null) { conditions.push(`q.last_price <= $${p++}`); params.push(filters.maxPrice); }
+        if (filters.minMarketCap != null) { conditions.push(`q.market_cap >= $${p++}`); params.push(filters.minMarketCap); }
+        if (filters.maxMarketCap != null) { conditions.push(`q.market_cap <= $${p++}`); params.push(filters.maxMarketCap); }
+        if (filters.minPe != null) { conditions.push(`r.pe >= $${p++}`); params.push(filters.minPe); }
+        if (filters.maxPe != null) { conditions.push(`r.pe > 0 AND r.pe <= $${p++}`); params.push(filters.maxPe); }
+        if (filters.minPb != null) { conditions.push(`r.pb >= $${p++}`); params.push(filters.minPb); }
+        if (filters.maxPb != null) { conditions.push(`r.pb > 0 AND r.pb <= $${p++}`); params.push(filters.maxPb); }
+        if (filters.minRoe != null) { conditions.push(`r.roe >= $${p++}`); params.push(filters.minRoe); }
+        if (filters.minRoa != null) { conditions.push(`r.roa >= $${p++}`); params.push(filters.minRoa); }
+        if (filters.minNetMargin != null) { conditions.push(`r.net_margin >= $${p++}`); params.push(filters.minNetMargin); }
+        if (filters.maxDebtToEquity != null) { conditions.push(`r.debt_to_equity <= $${p++}`); params.push(filters.maxDebtToEquity); }
+        if (filters.minCurrentRatio != null) { conditions.push(`r.current_ratio >= $${p++}`); params.push(filters.minCurrentRatio); }
+        if (filters.minDividendYield != null) { conditions.push(`r.dividend_yield >= $${p++}`); params.push(filters.minDividendYield); }
+        if (filters.maxDividendYield != null) { conditions.push(`r.dividend_yield <= $${p++}`); params.push(filters.maxDividendYield); }
+        if (filters.minChangePercent != null) { conditions.push(`q.change_percent >= $${p++}`); params.push(filters.minChangePercent); }
+        if (filters.maxChangePercent != null) { conditions.push(`q.change_percent <= $${p++}`); params.push(filters.maxChangePercent); }
+        if (filters.minVolume != null) { conditions.push(`q.volume >= $${p++}`); params.push(filters.minVolume); }
+        if (filters.minMomentum3m != null) { conditions.push(`r.price_momentum_3m >= $${p++}`); params.push(filters.minMomentum3m); }
+        if (filters.minAfriScore != null) { conditions.push(`sc.afri_score >= $${p++}`); params.push(filters.minAfriScore); }
+
+        const sortColumn = SORT_COLUMNS[filters.sortBy] ?? SORT_COLUMNS.afriScore;
         const direction = filters.sortDirection === "asc" ? "ASC" : "DESC";
         const limit = Math.min(filters.limit ?? 50, 200);
         const res = await query(`SELECT s.symbol, s.id as "securityId", co.name as "companyName", c.name as sector,
               q.last_price as "lastPrice", q.change_percent as "changePercent", q.market_cap as "marketCap",
+              q.volume, q.open, q.high, q.low, q.previous_close as "previousClose",
               r.pe, r.pb, r.roe, r.roa, r.net_margin as "netMargin", r.debt_to_equity as "debtToEquity",
               r.payout_ratio as "payoutRatio", r.current_ratio as "currentRatio", r.as_of as "ratiosAsOf",
               r.price_momentum_3m as "priceMomentum3m",

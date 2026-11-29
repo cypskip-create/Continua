@@ -14,7 +14,7 @@ from continua_engine.portfolio_workspace import snapshot_plan,portfolio_workspac
 from continua_engine.calculated_answer import calculated_answer,assistant_answer,assistant_evidence,validate_assistant_answer
 from continua_engine.feed_mapping import map_feed,normalize_feed,map_fundamentals,normalize_fundamentals_bundle,map_nse_batch,map_nse_fundamentals
 from continua_engine.execution import simulate_execution, backtest, volume_profile
-from continua_engine import indicators, ratios, valuation, preferences, monitoring, dividends, portfolio, reported, candles, publisher, risk, analytics, publication, reports, briefing, safaricom, registered_reports, cbk, document_plan, readiness, research_components, bundle, news, valuation_models, research_snapshot
+from continua_engine import indicators, ratios, valuation, preferences, monitoring, dividends, portfolio, reported, candles, publisher, risk, analytics, publication, reports, briefing, safaricom, registered_reports, cbk, document_plan, readiness, research_components, bundle, news, valuation_models, research_snapshot, moomoo_indicators, mylang, signals_patterns, chip_capital_flow, f10_analytics
 
 OPERATIONS = {"investment_research":run_investment,"stock_risk":stock_risk,"risk_simulation":simulate_risk,"market_statistics":market_statistics,"simulate_execution":simulate_execution,"backtest":backtest,"volume_profile":volume_profile,"filing_draft":filing_draft,"sma":indicators.sma,"ema":indicators.ema,"rsi":indicators.rsi,
               "macd":indicators.macd,"crossover":indicators.latest_crossover,
@@ -68,6 +68,19 @@ OPERATIONS['normalize_fundamentals_bundle']=normalize_fundamentals_bundle
 OPERATIONS['aggregate_touched_candles']=candles.aggregate_touched_candles
 OPERATIONS['map_nse_batch']=map_nse_batch
 OPERATIONS['map_nse_fundamentals']=map_nse_fundamentals
+OPERATIONS.update({
+    'moomoo_indicator': moomoo_indicators.compute_indicator,
+    'mylang_formula': mylang.evaluate_mylang,
+    'quant_signals': signals_patterns.detect_quant_signals,
+    'chart_patterns': signals_patterns.detect_chart_patterns,
+    'technical_summary': signals_patterns.technical_summary,
+    'chip_distribution': chip_capital_flow.chip_distribution,
+    'capital_flow': chip_capital_flow.capital_flow_analysis,
+    'dupont_analysis': f10_analytics.dupont_analysis,
+    'operational_efficiency': f10_analytics.operational_efficiency,
+    'valuation_bands': f10_analytics.valuation_bands,
+    'moat_health': f10_analytics.moat_and_health_summary,
+})
 
 def execute(operation, args):
     if operation in OPERATIONS:

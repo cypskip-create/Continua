@@ -6,7 +6,7 @@ const isoDateString = z.string().refine((v) => !Number.isNaN(Date.parse(v)));
 const BacktestBodySchema = z.object({
     exchange: z.enum(ACTIVE_EXCHANGES).default("NSE"),
     symbol: z.string().min(1).max(20),
-    strategy: z.enum(["sma_cross", "ema_cross", "rsi_reversion"]),
+    strategy: z.enum(["sma_cross", "ema_cross", "rsi_reversion", "macd_cross", "boll_breakout", "kdj_cross", "sar_reversal", "multi_signal"]),
     from: isoDateString,
     to: isoDateString.optional(),
     feeBps: z.number().min(0).max(500).optional(),
@@ -15,6 +15,9 @@ const BacktestBodySchema = z.object({
     maxVolumeParticipation: z.number().positive().max(0.2).optional(),
     fastPeriod: z.number().int().positive().max(500).optional(),
     slowPeriod: z.number().int().positive().max(500).optional(),
+    signalPeriod: z.number().int().positive().max(500).optional(),
+    period: z.number().int().positive().max(500).optional(),
+    width: z.number().positive().max(10).optional(),
     rsiPeriod: z.number().int().positive().max(500).optional(),
     oversold: z.number().min(0).max(100).optional(),
     overbought: z.number().min(0).max(100).optional(),

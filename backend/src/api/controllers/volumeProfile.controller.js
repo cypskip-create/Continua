@@ -12,4 +12,24 @@ export const volumeProfileController = {
             throw new ApiError(404, `No candle data available for ${symbol} on ${exchange} in that range`);
         res.json({ data: result });
     },
+    async chips(req, res) {
+        const symbol = String(req.params.symbol).toUpperCase();
+        const { exchange, from, to } = getQuery(req);
+        const toIso = to ?? new Date().toISOString();
+        const fromIso = from ?? new Date(Date.now() - 180 * 86_400_000).toISOString();
+        const result = await volumeProfileService.chipDistribution(exchange, symbol, fromIso, toIso);
+        if (!result)
+            throw new ApiError(404, `No candle data available for ${symbol} on ${exchange} in that range`);
+        res.json({ data: result });
+    },
+    async capitalFlow(req, res) {
+        const symbol = String(req.params.symbol).toUpperCase();
+        const { exchange, from, to } = getQuery(req);
+        const toIso = to ?? new Date().toISOString();
+        const fromIso = from ?? new Date(Date.now() - 120 * 86_400_000).toISOString();
+        const result = await volumeProfileService.capitalFlow(exchange, symbol, fromIso, toIso);
+        if (!result)
+            throw new ApiError(404, `No candle data available for ${symbol} on ${exchange} in that range`);
+        res.json({ data: result });
+    },
 };

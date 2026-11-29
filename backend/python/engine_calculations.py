@@ -179,6 +179,15 @@ def calculate(operation, a):
         return dict(cells=cells, breakEvenGrowthPercent=((price/(eps*pe))**(1/years)-1)*100,
                     assumptions=dict(eps=eps, currentPrice=price, years=years, growthPercent=growth, exitPe=pe),
                     methodology="Hypothetical EPS × exit P/E sensitivity, not a forecast, fair-value estimate or analyst target. EPS compounds at each entered growth rate with unchanged share basis. Dividends, dilution, fees and taxes are excluded. No probabilities are assigned. Break-even growth only recovers the entered price before those exclusions.")
+    if operation in ("moomoo_indicator", "mylang_formula", "quant_signals", "chart_patterns", "technical_summary",
+                     "chip_distribution", "capital_flow", "dupont_analysis", "operational_efficiency",
+                     "valuation_bands", "moat_health", "analyse_market"):
+        import pathlib
+        engine_root = pathlib.Path(__file__).resolve().parents[2] / "financial-engine"
+        if str(engine_root) not in sys.path:
+            sys.path.insert(0, str(engine_root))
+        from worker import execute as engine_execute
+        return engine_execute(operation, a)
     raise ValueError("unsupported_operation")
 
 

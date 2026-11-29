@@ -1,7 +1,7 @@
 {
   "name": "continua-data",
   "version": "0.1.0",
-  "description": "Continua Data \u00e2\u20ac\u201d core market data infrastructure layer (NSE-first, multi-exchange ready)",
+  "description": "Continua Data — core market data infrastructure layer (NSE-first, multi-exchange ready)",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
@@ -24,7 +24,7 @@
     "history:coverage": "node scripts/historyCoverage.js",
     "history:migrate": "node scripts/applyHistoryMigration.js",
     "news:revalidate": "node scripts/revalidateNews.js",
-    "source:remove": "node scripts/removeNewsSource.js",
+    "source:remove": "node scripts/removenewssource.js",
     "financials:review": "node scripts/listFinancialStatementCandidates.js",
     "financials:draft": "node scripts/draftFinancialStatementCandidate.js",
     "financials:confirm": "node scripts/confirmFinancialStatementCandidate.js",
