@@ -275,7 +275,7 @@ export default function Watchlist() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <p className="text-[0.84375rem] font-bold leading-tight">{stock.symbol}</p>
-                  <span className="rounded bg-[#FF771C]/12 px-1 py-0.5 text-[0.5rem] font-bold text-[#FF771C]">NSE</span>
+                  <span className="rounded bg-primary/12 px-1 py-0.5 text-[0.5rem] font-bold text-primary">NSE</span>
                 </div>
                 <p className="text-[0.6875rem] text-muted-foreground truncate leading-tight mt-0.5">{stock.name}</p>
               </div>

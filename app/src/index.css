@@ -59,7 +59,7 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     --muted: 210 14% 96%;
     --muted-foreground: 220 8% 46%;
 
-    --accent: 17 85% 53%;
+    --accent: 266 72% 56%;
     --accent-foreground: 0 0% 100%;
 
     --bull: 152 60% 36%;
@@ -78,7 +78,7 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     --gradient-hero: linear-gradient(160deg, hsl(252 60% 98%) 0%, white 55%);
 
     --chart-1: 252 70% 55%;
-    --chart-2: 17 85% 53%;
+    --chart-2: 274 68% 54%;
     --chart-3: 217 91% 55%;
     --chart-4: 280 55% 55%;
     --chart-5: 4 72% 50%;
@@ -97,57 +97,57 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
   }
 
   .dark {
-    /* DARK — TradingView neutral gray */
-    --background: 220 13% 8%;
-    --gradient-hero: linear-gradient(160deg, hsl(252 30% 15%) 0%, hsl(220 13% 8%) 45%, hsl(220 13% 8%) 100%);
-    --foreground: 210 15% 92%;
+    /* DARK — deep obsidian-charcoal surface hierarchy with Continua purple primary */
+    --background: 223 22% 7%;
+    --gradient-hero: linear-gradient(160deg, hsl(256 34% 14%) 0%, hsl(223 22% 7%) 45%, hsl(223 22% 7%) 100%);
+    --foreground: 214 20% 94%;
 
-    --card: 220 13% 11%;
-    --card-foreground: 210 15% 92%;
+    --card: 223 20% 10%;
+    --card-foreground: 214 20% 94%;
 
-    --popover: 220 13% 11%;
-    --popover-foreground: 210 15% 92%;
+    --popover: 223 20% 11%;
+    --popover-foreground: 214 20% 94%;
 
-    --primary: 252 78% 68%;
-    --primary-foreground: 220 13% 8%;
+    --primary: 256 82% 66%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 12% 15%;
-    --secondary-foreground: 210 15% 92%;
+    --secondary: 224 18% 14%;
+    --secondary-foreground: 214 20% 94%;
 
-    --muted: 220 12% 15%;
-    --muted-foreground: 220 8% 60%;
+    --muted: 224 18% 14%;
+    --muted-foreground: 220 12% 58%;
 
-    --accent: 17 90% 62%;
-    --accent-foreground: 220 13% 8%;
+    --accent: 268 76% 62%;
+    --accent-foreground: 0 0% 100%;
 
-    --bull: 152 55% 48%;
-    --bear: 4 78% 58%;
-    --neutral: 220 8% 60%;
+    --bull: 152 60% 48%;
+    --bear: 4 80% 58%;
+    --neutral: 220 12% 58%;
 
-    --destructive: 4 78% 58%;
+    --destructive: 4 80% 58%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 12% 17%;
-    --input: 220 12% 17%;
-    --ring: 252 78% 68%;
+    --border: 223 18% 18%;
+    --input: 223 18% 18%;
+    --ring: 256 82% 66%;
 
-    --chart-1: 252 78% 68%;
-    --chart-2: 17 90% 62%;
+    --chart-1: 256 82% 66%;
+    --chart-2: 274 72% 62%;
     --chart-3: 217 91% 65%;
     --chart-4: 280 55% 65%;
-    --chart-5: 4 78% 58%;
+    --chart-5: 4 80% 58%;
 
     --shadow-card: 0 1px 0 hsl(0 0% 0% / 0.4);
-    --shadow-lg: 0 12px 40px -12px hsl(0 0% 0% / 0.5);
+    --shadow-lg: 0 12px 40px -12px hsl(0 0% 0% / 0.55);
 
-    --sidebar-background: 220 13% 11%;
-    --sidebar-foreground: 210 15% 92%;
-    --sidebar-primary: 252 78% 68%;
-    --sidebar-primary-foreground: 220 13% 8%;
-    --sidebar-accent: 220 12% 15%;
-    --sidebar-accent-foreground: 210 15% 92%;
-    --sidebar-border: 220 12% 17%;
-    --sidebar-ring: 252 78% 68%;
+    --sidebar-background: 223 20% 9%;
+    --sidebar-foreground: 214 20% 94%;
+    --sidebar-primary: 256 82% 66%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 224 18% 14%;
+    --sidebar-accent-foreground: 214 20% 94%;
+    --sidebar-border: 223 18% 18%;
+    --sidebar-ring: 256 82% 66%;
   }
 
   .amoled {
@@ -170,8 +170,8 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     --muted: 0 0% 8%;
     --muted-foreground: 0 0% 60%;
 
-    --accent: 17 92% 64%;
-    --accent-foreground: 0 0% 0%;
+    --accent: 268 80% 66%;
+    --accent-foreground: 0 0% 100%;
 
     --bull: 152 60% 50%;
     --bear: 4 80% 60%;
@@ -185,7 +185,7 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     --ring: 252 82% 70%;
 
     --chart-1: 252 82% 70%;
-    --chart-2: 17 92% 64%;
+    --chart-2: 274 76% 64%;
     --chart-3: 217 95% 65%;
     --chart-4: 280 60% 65%;
     --chart-5: 4 80% 60%;
@@ -661,11 +661,11 @@ body { overflow-x: clip; }
 .engine-workbench main { max-width: 1120px; }
 .engine-workbench .engine-tool-tabs { scroll-snap-type: inline proximity; }
 .engine-workbench .engine-tool-tabs [role="tab"] { position: relative; font-size: .75rem; min-height: 36px; padding-inline: .9rem; scroll-snap-align: start; transition: background-color .15s ease, color .15s ease; }
-.engine-workbench .engine-tool-tabs [aria-selected="true"] { background: rgba(255, 119, 28, .12); color: #FF771C; }
-.engine-workbench .engine-tool-tabs [aria-selected="true"]::after { content: ""; position: absolute; inset: auto .75rem 0; border-block-end: 2px solid #FF771C; border-radius: 999px; }
+.engine-workbench .engine-tool-tabs [aria-selected="true"] { background: hsl(var(--primary) / .12); color: hsl(var(--primary)); }
+.engine-workbench .engine-tool-tabs [aria-selected="true"]::after { content: ""; position: absolute; inset: auto .75rem 0; border-block-end: 2px solid hsl(var(--primary)); border-radius: 999px; }
 .engine-tool-finder { padding: .7rem 0; border-bottom: 1px solid hsl(var(--border) / .5); }
 .engine-tool-finder > summary { cursor: pointer; color: hsl(var(--muted-foreground)); font-size: .6875rem; }
-.engine-company-hero { display: flex; justify-content: space-between; gap: 1rem; padding: 1rem 1.15rem; border: 1px solid hsl(var(--border) / .65); border-radius: 1rem; background: hsl(var(--card) / .45); }
+.engine-company-hero { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0 1rem; border-bottom: 1px solid hsl(var(--border) / .55); background: transparent; }
 .engine-company-hero > div { min-width: 0; }
 .engine-kicker { color: hsl(var(--muted-foreground)); font-size: .625rem; }
 .engine-company-hero h2 { font-size: 1.6rem; font-weight: 750; letter-spacing: -.04em; margin: .25rem 0; }

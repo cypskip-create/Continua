@@ -123,28 +123,28 @@ export function MoomooMarketMonitorDesk({
   const screenerRows = Array.isArray(screenerQuery.data) ? screenerQuery.data : [];
 
   return (
-    <div className="space-y-6">
-      {/* Market Breadth & AI Monitor Anomalies */}
-      <section className="space-y-4 rounded-2xl border border-border/70 bg-card/40 p-4 sm:p-5" aria-label="AI Market Monitor">
+    <div className="divide-y divide-border/50">
+      {/* Market Breadth & Session Anomaly Radar */}
+      <section className="space-y-4 py-4" aria-label="Market Radar">
         <div>
-          <p className="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-[#FF771C]">
-            Moomoo AI Market Monitor
+          <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
+            Market Radar
           </p>
           <h3 className="flex items-center gap-2 text-base font-bold tracking-tight">
-            <Flame className="h-4 w-4 text-[#FF771C]" />
-            {exchange} Market Breadth &amp; Live Anomaly Radar
+            <Flame className="h-4 w-4 text-primary" />
+            {exchange} Market Breadth &amp; Session Anomalies
           </h3>
         </div>
 
         {intelQuery.isLoading ? (
           <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-[#FF771C]" />
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
             Scanning {exchange} session breadth and price anomalies…
           </div>
         ) : (
           <>
             {totalBreadth > 0 && (
-              <div className="rounded-xl border border-border/60 bg-background/80 p-3.5">
+              <div className="py-1">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold tabular-nums">
                   <span className="text-bull">Advancers {advancing}</span>
                   <span className="text-muted-foreground">
@@ -157,30 +157,21 @@ export function MoomooMarketMonitorDesk({
                   </span>
                   <span className="text-bear">Decliners {declining}</span>
                 </div>
-                <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="bg-bull"
-                    style={{ width: `${(advancing / totalBreadth) * 100}%` }}
-                  />
-                  <div
-                    className="bg-muted-foreground/40"
-                    style={{ width: `${(unchanged / totalBreadth) * 100}%` }}
-                  />
-                  <div
-                    className="bg-bear"
-                    style={{ width: `${(declining / totalBreadth) * 100}%` }}
-                  />
+                <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="bg-bull" style={{ width: `${(advancing / totalBreadth) * 100}%` }} />
+                  <div className="bg-muted-foreground/40" style={{ width: `${(unchanged / totalBreadth) * 100}%` }} />
+                  <div className="bg-bear" style={{ width: `${(declining / totalBreadth) * 100}%` }} />
                 </div>
               </div>
             )}
 
             <div>
               <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold">
-                <Activity className="h-3.5 w-3.5 text-[#FF771C]" />
+                <Activity className="h-3.5 w-3.5 text-primary" />
                 Session Anomalies ({anomalies.length})
               </p>
               {anomalies.length ? (
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="divide-y divide-border/40 border-t border-border/50">
                   {anomalies.slice(0, 9).map((a, idx) => {
                     const chg = toNum(a.changePercent);
                     const last = toNum(a.lastPrice);
@@ -191,7 +182,7 @@ export function MoomooMarketMonitorDesk({
                         key={`${a.symbol}-${idx}`}
                         type="button"
                         onClick={() => onSelectSymbol(a.symbol)}
-                        className="flex items-center justify-between rounded-xl border border-border/60 bg-background/80 px-3 py-2.5 text-left transition-colors hover:border-[#FF771C]"
+                        className="flex w-full items-center justify-between py-2.5 text-left transition-colors hover:bg-muted/25"
                       >
                         <div className="min-w-0 pr-2">
                           <p className="text-xs font-bold">{a.symbol}</p>
@@ -222,29 +213,29 @@ export function MoomooMarketMonitorDesk({
         )}
       </section>
 
-      {/* One-Click Moomoo Screener Presets */}
-      <section className="space-y-4 rounded-2xl border border-border/70 bg-card/40 p-4 sm:p-5" aria-label="Moomoo Screener Presets">
+      {/* Quantitative Screener Presets */}
+      <section className="space-y-4 py-4" aria-label="Strategy Screener Presets">
         <div>
-          <p className="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-[#FF771C]">
+          <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
             Quantitative Stock Screener
           </p>
           <h3 className="flex items-center gap-2 text-base font-bold tracking-tight">
-            <Filter className="h-4 w-4 text-[#FF771C]" />
-            Moomoo Strategy Presets
+            <Filter className="h-4 w-4 text-primary" />
+            Strategy Presets
           </h3>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-hide">
           {(presetsQuery.data ?? []).map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => setSelectedPreset(preset.id)}
               title={preset.description}
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                 selectedPreset === preset.id
-                  ? "border-[#FF771C] bg-[#FF771C] text-white"
-                  : "border-border bg-background text-muted-foreground hover:text-foreground"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
               }`}
             >
               {preset.name}
@@ -254,7 +245,7 @@ export function MoomooMarketMonitorDesk({
 
         {screenerQuery.isLoading ? (
           <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-[#FF771C]" />
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
             Screening {exchange} listings…
           </div>
         ) : screenerRows.length > 0 ? (
@@ -262,22 +253,22 @@ export function MoomooMarketMonitorDesk({
             tabIndex={0}
             role="region"
             aria-label="Screener preset results"
-            className="overflow-x-auto rounded-xl border border-border/60 bg-background/80"
+            className="overflow-x-auto border-t border-border/50"
           >
             <table className="w-full text-xs tabular-nums" style={{ minWidth: "560px" }}>
-              <thead className="bg-muted/40 text-[0.625rem] uppercase text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2.5 text-left">Ticker</th>
-                  <th className="px-3 py-2.5 text-left">Sector</th>
-                  <th className="px-3 py-2.5 text-right">Price</th>
-                  <th className="px-3 py-2.5 text-right">Day %</th>
-                  <th className="px-3 py-2.5 text-right">P/E</th>
-                  <th className="px-3 py-2.5 text-right">ROE</th>
-                  <th className="px-3 py-2.5 text-right">Div Yield</th>
-                  <th className="px-3 py-2.5 text-right">AfriScore</th>
+              <thead className="text-[0.625rem] uppercase text-muted-foreground">
+                <tr className="border-b border-border/50">
+                  <th className="py-2 pr-3 text-left font-medium">Ticker</th>
+                  <th className="px-2 py-2 text-left font-medium">Sector</th>
+                  <th className="px-2 py-2 text-right font-medium">Price</th>
+                  <th className="px-2 py-2 text-right font-medium">Day %</th>
+                  <th className="px-2 py-2 text-right font-medium">P/E</th>
+                  <th className="px-2 py-2 text-right font-medium">ROE</th>
+                  <th className="px-2 py-2 text-right font-medium">Div Yield</th>
+                  <th className="py-2 pl-2 text-right font-medium">AfriScore</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/50">
+              <tbody className="divide-y divide-border/40">
                 {screenerRows.map((row) => {
                   const px = toNum(row.lastPrice);
                   const chg = toNum(row.changePercent);
@@ -286,31 +277,31 @@ export function MoomooMarketMonitorDesk({
                   const div = toNum(row.dividendYield);
                   const score = toNum(row.afriScore);
                   return (
-                    <tr key={row.symbol} className="hover:bg-muted/30">
-                      <th className="px-3 py-2 text-left">
+                    <tr key={row.symbol} className="hover:bg-muted/25">
+                      <th className="py-2 pr-3 text-left">
                         <button
                           type="button"
                           onClick={() => onSelectSymbol(row.symbol)}
-                          className="font-bold text-[#FF771C] hover:underline"
+                          className="font-bold text-primary hover:underline"
                         >
                           {row.symbol}
                         </button>
                       </th>
-                      <td className="px-3 py-2 text-muted-foreground">{row.sector ?? "—"}</td>
-                      <td className="px-3 py-2 text-right font-semibold">
+                      <td className="px-2 py-2 text-muted-foreground">{row.sector ?? "—"}</td>
+                      <td className="px-2 py-2 text-right font-semibold">
                         {px != null ? <RollingNumber value={px.toFixed(2)} /> : "—"}
                       </td>
                       <td
-                        className={`px-3 py-2 text-right font-semibold ${
+                        className={`px-2 py-2 text-right font-semibold ${
                           (chg ?? 0) >= 0 ? "text-bull" : "text-bear"
                         }`}
                       >
                         {chg != null ? `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%` : "—"}
                       </td>
-                      <td className="px-3 py-2 text-right">{pe != null ? pe.toFixed(1) : "—"}</td>
-                      <td className="px-3 py-2 text-right">{roe != null ? `${roe.toFixed(1)}%` : "—"}</td>
-                      <td className="px-3 py-2 text-right">{div != null ? `${div.toFixed(1)}%` : "—"}</td>
-                      <td className="px-3 py-2 text-right font-bold">
+                      <td className="px-2 py-2 text-right">{pe != null ? pe.toFixed(1) : "—"}</td>
+                      <td className="px-2 py-2 text-right">{roe != null ? `${roe.toFixed(1)}%` : "—"}</td>
+                      <td className="px-2 py-2 text-right">{div != null ? `${div.toFixed(1)}%` : "—"}</td>
+                      <td className="py-2 pl-2 text-right font-bold">
                         {score != null ? score.toFixed(0) : "—"}
                       </td>
                     </tr>
@@ -326,7 +317,7 @@ export function MoomooMarketMonitorDesk({
         )}
       </section>
 
-      {/* Personal Stock Notes (stock_note_svr-inspired) */}
+      {/* Personal Stock Notes */}
       <StockNotesCard symbol={symbol} />
     </div>
   );
@@ -384,14 +375,14 @@ export function StockNotesCard({ symbol }: { symbol: string }) {
   };
 
   return (
-    <section className="space-y-3 rounded-2xl border border-border/70 bg-card/40 p-4 sm:p-5" aria-label="Personal Stock Notes">
+    <section className="space-y-3 py-4" aria-label="Personal Stock Notes">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-[#FF771C]">
+          <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
             Personal Thesis Pad
           </p>
           <h3 className="flex items-center gap-2 text-sm font-bold">
-            <NotebookPen className="h-4 w-4 text-[#FF771C]" />
+            <NotebookPen className="h-4 w-4 text-primary" />
             Stock Note · {symbol}
           </h3>
         </div>
@@ -413,14 +404,14 @@ export function StockNotesCard({ symbol }: { symbol: string }) {
             key={tag}
             type="button"
             onClick={() => setSentiment(tag)}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${
+            className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${
               sentiment === tag
                 ? tag === "bullish"
-                  ? "border-bull bg-bull/15 text-bull"
+                  ? "bg-bull/15 text-bull"
                   : tag === "bearish"
-                    ? "border-bear bg-bear/15 text-bear"
-                    : "border-[#FF771C] bg-[#FF771C]/15 text-[#FF771C]"
-                : "border-border text-muted-foreground"
+                    ? "bg-bear/15 text-bear"
+                    : "bg-primary/15 text-primary"
+                : "bg-muted/50 text-muted-foreground"
             }`}
           >
             {tag}
@@ -447,14 +438,14 @@ export function StockNotesCard({ symbol }: { symbol: string }) {
           setSavedNotice(false);
         }}
         placeholder={`Record catalysts, entry zone, or dividend thesis for ${symbol}…`}
-        className="w-full rounded-xl border border-border bg-background p-3 text-xs leading-relaxed text-foreground focus:border-[#FF771C] focus:outline-none"
+        className="w-full rounded-lg border border-border bg-muted/20 p-3 text-xs leading-relaxed text-foreground focus:border-primary focus:outline-none"
       />
 
       <div className="flex items-center justify-between">
         <button
           type="button"
           onClick={handleSave}
-          className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-4 py-1.5 text-xs font-semibold text-background"
+          className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground"
         >
           <Bookmark className="h-3.5 w-3.5" /> Save Note
         </button>

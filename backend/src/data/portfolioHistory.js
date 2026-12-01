@@ -169,6 +169,5 @@ export function portfolioHistoryQuery(owner,search,now=new Date()){
  ) observation ORDER BY date`};
 }
 export async function readPortfolioHistory(database,claims,search){
- await syncRecordedPortfolioSnapshots(database,claims);
  return executeDataRequest(database,portfolioHistoryQuery(claims.sub,search),claims);
 }

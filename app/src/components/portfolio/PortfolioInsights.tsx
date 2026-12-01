@@ -84,53 +84,51 @@ export function PortfolioInsights({ holdings, prices }: Props) {
   ];
 
   return (
-    <Card className="soft-card">
-      <CardContent className="p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Shield className="h-4 w-4 text-primary" />
-          <h3 className="text-sm font-bold">Smart Insights</h3>
-        </div>
+    <section className="border-t border-border/50 pt-4 space-y-3" aria-label="Portfolio insights">
+      <div className="flex items-center gap-2">
+        <Shield className="h-4 w-4 text-primary" />
+        <h3 className="text-sm font-bold">Smart Insights</h3>
+      </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          {insights.map((i) => (
-            <div key={i.label} className="flat-section bg-muted/30 rounded-xl p-2.5">
-              <div className="flex items-center gap-1 mb-1">
-                <i.icon className={`h-3 w-3 ${i.tone}`} />
-                <span className="text-[0.625rem] font-medium text-muted-foreground">{i.label}</span>
-              </div>
-              <p className={`text-sm font-bold ${i.tone}`}>{i.value}</p>
-              <p className="text-[0.625rem] text-muted-foreground mt-0.5 truncate">{i.sub}</p>
+      <div className="grid grid-cols-3 divide-x divide-border/50 border-y border-border/50 py-3">
+        {insights.map((i, idx) => (
+          <div key={i.label} className={idx > 0 ? "pl-3" : "pr-2"}>
+            <div className="flex items-center gap-1 mb-1">
+              <i.icon className={`h-3 w-3 ${i.tone}`} />
+              <span className="text-[0.625rem] font-medium text-muted-foreground">{i.label}</span>
             </div>
-          ))}
-        </div>
-
-        {(biggestGain.gainPct > 0 || biggestLoss.gainPct < 0) && (
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            {biggestGain.gainPct > 0 ? (
-              <div className="flat-section rounded-xl p-2.5 bg-bull/10">
-                <div className="flex items-center gap-1">
-                  <TrendingUp className="h-3 w-3 text-bull" />
-                  <span className="text-[0.625rem] font-medium text-muted-foreground">Biggest Gainer</span>
-                </div>
-                <p className="text-sm font-bold mt-0.5 text-bull">
-                  {biggestGain.symbol} +<RollingNumber value={biggestGain.gainPct.toFixed(2)} />%
-                </p>
-              </div>
-            ) : <div />}
-            {biggestLoss.gainPct < 0 ? (
-              <div className="flat-section rounded-xl p-2.5 bg-bear/10">
-                <div className="flex items-center gap-1">
-                  <TrendingDown className="h-3 w-3 text-bear" />
-                  <span className="text-[0.625rem] font-medium text-muted-foreground">Biggest Loser</span>
-                </div>
-                <p className="text-sm font-bold mt-0.5 text-bear">
-                  {biggestLoss.symbol} <RollingNumber value={biggestLoss.gainPct.toFixed(2)} />%
-                </p>
-              </div>
-            ) : <div />}
+            <p className={`text-sm font-bold ${i.tone}`}>{i.value}</p>
+            <p className="text-[0.625rem] text-muted-foreground mt-0.5 truncate">{i.sub}</p>
           </div>
-        )}
-      </CardContent>
-    </Card>
+        ))}
+      </div>
+
+      {(biggestGain.gainPct > 0 || biggestLoss.gainPct < 0) && (
+        <div className="grid grid-cols-2 divide-x divide-border/50 pt-1">
+          {biggestGain.gainPct > 0 ? (
+            <div className="pr-3">
+              <div className="flex items-center gap-1">
+                <TrendingUp className="h-3 w-3 text-bull" />
+                <span className="text-[0.625rem] font-medium text-muted-foreground">Biggest Gainer</span>
+              </div>
+              <p className="text-sm font-bold mt-0.5 text-bull tabular-nums">
+                {biggestGain.symbol} +<RollingNumber value={biggestGain.gainPct.toFixed(2)} />%
+              </p>
+            </div>
+          ) : <div />}
+          {biggestLoss.gainPct < 0 ? (
+            <div className="pl-3">
+              <div className="flex items-center gap-1">
+                <TrendingDown className="h-3 w-3 text-bear" />
+                <span className="text-[0.625rem] font-medium text-muted-foreground">Biggest Loser</span>
+              </div>
+              <p className="text-sm font-bold mt-0.5 text-bear tabular-nums">
+                {biggestLoss.symbol} <RollingNumber value={biggestLoss.gainPct.toFixed(2)} />%
+              </p>
+            </div>
+          ) : <div />}
+        </div>
+      )}
+    </section>
   );
 }

@@ -23,19 +23,21 @@ const REVALIDATION_INTERVAL_MS = 6 * 60 * 60_000;
 /** Only active readers trigger this; it is not a keep-alive timer. Never hold
  * the HTTP news response open for a sleeping collector or publisher crawl. */
 export function requestNewsCollection() {
-    if (readerRefresh || Date.now() - lastReaderRefreshAt < 15 * 60_000)
+    if (readerRefresh || Date.now() - lastReaderRefreshAt < 10 * 60_000)
         return;
     lastReaderRefreshAt = Date.now();
     readerRefresh = (async () => {
+        const collector = env.COLLECTOR_EXECUTION_MODE !== 'actions'
+            ? (env.NEWS_SCRAPER_URL ?? (env.NODE_ENV === "production" ? "https://continua-scraper.onrender.com" : undefined))
+            : undefined;
+        if (collector) {
+            const response = await fetch(new URL("/news/refresh", collector), { method: "POST", signal: AbortSignal.timeout(25_000) }).catch(() => null);
+            await response?.body?.cancel();
+        }
         // Direct lightweight RSS collection keeps news fresh even when the
         // separate Render scraper service is asleep or in render-light mode.
-        await collectDirectRssNews("NSE").catch((err) => logger.warn({ err }, "Direct RSS refresh failed"));
-        if (env.COLLECTOR_EXECUTION_MODE !== 'actions') {
-            const collector = env.NEWS_SCRAPER_URL ?? (env.NODE_ENV === "production" ? "https://continua-scraper.onrender.com" : undefined);
-            if (collector) {
-                const response = await fetch(new URL("/news/refresh", collector), { method: "POST", signal: AbortSignal.timeout(25_000) }).catch(() => null);
-                await response?.body?.cancel();
-            }
+        if (env.NODE_ENV !== "test") {
+            await collectDirectRssNews("NSE").catch((err) => logger.warn({ err }, "Direct RSS refresh failed"));
         }
         await runNewsBridgeOnce();
     })().catch(err => logger.warn({ err }, "Reader-triggered news collection failed")).finally(() => { readerRefresh = null; });
@@ -45,10 +47,12 @@ export async function runNewsBridgeOnce() {
         return;
     running = true;
     try {
-        const direct = await collectDirectRssNews("NSE").catch((err) => {
-            logger.warn({ err }, "Scheduled direct RSS refresh failed");
-            return { inserted: 0 };
-        });
+        const direct = env.NODE_ENV !== "test"
+            ? await collectDirectRssNews("NSE").catch((err) => {
+                logger.warn({ err }, "Scheduled direct RSS refresh failed");
+                return { inserted: 0 };
+            })
+            : { inserted: 0 };
         const total = { processed: 0, withMentions: 0, withoutMentions: 0, failed: 0 };
         const batchSize = 100;
         for (let batch = 0; batch < 10; batch++) {

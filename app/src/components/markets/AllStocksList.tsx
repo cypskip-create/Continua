@@ -135,8 +135,8 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
 
   return (
     <>
-    <Card className="soft-card overflow-hidden">
-      <div className="flex items-center justify-between px-4 pt-4 pb-3">
+    <section className="overflow-hidden border-t border-border/50">
+      <div className="flex items-center justify-between pt-4 pb-3">
         <span className="text-sm font-bold">All Stocks (<RollingNumber value={filteredStocks.length} />)</span>
         <div className="flex gap-2">
           <DropdownMenu>
@@ -172,8 +172,8 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
       </div>
 
       {/* Search */}
-      <div className="relative px-4 pb-3">
-        <Search className="absolute left-7 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="relative pb-3">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           placeholder="Search stocks..."
           value={searchQuery}
@@ -182,8 +182,8 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
         />
       </div>
 
-      {/* Moomoo Mobile Quote Table Header */}
-      <div className="flex items-center gap-3 px-4 py-2 border-y border-border/50 bg-muted/20 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+      {/* Quote Table Header */}
+      <div className="flex items-center gap-3 py-2 border-y border-border/50 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
         <span className="w-6 shrink-0" aria-hidden="true" />
         <button type="button" onClick={() => setSortBy("name")} className="flex-1 text-left hover:text-foreground">
           Stock · NSE{sortBy === "name" ? " ↑" : ""}
@@ -197,27 +197,27 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
         </button>
       </div>
 
-      {/* Stocks List — Moomoo Mobile style with NSE tag + solid color-block % pill */}
+      {/* Stocks List */}
       <div>
         {filteredStocks.slice(0, visible).map((stock) => (
           <div
             key={stock.symbol}
             onClick={() => navigate(`/stock/${stock.symbol}`)}
             data-small-target
-            className="flex items-center gap-3 px-4 py-3 border-b border-border/40 last:border-0 cursor-pointer active:bg-muted/30 transition-colors"
+            className="flex items-center gap-3 py-3 border-b border-border/40 last:border-0 cursor-pointer active:bg-muted/30 transition-colors"
           >
             <button
               onClick={(e) => toggleFavorite(stock.symbol, stock.name, e)}
               className="shrink-0 -ml-1 p-1"
               aria-label="Toggle watchlist"
             >
-              <Heart className={`h-4 w-4 ${isInWatchlist(stock.symbol) ? 'fill-[#FF771C] text-[#FF771C]' : 'text-muted-foreground'}`} />
+              <Heart className={`h-4 w-4 ${isInWatchlist(stock.symbol) ? 'fill-primary text-primary' : 'text-muted-foreground'}`} />
             </button>
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <p className="text-[0.84375rem] font-bold leading-tight">{stock.symbol}</p>
-                <span className="rounded bg-[#FF771C]/12 px-1 py-0.5 text-[0.5rem] font-bold text-[#FF771C]">NSE</span>
+                <span className="rounded bg-primary/12 px-1 py-0.5 text-[0.5rem] font-bold text-primary">NSE</span>
               </div>
               <p className="text-[0.6875rem] text-muted-foreground truncate leading-tight mt-0.5">{stock.name} · {stock.sector}</p>
             </div>
@@ -263,7 +263,7 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
           </div>
         )}
       </div>
-    </Card>
+    </section>
 
     {pickerStock && (
       <AddToWatchlistDialog

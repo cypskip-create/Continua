@@ -35,7 +35,7 @@ export function usePortfolioHistory(
   enabled = true,
 ) {
   const { user } = useAuth();
-  const range = priceWindow(timeframe);
+  const range = useMemo(() => priceWindow(timeframe), [timeframe]);
 
   const symbols = useMemo(
     () =>
@@ -120,7 +120,7 @@ export function usePortfolioHistory(
       range,
       liveQuoteMap,
     );
-  }, [holdings, symbols.length, closesQuery.data, range.from, range.to, liveQuoteMap]);
+  }, [holdings, symbols.length, closesQuery.data, range, liveQuoteMap]);
 
   const useRecorded = recordedState.kind === "series" && recordedPoints.length >= 2;
   const useReplay = !useRecorded && holdingsReplayPoints.length >= 2;

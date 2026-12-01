@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, Heart, TrendingUp, TrendingDown, AlarmClock, GitCompare, MessageSquare, Plus, Pencil, Maximize2, Minimize2, CandlestickChart, LineChart as LineChartIcon, AreaChart as AreaChartIcon, ChevronRight, ChevronDown, FileText, Users2, Briefcase, Download, Building2, Eye, Bell, SlidersHorizontal, Crosshair, LayoutGrid, Expand, Shrink, Trash2, Zap } from "lucide-react";
 import { MoomooTechnicalsStudio } from "@/components/engine/MoomooTechnicalsStudio";
 import { MoomooChipCapitalDesk } from "@/components/engine/MoomooChipCapitalDesk";
-import { MoomooF10Desk } from "@/components/engine/MoomooF10Desk";
 import { StockNotesCard } from "@/components/engine/MoomooMarketMonitorDesk";
 import { Badge } from "@/components/ui/badge";
 import { StockPriceChart, type ChartType } from "@/components/stock/StockPriceChart";
@@ -119,8 +118,7 @@ export default function StockDetail() {
   const [hoverPrice, setHoverPrice] = useState<number | null>(null);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
   const [section, setSection] = useState<SubSection>("overview");
-  const [analysisTab, setAnalysisTab] = useState<"technicals" | "chips" | "f10" | "notes">("technicals");
-  const [analysisMounted, setAnalysisMounted] = useState(false);
+  const [analysisTab, setAnalysisTab] = useState<"trend" | "flow" | "cost" | "notes">("trend");
   const [statsExpanded, setStatsExpanded] = useState(false);
   const { addToWatchlist, removeFromWatchlist, isInWatchlist } = useWatchlist();
   const { portfolio } = usePortfolio();
@@ -525,10 +523,10 @@ export default function StockDetail() {
           )}
         </div>
 
-        {/* Moomoo Mobile Compact Quote Matrix (High/Low/Open/Prev/Vol/MktCap/PE/52W) */}
+        {/* Compact Quote Matrix (High/Low/Open/Prev/Vol/MktCap/PE/52W) — flat embedded */}
         {stock.isLive && (
-          <div className="mt-3 rounded-xl border border-border/50 bg-card/40 px-3 py-2">
-            <div className="grid grid-cols-4 gap-x-3 gap-y-1.5 text-[0.625rem] tabular-nums">
+          <div className="mt-3 border-y border-border/50 py-2.5">
+            <div className="grid grid-cols-4 gap-x-3 gap-y-2 text-[0.625rem] tabular-nums">
               {[
                 ["Open", liveQuote?.open != null ? liveQuote.open.toFixed(2) : "—"],
                 ["High", liveQuote?.high != null ? liveQuote.high.toFixed(2) : "—"],
@@ -552,7 +550,7 @@ export default function StockDetail() {
             <button
               type="button"
               onClick={() => setStatsExpanded((v) => !v)}
-              className="mt-1 flex w-full items-center justify-center gap-0.5 text-[0.5625rem] font-semibold text-muted-foreground hover:text-foreground"
+              className="mt-1.5 flex w-full items-center justify-center gap-0.5 text-[0.5625rem] font-semibold text-muted-foreground hover:text-foreground"
             >
               {statsExpanded ? "Less quote stats" : "More quote stats"}
               <ChevronDown className={`h-3 w-3 transition-transform ${statsExpanded ? "rotate-180" : ""}`} />
@@ -617,14 +615,14 @@ export default function StockDetail() {
             key={tf}
             data-small-target
             onClick={() => setSelectedTimeframe(tf)}
-            className={`px-2 py-1 text-[0.6875rem] font-semibold rounded-md tabular border transition-colors ${tf === selectedTimeframe ? 'border-[#FF771C] bg-[#FF771C]/12 text-[#FF771C]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            className={`px-2 py-1 text-[0.6875rem] font-semibold rounded-md tabular border transition-colors ${tf === selectedTimeframe ? 'border-primary bg-primary/12 text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
           >
             {tf}
           </button>
         ))}
       </div>
 
-      {/* Moomoo Mobile Quick Indicator Strip (one-tap overlays & sub-charts) */}
+      {/* Quick Indicator Strip (one-tap overlays & sub-charts) */}
       <div className="flex items-center gap-1.5 px-4 py-2 overflow-x-auto scrollbar-hide border-b border-border/40" aria-label="Quick chart indicators">
         {(["ma", "ema", "boll", "sar"] as const).map((ov) => (
           <button
@@ -639,7 +637,7 @@ export default function StockDetail() {
             }
             className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
               indicatorSettings.overlays[ov]
-                ? "border-[#FF771C]/50 bg-[#FF771C]/12 text-[#FF771C]"
+                ? "border-primary/50 bg-primary/12 text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -672,7 +670,7 @@ export default function StockDetail() {
             }
             className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
               indicatorSettings.subPanel === sub
-                ? "border-[#FF771C]/50 bg-[#FF771C]/12 text-[#FF771C]"
+                ? "border-primary/50 bg-primary/12 text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -683,9 +681,9 @@ export default function StockDetail() {
           type="button"
           data-small-target
           onClick={() => scrollTo("analysis")}
-          className="ml-auto shrink-0 rounded-md bg-muted/60 px-2 py-0.5 text-[0.625rem] font-semibold text-[#FF771C]"
+          className="ml-auto shrink-0 rounded-md bg-primary/10 px-2 py-0.5 text-[0.625rem] font-semibold text-primary"
         >
-          78+ Pro →
+          Indicators →
         </button>
       </div>
 
@@ -941,23 +939,23 @@ export default function StockDetail() {
           )}
         </section>
 
-        {/* MOOMOO MOBILE ANALYSIS SUITE (Technicals · CYQ Chips & Capital Flow · F10 · Notes) */}
-        <section ref={refs.analysis} data-section="analysis" className="space-y-4 scroll-mt-32">
+        {/* MARKET POSITION OVERVIEW (Trend & Technical Sentiment · Money Flow · Cost & Liquidity · Notes) */}
+        <section ref={refs.analysis} data-section="analysis" className="space-y-3 border-t border-border/50 pt-5 scroll-mt-32">
           <div className="flex items-center justify-between gap-2">
-            <Eyebrow>Moomoo Analysis Suite</Eyebrow>
+            <Eyebrow>Market Position Overview</Eyebrow>
             <button
               type="button"
               onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Technicals`)}
-              className="inline-flex items-center gap-1 rounded-full bg-[#FF771C]/12 px-2.5 py-1 text-[0.6875rem] font-semibold text-[#FF771C]"
+              className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-[0.6875rem] font-semibold text-primary"
             >
-              <Zap className="h-3 w-3" /> Full Engine &amp; MyLang →
+              <Zap className="h-3 w-3" /> Open Engine →
             </button>
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide" role="tablist" aria-label="Stock analysis tools">
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1" role="tablist" aria-label="Market position analysis">
             {([
-              ["technicals", "Technicals & Signals"],
-              ["chips", "CYQ Chips & Flow"],
-              ["f10", "F10 DuPont & Bands"],
+              ["trend", "Trend & Sentiment"],
+              ["flow", "Money Flow"],
+              ["cost", "Cost & Liquidity"],
               ["notes", "My Note"],
             ] as const).map(([id, label]) => (
               <button
@@ -965,42 +963,89 @@ export default function StockDetail() {
                 type="button"
                 role="tab"
                 aria-selected={analysisTab === id}
-                onClick={() => {
-                  setAnalysisMounted(true);
-                  setAnalysisTab(id);
-                }}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                onClick={() => setAnalysisTab(id)}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                   analysisTab === id
-                    ? "border-[#FF771C] bg-[#FF771C] text-white"
-                    : "border-border bg-background text-muted-foreground hover:text-foreground"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted/50 text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {label}
               </button>
             ))}
           </div>
-          {analysisMounted ? (
-            <>
-              {analysisTab === "technicals" && (
-                <MoomooTechnicalsStudio symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} />
+          {analysisTab === "trend" && (
+            <div className="space-y-2">
+              {periodData.length >= 2 && (
+                <div className="grid grid-cols-3 divide-x divide-border/50 border-y border-border/50 py-3 text-xs tabular-nums">
+                  {(() => {
+                    const last = periodData[periodData.length - 1]?.price ?? stock.price;
+                    const first = periodData[0]?.price ?? last;
+                    const hi = Math.max(...periodData.map((p) => p.price));
+                    const lo = Math.min(...periodData.map((p) => p.price));
+                    const windowPct = first > 0 ? ((last - first) / first) * 100 : 0;
+                    const rangePos = hi > lo ? ((last - lo) / (hi - lo)) * 100 : 50;
+                    return (
+                      <>
+                        <div className="pr-3">
+                          <p className="text-[0.625rem] text-muted-foreground">{selectedTimeframe} Return</p>
+                          <p className={`mt-0.5 text-sm font-bold ${windowPct >= 0 ? "text-bull" : "text-bear"}`}>
+                            {windowPct >= 0 ? "+" : ""}{windowPct.toFixed(2)}%
+                          </p>
+                        </div>
+                        <div className="px-3">
+                          <p className="text-[0.625rem] text-muted-foreground">{selectedTimeframe} Range</p>
+                          <p className="mt-0.5 text-xs font-semibold">{lo.toFixed(2)} – {hi.toFixed(2)}</p>
+                        </div>
+                        <div className="pl-3">
+                          <p className="text-[0.625rem] text-muted-foreground">Range Position</p>
+                          <p className="mt-0.5 text-sm font-bold text-primary">{rangePos.toFixed(0)}%</p>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
               )}
-              {analysisTab === "chips" && (
-                <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} />
-              )}
-              {analysisTab === "f10" && (
-                <MoomooF10Desk symbol={upperSymbol} exchange={exchangeMeta.code} />
-              )}
-              {analysisTab === "notes" && <StockNotesCard symbol={upperSymbol} />}
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAnalysisMounted(true)}
-              className="w-full rounded-2xl border border-dashed border-[#FF771C]/40 bg-[#FF771C]/5 px-4 py-5 text-center text-xs font-semibold text-[#FF771C]"
-            >
-              Tap to load Technical Rating, 78 Indicators, CYQ Chips, Capital Flow &amp; F10 Analytics for {upperSymbol}
-            </button>
+              <MoomooTechnicalsStudio symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} compact />
+            </div>
           )}
+          {analysisTab === "flow" && (
+            <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="flow" />
+          )}
+          {analysisTab === "cost" && (
+            <div className="divide-y divide-border/50">
+              <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="chips" />
+              <div className="py-4 space-y-2">
+                <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
+                  Trading Liquidity &amp; Short-Sale Context
+                </p>
+                <dl className="grid grid-cols-3 divide-x divide-border/50 border-y border-border/50 py-3 text-xs tabular-nums">
+                  <div className="pr-3">
+                    <dt className="text-[0.625rem] text-muted-foreground">Session Volume</dt>
+                    <dd className="mt-0.5 text-sm font-bold">
+                      {stock.volume != null ? Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.volume) : "—"}
+                    </dd>
+                  </div>
+                  <div className="px-3">
+                    <dt className="text-[0.625rem] text-muted-foreground">Est. Turnover</dt>
+                    <dd className="mt-0.5 text-sm font-bold">
+                      {stock.volume != null && stock.price > 0
+                        ? `${exchangeMeta.currency} ${Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.volume * stock.price)}`
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div className="pl-3">
+                    <dt className="text-[0.625rem] text-muted-foreground">Short Interest</dt>
+                    <dd className="mt-0.5 text-xs font-semibold text-muted-foreground">Not published</dd>
+                  </div>
+                </dl>
+                <p className="text-[0.625rem] text-muted-foreground">
+                  The Nairobi Securities Exchange does not publish a daily short-sale volume or short-interest tape for listed equities; short interest is withheld rather than estimated.
+                </p>
+              </div>
+            </div>
+          )}
+          {analysisTab === "notes" && <StockNotesCard symbol={upperSymbol} />}
         </section>
 
         <section ref={refs.fundamentals} data-section="fundamentals" className="space-y-4 scroll-mt-32">
@@ -1119,12 +1164,12 @@ export default function StockDetail() {
         </DialogContent>
       </Dialog>
 
-      {/* Moomoo Mobile Sticky Bottom Action Bar */}
+      {/* Sticky Bottom Action Bar — edge-to-edge Continua purple */}
       <div
-        className={`fixed left-3 right-3 z-30 transition-transform duration-300 ease-out ${ctaVisible ? "translate-y-0" : "translate-y-[calc(100%+24px)]"}`}
-        style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 6px)" }}
+        className={`fixed left-0 right-0 bottom-0 z-30 border-t border-border/60 bg-background/95 backdrop-blur-xl transition-transform duration-300 ease-out ${ctaVisible ? "translate-y-0" : "translate-y-full"}`}
+        style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 8px)" }}
       >
-        <div className="mx-auto flex max-w-xl items-center gap-2 rounded-2xl border border-border/70 bg-background/95 p-1.5 shadow-xl backdrop-blur-xl">
+        <div className="mx-auto flex max-w-2xl items-center gap-2 px-3 pt-2">
           <Button
             type="button"
             variant="ghost"
@@ -1132,7 +1177,7 @@ export default function StockDetail() {
             onClick={handleWatchlistToggle}
             className="h-9 flex-col gap-0.5 px-2.5 text-[0.5625rem] font-semibold"
           >
-            <Heart className={`h-3.5 w-3.5 ${isInWatchlist(symbol || "") ? "fill-[#FF771C] text-[#FF771C]" : "text-muted-foreground"}`} />
+            <Heart className={`h-3.5 w-3.5 ${isInWatchlist(symbol || "") ? "fill-primary text-primary" : "text-muted-foreground"}`} />
             Watch
           </Button>
           <Button
@@ -1140,7 +1185,7 @@ export default function StockDetail() {
             variant="ghost"
             size="sm"
             onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Technicals`)}
-            className="h-9 flex-col gap-0.5 px-2.5 text-[0.5625rem] font-semibold text-[#FF771C]"
+            className="h-9 flex-col gap-0.5 px-2.5 text-[0.5625rem] font-semibold text-primary"
           >
             <Zap className="h-3.5 w-3.5" />
             Engine
@@ -1159,7 +1204,7 @@ export default function StockDetail() {
             <AddInvestmentDialog
               lockedSymbol={symbol} lockedName={stock.name} lockedSector={stock.sector}
               trigger={
-                <Button className="w-full h-9 rounded-xl bg-[#FF771C] text-white hover:bg-[#FF771C]/90 font-semibold text-xs shadow">
+                <Button className="w-full h-9 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-xs">
                   <Plus className="h-3.5 w-3.5 mr-1" />
                   {myHolding ? `Update ${symbol}` : `Track ${symbol}`}
                 </Button>

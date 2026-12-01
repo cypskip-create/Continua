@@ -103,13 +103,13 @@ export function StockScreener() {
     });
 
   return (
-    <Card className="card-gradient">
-      <CardHeader className="pb-3">
+    <section className="border-t border-border/50 pt-4 space-y-3" aria-label="Stock Screener">
+      <div>
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-accent" />
+          <h3 className="text-base font-semibold flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-primary" />
             <span>Stock Screener</span>
-          </CardTitle>
+          </h3>
           <Button
             variant="ghost"
             size="sm"
@@ -134,7 +134,7 @@ export function StockScreener() {
             </Badge>
           ))}
         </div>
-      </CardHeader>
+      </div>
 
       {showFilters && (
         <div className="px-4 pb-4 space-y-4 border-b border-border">
@@ -204,13 +204,13 @@ export function StockScreener() {
         </div>
       )}
 
-      <CardContent className="pt-3">
-        <div className="space-y-2 max-h-[400px] overflow-y-auto">
+      <div>
+        <div className="divide-y divide-border/40 max-h-[400px] overflow-y-auto">
           {filteredStocks.slice(0, 10).map((stock) => (
             <div
               key={stock.symbol}
               onClick={() => navigate(`/stock/${stock.symbol}`)}
-              className="flex items-center justify-between p-2.5 rounded-lg bg-muted/20 cursor-pointer hover:bg-muted/40 transition-all tap-scale group"
+              className="flex items-center justify-between py-2.5 cursor-pointer hover:bg-muted/30 transition-all tap-scale group"
             >
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
@@ -246,7 +246,7 @@ export function StockScreener() {
             No stocks match your filters
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

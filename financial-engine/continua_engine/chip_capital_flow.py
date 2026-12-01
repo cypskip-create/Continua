@@ -134,13 +134,18 @@ def capital_flow_analysis(candles, *, cmf_period=20):
         hi, lo, cl, op, vol = h[i], l[i], c[i], o[i], v[i]
         tp = (hi + lo + cl) / 3.0
         turnover_est = tp * vol
-        # Close Location Value (CLV) in [-1, 1] estimates net buying vs selling share of bar turnover
+        # Close Location Value (CLV) in [-1, 1] estimates net buying vs selling share of bar turnover.
+        # For observed daily-close-only sessions (hi == lo == op), derive bounded directional pressure
+        # from close-to-close return vs the prior observed close rather than forcing flat 0.
         if hi > lo:
             clv = ((cl - lo) - (hi - cl)) / (hi - lo)
         elif cl > op:
             clv = 1.0
         elif cl < op:
             clv = -1.0
+        elif i > 0 and c[i - 1] > 0:
+            pct = (cl - c[i - 1]) / c[i - 1]
+            clv = max(-1.0, min(1.0, pct / 0.03))
         else:
             clv = 0.0
         buy_share = (clv + 1.0) / 2.0

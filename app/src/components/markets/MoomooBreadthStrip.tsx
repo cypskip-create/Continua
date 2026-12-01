@@ -57,8 +57,8 @@ export function MoomooBreadthStrip() {
 
   return (
     <section
-      aria-label="NSE Market Breadth and Moomoo Quick Tools"
-      className="space-y-3 rounded-2xl border border-border/60 bg-card/50 p-3.5"
+      aria-label="NSE Market Breadth and Quick Tools"
+      className="space-y-3 border-b border-border/50 pb-4"
     >
       {total > 0 && (
         <div>
@@ -71,7 +71,7 @@ export function MoomooBreadthStrip() {
             </span>
             <span className="text-bear">↓ {dec} Down</span>
           </div>
-          <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-muted">
+          <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div className="bg-bull transition-all" style={{ width: `${(adv / total) * 100}%` }} />
             <div className="bg-muted-foreground/35 transition-all" style={{ width: `${(flat / total) * 100}%` }} />
             <div className="bg-bear transition-all" style={{ width: `${(dec / total) * 100}%` }} />
@@ -81,7 +81,7 @@ export function MoomooBreadthStrip() {
 
       {anomalies.length > 0 && (
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#FF771C]/15 px-2 py-1 text-[0.625rem] font-bold text-[#FF771C]">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary/12 px-2 py-1 text-[0.625rem] font-bold text-primary">
             <Flame className="h-3 w-3" /> Radar
           </span>
           {anomalies.slice(0, expanded ? 10 : 5).map((a, idx) => {
@@ -91,7 +91,7 @@ export function MoomooBreadthStrip() {
                 key={`${a.symbol}-${idx}`}
                 type="button"
                 onClick={() => navigate(`/stock/${encodeURIComponent(a.symbol)}`)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background px-2.5 py-1 text-[0.6875rem] font-semibold tabular-nums hover:border-[#FF771C]"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted/50 px-2.5 py-1 text-[0.6875rem] font-semibold tabular-nums hover:bg-primary/15"
               >
                 <span>{a.symbol}</span>
                 <span className={chg >= 0 ? "text-bull" : "text-bear"}>
@@ -116,14 +116,14 @@ export function MoomooBreadthStrip() {
       {presets.length > 0 && (
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide border-t border-border/40 pt-2.5">
           <span className="inline-flex shrink-0 items-center gap-1 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
-            <Filter className="h-3 w-3 text-[#FF771C]" /> Presets
+            <Filter className="h-3 w-3 text-primary" /> Presets
           </span>
           {presets.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => navigate(`/engine?tool=${encodeURIComponent("Market Monitor")}`)}
-              className="shrink-0 rounded-full border border-border/70 bg-background/80 px-2.5 py-1 text-[0.6875rem] font-medium text-foreground transition-colors hover:border-[#FF771C] hover:text-[#FF771C]"
+              className="shrink-0 rounded-full bg-muted/50 px-2.5 py-1 text-[0.6875rem] font-medium text-foreground transition-colors hover:bg-primary/15 hover:text-primary"
             >
               {p.name}
             </button>
@@ -131,9 +131,9 @@ export function MoomooBreadthStrip() {
           <button
             type="button"
             onClick={() => navigate("/engine?tool=Technicals")}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FF771C] px-2.5 py-1 text-[0.6875rem] font-semibold text-white"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[0.6875rem] font-semibold text-primary-foreground"
           >
-            <Zap className="h-3 w-3" /> Engine Pro
+            <Zap className="h-3 w-3" /> Engine
           </button>
         </div>
       )}

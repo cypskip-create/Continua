@@ -49,19 +49,19 @@ const MYLANG_PRESETS = [
 ];
 
 const SERIES_COLORS = [
-  "#FF771C",
+  "hsl(var(--primary))",
   "#00A870",
-  "#3B82F6",
-  "#A855F7",
+  "#5B7CFA",
+  "#22C3D6",
   "#E02D48",
-  "#14B8A6",
+  "#A855F7",
 ];
 
 function ratingColor(rating: string) {
   if (/Strong Buy/i.test(rating)) return "#00A870";
   if (/Buy/i.test(rating)) return "#22C55E";
   if (/Strong Sell/i.test(rating)) return "#E02D48";
-  if (/Sell/i.test(rating)) return "#F97316";
+  if (/Sell/i.test(rating)) return "#FB7185";
   return "#94A3B8";
 }
 
@@ -74,22 +74,19 @@ function TechnicalRatingGauge({
   rating: string;
   counts: { buy: number; sell: number; neutral: number };
 }) {
-  // Engine score is (buy − sell) / votes in [−1, +1]; display on a ±100 scale.
   const scaled = Math.max(-100, Math.min(100, score * 100));
   const angle = (scaled / 100) * 84;
   const color = ratingColor(rating);
 
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-border/70 bg-card/60 p-4">
+    <div className="flex flex-col items-center justify-center py-2">
       <div className="relative h-28 w-52">
         <svg viewBox="0 0 200 112" className="h-full w-full overflow-visible" aria-hidden="true">
-          {/* Background segmented arc */}
-          <path d="M 20 100 A 80 80 0 0 1 52 36" fill="none" stroke="#E02D48" strokeWidth="10" strokeLinecap="round" opacity="0.85" />
-          <path d="M 56 33 A 80 80 0 0 1 84 22" fill="none" stroke="#F97316" strokeWidth="10" strokeLinecap="round" opacity="0.85" />
+          <path d="M 20 100 A 80 80 0 0 1 52 36" fill="none" stroke="#E02D48" strokeWidth="10" strokeLinecap="round" opacity="0.9" />
+          <path d="M 56 33 A 80 80 0 0 1 84 22" fill="none" stroke="#FB7185" strokeWidth="10" strokeLinecap="round" opacity="0.85" />
           <path d="M 88 21 A 80 80 0 0 1 112 21" fill="none" stroke="#94A3B8" strokeWidth="10" strokeLinecap="round" opacity="0.7" />
           <path d="M 116 22 A 80 80 0 0 1 144 33" fill="none" stroke="#22C55E" strokeWidth="10" strokeLinecap="round" opacity="0.85" />
-          <path d="M 148 36 A 80 80 0 0 1 180 100" fill="none" stroke="#00A870" strokeWidth="10" strokeLinecap="round" opacity="0.85" />
-          {/* Needle */}
+          <path d="M 148 36 A 80 80 0 0 1 180 100" fill="none" stroke="#00A870" strokeWidth="10" strokeLinecap="round" opacity="0.9" />
           <g transform={`translate(100, 100) rotate(${angle})`}>
             <line x1="0" y1="0" x2="0" y2="-66" stroke={color} strokeWidth="3" strokeLinecap="round" />
             <circle cx="0" cy="0" r="6" fill={color} />
@@ -104,16 +101,16 @@ function TechnicalRatingGauge({
         Composite score {scaled >= 0 ? "+" : ""}
         <RollingNumber value={scaled.toFixed(0)} /> / 100
       </p>
-      <div className="mt-3 grid w-full grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg bg-bull/10 px-2 py-1.5">
+      <div className="mt-3 grid w-full max-w-xs grid-cols-3 divide-x divide-border/50 border-t border-border/50 pt-2.5 text-center">
+        <div className="px-2">
           <p className="text-[0.625rem] text-muted-foreground">Buy</p>
           <p className="text-sm font-bold text-bull tabular-nums">{counts.buy}</p>
         </div>
-        <div className="rounded-lg bg-muted/60 px-2 py-1.5">
+        <div className="px-2">
           <p className="text-[0.625rem] text-muted-foreground">Neutral</p>
           <p className="text-sm font-bold text-foreground tabular-nums">{counts.neutral}</p>
         </div>
-        <div className="rounded-lg bg-bear/10 px-2 py-1.5">
+        <div className="px-2">
           <p className="text-[0.625rem] text-muted-foreground">Sell</p>
           <p className="text-sm font-bold text-bear tabular-nums">{counts.sell}</p>
         </div>
@@ -126,16 +123,19 @@ export function MoomooTechnicalsStudio({
   symbol,
   exchange = "NSE",
   currency = "KES",
+  compact = false,
 }: {
   symbol: string;
   exchange?: string;
   currency?: string;
+  compact?: boolean;
 }) {
   const [category, setCategory] = useState<keyof typeof MOOMOO_INDICATOR_CATALOG>("Trend & Overlays");
   const [selectedIndicator, setSelectedIndicator] = useState<MoomooIndicatorType>("BOLL");
   const [indicatorSearch, setIndicatorSearch] = useState("");
   const [period, setPeriod] = useState(20);
   const [showVotes, setShowVotes] = useState(false);
+  const [showExplorer, setShowExplorer] = useState(!compact);
 
   const summaryQuery = useQuery({
     queryKey: ["continua", "moomoo-tech-summary", exchange, symbol],
@@ -152,6 +152,7 @@ export function MoomooTechnicalsStudio({
         values: (number | boolean | null)[] | Record<string, (number | boolean | null)[]>;
         latest: number | Record<string, number | boolean | null> | null;
       }>(symbol, selectedIndicator, { exchange, period }),
+    enabled: showExplorer,
     staleTime: 60_000,
     retry: 1,
   });
@@ -164,7 +165,6 @@ export function MoomooTechnicalsStudio({
       .filter((code) => code.includes(q));
   }, [category, indicatorSearch]);
 
-  // Normalize indicator series for Recharts plotting (last 90 bars)
   const { chartRows, seriesKeys } = useMemo(() => {
     const res = indicatorQuery.data;
     if (!res?.timestamps?.length) return { chartRows: [], seriesKeys: [] as string[] };
@@ -200,7 +200,7 @@ export function MoomooTechnicalsStudio({
     return { chartRows: rows, seriesKeys: keys.slice(0, 6) };
   }, [indicatorQuery.data, selectedIndicator]);
 
-  const summary = summaryQuery.data;
+  const summary = summaryQuery.data as (Awaited<ReturnType<typeof fetchTechnicalSummary>> & { basis?: string; observations?: number }) | undefined;
   const activeSignals = summary?.signals?.activeSignals ?? [];
   const candlestickPatterns = (summary?.patterns?.candlestickPatterns ?? []) as Array<{
     id?: string;
@@ -216,16 +216,16 @@ export function MoomooTechnicalsStudio({
   }>;
 
   return (
-    <div className="space-y-6">
-      {/* Section 1: Technical Rating Gauge & Quant Signals */}
-      <section className="space-y-4 rounded-2xl border border-border/70 bg-card/40 p-4 sm:p-5" aria-label="Moomoo Technical Rating and Signals">
+    <div className="divide-y divide-border/50">
+      {/* Section 1: Technical Sentiment Gauge & Quant Signals */}
+      <section className="space-y-4 py-4" aria-label="Technical Sentiment and Signals">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-[#FF771C]">
-              Moomoo Technical Engine
+            <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
+              Technical Sentiment
             </p>
-            <h3 className="text-base font-bold tracking-tight">
-              Technical Rating, Signals &amp; Pattern Radar · {symbol}
+            <h3 className="text-sm font-bold tracking-tight">
+              Rating, Signals &amp; Pattern Radar · {symbol}
             </h3>
           </div>
           {summary?.timestamp && (
@@ -236,13 +236,13 @@ export function MoomooTechnicalsStudio({
         </div>
 
         {summaryQuery.isLoading ? (
-          <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-[#FF771C]" />
-            Computing technical summary, 26 quant signals &amp; candlestick patterns…
+          <div className="flex items-center gap-2 py-5 text-xs text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            Computing technical sentiment, 26 signals &amp; chart patterns…
           </div>
         ) : summaryQuery.isError ? (
           <p className="text-xs text-muted-foreground">
-            Technical summary requires recorded daily candles for {symbol}.
+            Technical sentiment requires recorded daily prices for {symbol}.
           </p>
         ) : summary ? (
           <>
@@ -254,10 +254,10 @@ export function MoomooTechnicalsStudio({
                   counts={summary.counts}
                 />
               </div>
-              <div className="flex flex-col justify-between gap-3 md:col-span-7">
+              <div className="flex flex-col justify-between gap-4 md:col-span-7">
                 {/* MA vs Oscillators split */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-border/60 bg-background/70 p-3">
+                <div className="grid grid-cols-2 divide-x divide-border/50 border-y border-border/50 py-3">
+                  <div className="pr-3">
                     <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
                       Moving Averages
                     </p>
@@ -267,12 +267,12 @@ export function MoomooTechnicalsStudio({
                     >
                       {summary.movingAverages.rating}
                     </p>
-                    <p className="mt-1 text-[0.6875rem] text-muted-foreground tabular-nums">
+                    <p className="mt-0.5 text-[0.6875rem] text-muted-foreground tabular-nums">
                       {summary.movingAverages.buy}B · {summary.movingAverages.neutral}N ·{" "}
                       {summary.movingAverages.sell}S
                     </p>
                   </div>
-                  <div className="rounded-xl border border-border/60 bg-background/70 p-3">
+                  <div className="pl-3">
                     <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
                       Oscillators
                     </p>
@@ -282,36 +282,36 @@ export function MoomooTechnicalsStudio({
                     >
                       {summary.oscillators.rating}
                     </p>
-                    <p className="mt-1 text-[0.6875rem] text-muted-foreground tabular-nums">
+                    <p className="mt-0.5 text-[0.6875rem] text-muted-foreground tabular-nums">
                       {summary.oscillators.buy}B · {summary.oscillators.neutral}N ·{" "}
                       {summary.oscillators.sell}S
                     </p>
                   </div>
                 </div>
 
-                {/* Active Quant Signals */}
-                <div className="rounded-xl border border-border/60 bg-background/70 p-3">
+                {/* Active Signals */}
+                <div>
                   <div className="flex items-center justify-between gap-2">
                     <p className="flex items-center gap-1.5 text-xs font-semibold">
-                      <Radar className="h-3.5 w-3.5 text-[#FF771C]" />
-                      Active Quant Signals ({activeSignals.length})
+                      <Radar className="h-3.5 w-3.5 text-primary" />
+                      Active Signals ({activeSignals.length})
                     </p>
                     <span className="text-[0.625rem] text-muted-foreground tabular-nums">
                       {summary.signals.bullishCount} bullish · {summary.signals.bearishCount} bearish
                     </span>
                   </div>
                   {activeSignals.length ? (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    <div className="mt-2 flex flex-wrap gap-1.5">
                       {activeSignals.map((sig) => (
                         <span
                           key={sig.id}
                           title={sig.description}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[0.6875rem] font-medium ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium ${
                             sig.bias === "bullish"
-                              ? "border-bull/40 bg-bull/10 text-bull"
+                              ? "bg-bull/12 text-bull"
                               : sig.bias === "bearish"
-                                ? "border-bear/40 bg-bear/10 text-bear"
-                                : "border-border bg-muted/50 text-muted-foreground"
+                                ? "bg-bear/12 text-bear"
+                                : "bg-muted/60 text-muted-foreground"
                           }`}
                         >
                           {sig.bias === "bullish" ? (
@@ -324,29 +324,29 @@ export function MoomooTechnicalsStudio({
                       ))}
                     </div>
                   ) : (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      No crossover, divergence, or breakout trigger fired on the latest recorded bar.
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      No crossover, divergence, or breakout trigger fired on the latest bar.
                     </p>
                   )}
                 </div>
 
                 {/* Candlestick & Chart Patterns */}
-                <div className="rounded-xl border border-border/60 bg-background/70 p-3">
+                <div className="border-t border-border/40 pt-3">
                   <p className="flex items-center gap-1.5 text-xs font-semibold">
-                    <Sparkles className="h-3.5 w-3.5 text-[#FF771C]" />
-                    Candlestick &amp; Chart Patterns ({candlestickPatterns.length + chartPatterns.length})
+                    <Sparkles className="h-3.5 w-3.5 text-primary" />
+                    Patterns ({candlestickPatterns.length + chartPatterns.length})
                   </p>
                   {candlestickPatterns.length + chartPatterns.length > 0 ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {[...candlestickPatterns, ...chartPatterns].slice(0, 8).map((p, idx) => (
                         <span
                           key={`${p.id ?? p.label ?? "pattern"}-${idx}`}
-                          className={`rounded-md border px-2 py-0.5 text-[0.6875rem] font-medium ${
+                          className={`rounded-md px-2 py-0.5 text-[0.6875rem] font-medium ${
                             p.bias === "bullish"
-                              ? "border-bull/35 bg-bull/10 text-bull"
+                              ? "bg-bull/12 text-bull"
                               : p.bias === "bearish"
-                                ? "border-bear/35 bg-bear/10 text-bear"
-                                : "border-border bg-muted/40 text-foreground"
+                                ? "bg-bear/12 text-bear"
+                                : "bg-muted/60 text-foreground"
                           }`}
                         >
                           {String(p.label ?? "Pattern")}
@@ -355,21 +355,27 @@ export function MoomooTechnicalsStudio({
                       ))}
                     </div>
                   ) : (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      No classical candlestick or multi-bar chart formation detected in the recent 60-session window.
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      No classical candlestick or multi-bar formation detected in the trailing 60 sessions.
                     </p>
                   )}
                 </div>
               </div>
             </div>
 
+            {summary.basis === "daily_close_only" && (
+              <p className="text-[0.625rem] text-muted-foreground">
+                Computed from {summary.observations ?? "recorded"} observed daily closes. Intraday high/low patterns require full OHLC bars.
+              </p>
+            )}
+
             <div>
               <button
                 type="button"
                 onClick={() => setShowVotes((v) => !v)}
-                className="text-xs font-semibold text-[#FF771C] hover:underline"
+                className="text-xs font-semibold text-primary hover:underline"
               >
-                {showVotes ? "Hide component votes ↑" : "Inspect individual MA & oscillator votes ↓"}
+                {showVotes ? "Hide indicator breakdown ↑" : "View individual MA & oscillator signals ↓"}
               </button>
               {showVotes && (
                 <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -377,24 +383,24 @@ export function MoomooTechnicalsStudio({
                     ["Moving Averages", summary.movingAverages.items],
                     ["Oscillators", summary.oscillators.items],
                   ].map(([title, items]) => (
-                    <div key={title as string} className="overflow-x-auto rounded-xl border border-border/60">
-                      <table className="w-full text-xs tabular-nums" style={{ minWidth: "260px" }}>
-                        <thead className="bg-muted/40 text-[0.625rem] uppercase text-muted-foreground">
-                          <tr>
-                            <th className="px-3 py-2 text-left">{title as string}</th>
-                            <th className="px-3 py-2 text-right">Value</th>
-                            <th className="px-3 py-2 text-right">Signal</th>
+                    <div key={title as string} className="overflow-x-auto border-t border-border/50">
+                      <table className="w-full text-xs tabular-nums" style={{ minWidth: "240px" }}>
+                        <thead className="text-[0.625rem] uppercase text-muted-foreground">
+                          <tr className="border-b border-border/50">
+                            <th className="py-2 pr-2 text-left font-medium">{title as string}</th>
+                            <th className="px-2 py-2 text-right font-medium">Value</th>
+                            <th className="py-2 pl-2 text-right font-medium">Signal</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-border/50">
+                        <tbody className="divide-y divide-border/40">
                           {(items as Array<{ name: string; value: number; action: string }>).map((row) => (
                             <tr key={row.name}>
-                              <td className="px-3 py-2 font-medium">{row.name}</td>
-                              <td className="px-3 py-2 text-right">
+                              <td className="py-2 pr-2 font-medium">{row.name}</td>
+                              <td className="px-2 py-2 text-right">
                                 {Number.isFinite(row.value) ? row.value.toFixed(2) : "—"}
                               </td>
                               <td
-                                className="px-3 py-2 text-right font-semibold"
+                                className="py-2 pl-2 text-right font-semibold"
                                 style={{ color: ratingColor(row.action) }}
                               >
                                 {row.action.charAt(0).toUpperCase() + row.action.slice(1)}
@@ -412,166 +418,177 @@ export function MoomooTechnicalsStudio({
         ) : null}
       </section>
 
-      {/* Section 2: 78-Indicator Moomoo Catalog Explorer */}
-      <section className="space-y-4 rounded-2xl border border-border/70 bg-card/40 p-4 sm:p-5" aria-label="78 Moomoo Indicators Explorer">
+      {/* Section 2: 78-Indicator Library Explorer */}
+      <section className="space-y-4 py-4" aria-label="Indicator Library Explorer">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-[#FF771C]">
-              78-Indicator .ftindex Catalog
+            <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
+              Indicator Library · 78 Studies
             </p>
-            <h3 className="flex items-center gap-2 text-base font-bold tracking-tight">
-              <Activity className="h-4 w-4 text-[#FF771C]" />
+            <h3 className="flex items-center gap-2 text-sm font-bold tracking-tight">
+              <Activity className="h-4 w-4 text-primary" />
               Interactive Indicator Explorer
             </h3>
           </div>
-          <div className="flex items-center gap-2">
-            <label className="relative block">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-              <input
-                type="search"
-                value={indicatorSearch}
-                onChange={(e) => setIndicatorSearch(e.target.value)}
-                placeholder="Filter e.g. KDJ, ICH, SQUEEZE…"
-                aria-label="Filter indicators"
-                className="h-8 w-44 rounded-lg border border-border bg-background pl-8 pr-2.5 text-xs"
-              />
-            </label>
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              Period
-              <input
-                type="number"
-                min={2}
-                max={200}
-                value={period}
-                onChange={(e) => setPeriod(Math.max(2, Math.min(200, Number(e.target.value) || 14)))}
-                className="h-8 w-16 rounded-lg border border-border bg-background px-2 text-xs text-foreground tabular-nums"
-              />
-            </label>
-          </div>
-        </div>
-
-        {/* Category tabs */}
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Indicator categories">
-          {(Object.keys(MOOMOO_INDICATOR_CATALOG) as Array<keyof typeof MOOMOO_INDICATOR_CATALOG>).map((cat) => (
+          {compact ? (
             <button
-              key={cat}
               type="button"
-              role="tab"
-              aria-selected={category === cat && !indicatorSearch.trim()}
-              onClick={() => {
-                setCategory(cat);
-                setIndicatorSearch("");
-              }}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                category === cat && !indicatorSearch.trim()
-                  ? "bg-[#FF771C] text-white"
-                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
-              }`}
+              onClick={() => setShowExplorer((v) => !v)}
+              className="text-xs font-semibold text-primary hover:underline"
             >
-              {cat} ({MOOMOO_INDICATOR_CATALOG[cat].length})
+              {showExplorer ? "Hide explorer ↑" : "Open 78 indicators ↓"}
             </button>
-          ))}
+          ) : null}
         </div>
 
-        {/* Indicator chips */}
-        <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-border/50 bg-background/60 p-2.5">
-          {filteredIndicators.map((code) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => setSelectedIndicator(code)}
-              className={`rounded-md border px-2.5 py-1 text-[0.6875rem] font-semibold tracking-wide transition-colors ${
-                selectedIndicator === code
-                  ? "border-[#FF771C] bg-[#FF771C]/15 text-[#FF771C]"
-                  : "border-border/70 bg-background text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {code}
-            </button>
-          ))}
-        </div>
+        {showExplorer && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="relative block flex-1 min-w-[160px]">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={indicatorSearch}
+                  onChange={(e) => setIndicatorSearch(e.target.value)}
+                  placeholder="Filter e.g. KDJ, BOLL, SQUEEZE…"
+                  aria-label="Filter indicators"
+                  className="h-8 w-full rounded-lg border border-border bg-background pl-8 pr-2.5 text-xs"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                Period
+                <input
+                  type="number"
+                  min={2}
+                  max={200}
+                  value={period}
+                  onChange={(e) => setPeriod(Math.max(2, Math.min(200, Number(e.target.value) || 14)))}
+                  className="h-8 w-16 rounded-lg border border-border bg-background px-2 text-xs text-foreground tabular-nums"
+                />
+              </label>
+            </div>
 
-        {/* Selected indicator readout & chart */}
-        <div className="rounded-xl border border-border/60 bg-background/80 p-3.5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold">
-              {selectedIndicator} ({period}) · {symbol}
-            </span>
-            {indicatorQuery.data?.latest != null && (
-              <div className="flex flex-wrap gap-2 text-[0.6875rem] tabular-nums">
-                {typeof indicatorQuery.data.latest === "number" ? (
-                  <span className="rounded-md bg-muted/70 px-2 py-0.5 font-semibold">
-                    Latest: {indicatorQuery.data.latest.toFixed(3)}
-                  </span>
-                ) : typeof indicatorQuery.data.latest === "object" ? (
-                  Object.entries(indicatorQuery.data.latest)
-                    .slice(0, 5)
-                    .map(([k, v], i) => (
-                      <span
-                        key={k}
-                        className="rounded-md bg-muted/70 px-2 py-0.5 font-semibold"
-                        style={{ color: SERIES_COLORS[i % SERIES_COLORS.length] }}
-                      >
-                        {k}: {typeof v === "number" ? v.toFixed(2) : String(v ?? "—")}
+            <div className="flex gap-1.5 overflow-x-auto scrollbar-hide" role="tablist" aria-label="Indicator categories">
+              {(Object.keys(MOOMOO_INDICATOR_CATALOG) as Array<keyof typeof MOOMOO_INDICATOR_CATALOG>).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  role="tab"
+                  aria-selected={category === cat && !indicatorSearch.trim()}
+                  onClick={() => {
+                    setCategory(cat);
+                    setIndicatorSearch("");
+                  }}
+                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                    category === cat && !indicatorSearch.trim()
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {cat} ({MOOMOO_INDICATOR_CATALOG[cat].length})
+                </button>
+              ))}
+            </div>
+
+            <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto py-1">
+              {filteredIndicators.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setSelectedIndicator(code)}
+                  className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold tracking-wide transition-colors ${
+                    selectedIndicator === code
+                      ? "bg-primary/15 text-primary ring-1 ring-primary/40"
+                      : "bg-muted/45 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+
+            <div className="border-t border-border/50 pt-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold">
+                  {selectedIndicator} ({period}) · {symbol}
+                </span>
+                {indicatorQuery.data?.latest != null && (
+                  <div className="flex flex-wrap gap-2 text-[0.6875rem] tabular-nums">
+                    {typeof indicatorQuery.data.latest === "number" ? (
+                      <span className="font-semibold text-primary">
+                        Latest: {indicatorQuery.data.latest.toFixed(3)}
                       </span>
-                    ))
-                ) : null}
+                    ) : typeof indicatorQuery.data.latest === "object" ? (
+                      Object.entries(indicatorQuery.data.latest)
+                        .slice(0, 5)
+                        .map(([k, v], i) => (
+                          <span
+                            key={k}
+                            className="font-semibold"
+                            style={{ color: SERIES_COLORS[i % SERIES_COLORS.length] }}
+                          >
+                            {k}: {typeof v === "number" ? v.toFixed(2) : String(v ?? "—")}
+                          </span>
+                        ))
+                    ) : null}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {indicatorQuery.isLoading ? (
-            <div className="flex h-48 items-center justify-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin text-[#FF771C]" />
-              Calculating {selectedIndicator}…
+              {indicatorQuery.isLoading ? (
+                <div className="flex h-44 items-center justify-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  Calculating {selectedIndicator}…
+                </div>
+              ) : chartRows.length >= 2 ? (
+                <div className="h-48 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={chartRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 4" vertical={false} />
+                      <XAxis
+                        dataKey="date"
+                        minTickGap={40}
+                        tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        width={44}
+                        domain={["auto", "auto"]}
+                        tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          background: "hsl(var(--popover))",
+                          border: "1px solid hsl(var(--border))",
+                          borderRadius: "8px",
+                          fontSize: "11px",
+                        }}
+                      />
+                      {seriesKeys.map((key, idx) => (
+                        <Line
+                          key={key}
+                          type="monotone"
+                          dataKey={key}
+                          stroke={SERIES_COLORS[idx % SERIES_COLORS.length]}
+                          strokeWidth={1.75}
+                          dot={false}
+                          isAnimationActive={false}
+                        />
+                      ))}
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <p className="py-8 text-center text-xs text-muted-foreground">
+                  Not enough daily bars to plot {selectedIndicator}({period}) for {symbol}.
+                </p>
+              )}
             </div>
-          ) : chartRows.length >= 2 ? (
-            <div className="h-52 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 4" vertical={false} />
-                  <XAxis
-                    dataKey="date"
-                    minTickGap={40}
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    width={46}
-                    domain={["auto", "auto"]}
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      background: "hsl(var(--popover))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                      fontSize: "11px",
-                    }}
-                  />
-                  {seriesKeys.map((key, idx) => (
-                    <Line
-                      key={key}
-                      type="monotone"
-                      dataKey={key}
-                      stroke={SERIES_COLORS[idx % SERIES_COLORS.length]}
-                      strokeWidth={1.75}
-                      dot={false}
-                      isAnimationActive={false}
-                    />
-                  ))}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <p className="py-10 text-center text-xs text-muted-foreground">
-              Not enough daily bars to plot {selectedIndicator}({period}) for {symbol}.
-            </p>
-          )}
-        </div>
+          </>
+        )}
       </section>
     </div>
   );
@@ -611,15 +628,15 @@ export function MyLangFormulaStudio({
   }, [runMutation.data]);
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border/70 bg-card/40 p-4 sm:p-5" aria-label="MyLang Formula Script Studio">
+    <section className="space-y-4 border-b border-border/50 py-4" aria-label="Custom Indicator Formula Studio">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-[#FF771C]">
-            Moomoo Indicator Formula Language
+          <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
+            Formula Studio
           </p>
           <h3 className="flex items-center gap-2 text-base font-bold tracking-tight">
-            <Code2 className="h-4 w-4 text-[#FF771C]" />
-            MyLang Custom Formula Studio · {symbol}
+            <Code2 className="h-4 w-4 text-primary" />
+            Custom Indicator Formula · {symbol}
           </h3>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -628,7 +645,7 @@ export function MyLangFormulaStudio({
               key={preset.name}
               type="button"
               onClick={() => setFormula(preset.formula)}
-              className="rounded-full border border-border/80 bg-background px-2.5 py-1 text-[0.6875rem] font-medium hover:border-[#FF771C] hover:text-[#FF771C]"
+              className="rounded-full bg-muted/60 px-2.5 py-1 text-[0.6875rem] font-medium text-muted-foreground hover:bg-primary/15 hover:text-primary"
             >
               {preset.name}
             </button>
@@ -637,30 +654,28 @@ export function MyLangFormulaStudio({
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Write custom technical indicators using Moomoo-compatible MyLang functions:
+        Write custom indicators using Continua formula functions:
         <code className="mx-1 rounded bg-muted px-1 py-0.5 text-[0.6875rem]">
           MA, EMA, SMA, STD, REF, HHV, LLV, CROSS, SUM, ABS, MAX, MIN, IF
         </code>
         over <code className="rounded bg-muted px-1 py-0.5 text-[0.6875rem]">OPEN, HIGH, LOW, CLOSE, VOL</code>.
-        Use <code className="rounded bg-muted px-1 py-0.5 text-[0.6875rem]">:=</code> for hidden helpers and{" "}
-        <code className="rounded bg-muted px-1 py-0.5 text-[0.6875rem]">:</code> for plotted outputs.
       </p>
 
       <div className="space-y-2.5">
         <textarea
-          aria-label="MyLang formula script"
+          aria-label="Custom indicator formula script"
           value={formula}
           onChange={(e) => setFormula(e.target.value)}
           rows={5}
           spellCheck={false}
-          className="w-full rounded-xl border border-border bg-background/95 p-3 font-mono text-xs leading-relaxed text-foreground focus:border-[#FF771C] focus:outline-none"
+          className="w-full rounded-lg border border-border bg-muted/20 p-3 font-mono text-xs leading-relaxed text-foreground focus:border-primary focus:outline-none"
         />
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             disabled={runMutation.isPending || !formula.trim()}
             onClick={() => runMutation.mutate()}
-            className="inline-flex items-center gap-2 rounded-full bg-[#FF771C] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {runMutation.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -678,7 +693,7 @@ export function MyLangFormulaStudio({
       </div>
 
       {runMutation.isError && (
-        <p role="alert" className="rounded-lg border border-bear/40 bg-bear/10 px-3 py-2 text-xs text-bear">
+        <p role="alert" className="border-l-2 border-bear pl-3 py-1 text-xs text-bear">
           {runMutation.error instanceof Error
             ? runMutation.error.message
             : "Formula evaluation failed. Check syntax and function names."}
@@ -686,20 +701,17 @@ export function MyLangFormulaStudio({
       )}
 
       {runMutation.data && (
-        <div className="space-y-3 rounded-xl border border-border/60 bg-background/80 p-3.5">
-          <div className="flex flex-wrap gap-2">
+        <div className="space-y-3 border-t border-border/50 pt-3">
+          <div className="flex flex-wrap gap-3">
             {runMutation.data.outputs.map((out, idx) => (
-              <div
-                key={out.name}
-                className="rounded-lg border border-border/60 bg-card/70 px-3 py-1.5 text-xs tabular-nums"
-              >
+              <div key={out.name} className="text-xs tabular-nums">
                 <span
                   className="font-bold"
                   style={{ color: SERIES_COLORS[idx % SERIES_COLORS.length] }}
                 >
                   {out.name}
                 </span>
-                <span className="ml-2 font-semibold text-foreground">
+                <span className="ml-1.5 font-semibold text-foreground">
                   {out.latest != null ? out.latest.toFixed(4) : "—"}
                 </span>
               </div>
@@ -707,7 +719,7 @@ export function MyLangFormulaStudio({
           </div>
 
           {chartData.length >= 2 && (
-            <div className="h-56 w-full">
+            <div className="h-52 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 4" vertical={false} />
@@ -719,7 +731,7 @@ export function MyLangFormulaStudio({
                     tickLine={false}
                   />
                   <YAxis
-                    width={48}
+                    width={46}
                     domain={["auto", "auto"]}
                     tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
                     axisLine={false}

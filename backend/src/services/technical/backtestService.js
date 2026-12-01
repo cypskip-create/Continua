@@ -2,13 +2,13 @@ import { simulateExecution } from "./executionSimulation.js";
 import { corporateActionsRepository } from "../../storage/repositories/corporateActionsRepository.js";
 import { ApiError } from "../../api/middleware/errorHandler.js";
 /** Daily historical execution simulation with next-session fills, costs and volume constraints. */
-import { candlesRepository } from "../../storage/repositories/candlesRepository.js";
+import { loadTechnicalBars } from "./technicalBars.js";
 import { sma, ema, rsi, macd } from "./indicators.js";
 import { moomooEngineService } from "./moomooEngineService.js";
 export const backtestService = {
     async run(req) {
         const securityId = `${req.exchange}:${req.symbol}`;
-        const candles = await candlesRepository.getCandles(securityId, "1d", req.from, req.to);
+        const { bars: candles } = await loadTechnicalBars(req.exchange, req.symbol, req.from, req.to);
         if (candles.length < 5)
             return null;
         const { signals, params } = await computeSignals(candles, req);

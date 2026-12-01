@@ -324,7 +324,7 @@ export function RobinhoodPerformanceChart({
                   type="linear"
                   dataKey="holdingsHistory"
                   fill="transparent"
-                  stroke="#FF771C"
+                  stroke="hsl(var(--primary))"
                   strokeDasharray="4 4"
                   strokeWidth={1.35}
                   dot={false}
@@ -354,7 +354,7 @@ export function RobinhoodPerformanceChart({
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[0.625rem] leading-4 text-muted-foreground">
         <p className="flex flex-wrap items-center gap-1.5">
           {basis === "holdings_replay" && (
-            <span className="rounded-full bg-[#FF771C]/15 px-2 py-0.5 font-semibold text-[#FF771C]">
+            <span className="rounded-full bg-primary/15 px-2 py-0.5 font-semibold text-primary">
               Holdings Price History
             </span>
           )}
@@ -366,7 +366,7 @@ export function RobinhoodPerformanceChart({
             onClick={() => setCompareHoldingsHistory((v) => !v)}
             className={`rounded-full border px-2.5 py-0.5 font-semibold transition-colors ${
               compareHoldingsHistory
-                ? "border-[#FF771C]/50 bg-[#FF771C]/12 text-[#FF771C]"
+                ? "border-primary/50 bg-primary/12 text-primary"
                 : "border-border text-muted-foreground"
             }`}
           >

@@ -127,9 +127,9 @@ const groups: { name: string; tools: Tool[] }[] = [
   },
 ];
 const toolHelp: Record<Tool, string> = {
-  "F10 Deep": "Moomoo-grade DuPont 3/5-factor ROE decomposition, operational efficiency, historical valuation bands, and moat health.",
-  "Chips & Flow": "CYQ shareholder cost distribution, profit ratio, 70%/90% concentration bands, and CLV/CMF20 capital inflows.",
-  "MyLang Studio": "Write and execute custom Moomoo-compatible MyLang technical indicator formulas against recorded NSE bars.",
+  "F10 Deep": "DuPont 3/5-factor ROE decomposition, operational efficiency, 5-year historical valuation bands, and moat health.",
+  "Chips & Flow": "Holder cost distribution, profit ratio, 70%/90% concentration bands, and CLV/CMF20 capital inflows.",
+  "MyLang Studio": "Write and execute custom technical indicator formulas against recorded NSE bars.",
   "Market Monitor": "Live exchange breadth (ADD/ADR), session price/volume anomalies, and one-click quantitative screener presets.",
   "Monte Carlo": "Simulate source-backed owned portfolio paths, tail losses and explicit stress assumptions.",
   Liquidity: "Inspect reported trading activity, missing observations and hypothetical position capacity.",
@@ -371,7 +371,7 @@ export default function Engine() {
                       }}
                       className={`rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors ${
                         symbol === tk
-                          ? "bg-[#FF771C]/15 text-[#FF771C]"
+                          ? "bg-primary/15 text-primary"
                           : "text-muted-foreground hover:bg-muted hover:text-foreground"
                       }`}
                     >
@@ -384,10 +384,10 @@ export default function Engine() {
                 aria-label="Refresh Engine analysis"
                 onClick={() => void refreshAnalysis()}
                 disabled={refreshing || query.isFetching}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:border-[#FF771C]"
+                className="inline-flex items-center gap-1.5 rounded-full bg-muted/50 px-3 py-1.5 text-xs font-medium hover:bg-primary/15 hover:text-primary"
               >
                 <RefreshCw
-                  className={`h-3.5 w-3.5 ${refreshing || query.isFetching ? "animate-spin text-[#FF771C]" : ""}`}
+                  className={`h-3.5 w-3.5 ${refreshing || query.isFetching ? "animate-spin text-primary" : ""}`}
                 />
                 <span className="hidden sm:inline">Refresh</span>
               </button>
@@ -520,17 +520,17 @@ export default function Engine() {
                         </p>
                       )}
                       <div className="flex gap-3 overflow-x-auto border-y border-border/70 py-2 text-xs font-semibold text-primary scrollbar-hide" aria-label="Briefing next steps">
-                        <button className="shrink-0 whitespace-nowrap rounded-full bg-[#FF771C]/10 px-3 py-1 text-[#FF771C]" onClick={() => setTool("Technicals")}>
-                          Technical Rating &amp; Signals →
+                        <button className="shrink-0 whitespace-nowrap rounded-full bg-primary/12 px-3 py-1 text-primary" onClick={() => setTool("Technicals")}>
+                          Technical Sentiment &amp; Signals →
                         </button>
                         <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("F10 Deep")}>
-                          F10 DuPont &amp; Bands →
+                          DuPont &amp; Valuation Bands →
                         </button>
                         <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Chips & Flow")}>
-                          CYQ Chips &amp; Flow →
+                          Cost &amp; Money Flow →
                         </button>
                         <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Market Monitor")}>
-                          Market Monitor →
+                          Market Radar →
                         </button>
                         <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Evidence")}>
                           What changed? →
@@ -641,17 +641,17 @@ export default function Engine() {
                         </button>
                         <button
                           type="button"
-                          className="rounded-full border border-[#FF771C]/50 px-4 py-2.5 text-sm font-semibold text-[#FF771C]"
+                          className="rounded-full border border-primary/50 px-4 py-2.5 text-sm font-semibold text-primary"
                           onClick={() => setTool("Chips & Flow")}
                         >
-                          Open CYQ Chips &amp; Capital Flow →
+                          Open Cost &amp; Money Flow →
                         </button>
                         <button
                           type="button"
                           className="rounded-full border border-border px-4 py-2.5 text-sm font-semibold"
                           onClick={() => setTool("MyLang Studio")}
                         >
-                          Open MyLang Formula Studio →
+                          Open Formula Studio →
                         </button>
                       </div>
                     </div>

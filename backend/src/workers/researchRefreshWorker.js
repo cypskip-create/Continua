@@ -2,7 +2,7 @@ import cron from 'node-cron';
 import {pool, query} from '../storage/db.js';
 import {researchService} from '../services/research/researchService.js';
 import {analyseMarket} from '../services/research/marketIntelligence.js';
-import {screeningService} from '../services/research/screeningService.js';
+import {screeningService} from '../services/screening/screeningService.js';
 import {publishEngineSnapshot} from '../storage/engineR2Store.js';
 import {ACTIVE_EXCHANGES} from '../config/index.js';
 import {logger} from '../monitoring/logger.js';

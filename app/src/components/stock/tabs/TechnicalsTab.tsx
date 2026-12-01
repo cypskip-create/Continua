@@ -208,9 +208,9 @@ function BacktesterSection({ symbol }: { symbol: string }) {
     .map((pt) => ({ date: String(pt.date).slice(0, 10), equity: pt.value }));
 
   return (
-    <div className="rounded-2xl border border-border/70 bg-card/40 p-4 sm:p-5">
-      <p className="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-[#FF771C]">
-        Moomoo Quant Backtest Engine
+    <div className="border-t border-border/50 pt-5">
+      <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
+        Strategy Backtester
       </p>
       <Eyebrow>8-Strategy Quant Backtester</Eyebrow>
       <div className="flex flex-wrap gap-3 py-2 text-xs">
@@ -259,7 +259,7 @@ function BacktesterSection({ symbol }: { symbol: string }) {
               ))}
             </SelectContent>
           </Select>
-          <Button size="sm" onClick={handleRun} disabled={isRunning} className="h-9 shrink-0 bg-[#FF771C] text-white hover:bg-[#FF771C]/90">
+          <Button size="sm" onClick={handleRun} disabled={isRunning} className="h-9 shrink-0 bg-primary text-primary-foreground hover:bg-primary/90">
             {isRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
           </Button>
         </div>
@@ -338,7 +338,7 @@ function BacktesterSection({ symbol }: { symbol: string }) {
             </div>
 
             {equityPoints.length >= 2 && (
-              <div className="rounded-xl border border-border/60 bg-background/80 p-3">
+              <div className="border-t border-border/50 pt-3">
                 <p className="mb-2 text-[0.6875rem] font-semibold text-muted-foreground">
                   Simulated Equity Curve (marked to each session close)
                 </p>
@@ -373,8 +373,8 @@ function BacktesterSection({ symbol }: { symbol: string }) {
                         type="monotone"
                         dataKey="equity"
                         name="Strategy"
-                        stroke="#FF771C"
-                        fill="#FF771C"
+                        stroke="hsl(var(--primary))"
+                        fill="hsl(var(--primary))"
                         fillOpacity={0.14}
                         strokeWidth={2}
                         isAnimationActive={false}

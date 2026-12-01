@@ -14,8 +14,8 @@ export const fx = {
   // Balance sheet
   cash: "#059669",            // deep emerald
   debt: "#ef4444",            // red
-  assets: "#8b5cf6",          // purple
-  liabilities: "#f97316",     // orange
+  assets: "#5b7cfa",          // cobalt blue
+  liabilities: "#8b5cf6",     // purple
   equity: "#6366f1",          // indigo
 
   // Margins

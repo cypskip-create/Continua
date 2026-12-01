@@ -1,13 +1,12 @@
 /** NSE research data. Coverage depends on the available sources; missing values remain unavailable. */
-import { candlesRepository } from "../../storage/repositories/candlesRepository.js";
+import { loadTechnicalBars } from "./technicalBars.js";
 import { moomooEngineService } from "./moomooEngineService.js";
 const CAVEAT = "Approximated from daily OHLCV: each day's volume is spread evenly across " +
     "that day's high-low range, not from true intraday trade prints. Directionally " +
     "useful over weeks/months; not a substitute for an intraday profile on a single day.";
 export const volumeProfileService = {
     async compute(exchange, symbol, from, to, bucketCount = 24) {
-        const securityId = `${exchange}:${symbol}`;
-        const candles = await candlesRepository.getCandles(securityId, "1d", from, to);
+        const { bars: candles } = await loadTechnicalBars(exchange, symbol, from, to);
         if (candles.length === 0)
             return null;
         const validCandles = candles.filter((c) => Number.isFinite(c.low) && Number.isFinite(c.high) && Number.isFinite(c.close));
@@ -54,16 +53,16 @@ export const volumeProfileService = {
         return { symbol, exchange, from, to, buckets, pointOfControl, valueAreaLow, valueAreaHigh, totalVolume, caveat: CAVEAT };
     },
     async chipDistribution(exchange, symbol, from, to) {
-        const candles = await candlesRepository.getCandles(`${exchange}:${symbol}`, "1d", from, to);
+        const { bars: candles, basis } = await loadTechnicalBars(exchange, symbol, from, to);
         if (candles.length === 0) return null;
         const res = await moomooEngineService.chipDistribution(candles);
-        return res ? { symbol, exchange, from, to, ...res } : null;
+        return res ? { symbol, exchange, from, to, dataBasis: basis, ...res } : null;
     },
     async capitalFlow(exchange, symbol, from, to) {
-        const candles = await candlesRepository.getCandles(`${exchange}:${symbol}`, "1d", from, to);
+        const { bars: candles, basis } = await loadTechnicalBars(exchange, symbol, from, to);
         if (candles.length === 0) return null;
         const res = await moomooEngineService.capitalFlow(candles);
-        return res ? { symbol, exchange, from, to, ...res } : null;
+        return res ? { symbol, exchange, from, to, dataBasis: basis, ...res } : null;
     },
 };
 /** Expands outward from the point-of-control bucket, always taking
