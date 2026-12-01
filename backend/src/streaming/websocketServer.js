@@ -21,6 +21,8 @@ import { findApiKey } from '../services/apiKeyAccess.js';
 import {getIdentityRuntime} from '../auth/runtime.js';
 import {isAllowedBrowserOrigin} from '../api/corsPolicy.js';
 import {createPrivateSnapshotFeed,readAuthorizedSnapshot} from './privateSnapshotFeed.js';
+import {createLiveSpaceHub} from './liveSpaceHub.js';
+const SPACE_ACTIONS = new Set(['space_join','space_leave','space_end','space_mic','space_hand','space_role','space_react','space_audio']);
 /** Same key check as the REST API's apiKeyAuth middleware, applied at the
  *  WebSocket upgrade instead of per-message — a socket either gets
  *  established or it doesn't, there's no per-frame auth in this protocol. */
@@ -34,14 +36,15 @@ async function isAuthorized(presentedKey) {
     const record = await findApiKey(presentedKey);
     return record !== null;
 }
-export function startWebSocketServer(httpServer, {identityRuntime} = {}) {
+export function startWebSocketServer(httpServer, {identityRuntime, liveSpaceHub} = {}) {
     // Attached to the same HTTP server/port as the REST API (rather than
     // opening its own TCP listener on WS_PORT) so this works on hosts that
     // only route a single public port per service — e.g. Render Web
     // Services. Railway happened to expose a second port as its own
     // subdomain, which masked this constraint; that's not a general
     // assumption we can keep making about every host.
-    const wss = new WebSocketServer({ server: httpServer, maxPayload: 16 * 1024, perMessageDeflate: false });
+    const wss = new WebSocketServer({ server: httpServer, maxPayload: 64 * 1024, perMessageDeflate: false });
+    const spaceHub = liveSpaceHub ?? createLiveSpaceHub();
     const clients = new Set();
     const privateClients = new Set();
     const privateByUser = new Map();
@@ -49,7 +52,7 @@ export function startWebSocketServer(httpServer, {identityRuntime} = {}) {
     wss.on("connection", (socket, request) => {
         if (clients.size >= 128) { socket.close(1013, 'Connection capacity reached'); return; }
         const state = { socket, symbols: new Set(), authorized: !env.API_KEY_AUTH_ENABLED };
-        let authPending = false, messages = 0, windowStart = Date.now();
+        let authPending = false, messages = 0, audioMessages = 0, windowStart = Date.now();
         clients.add(state);
         const authTimer = setTimeout(() => {
             if (!state.authorized && !state.privateUserId)
@@ -57,25 +60,34 @@ export function startWebSocketServer(httpServer, {identityRuntime} = {}) {
         }, 5000);
         authTimer.unref();
         socket.on("message", (raw) => {
-            if (Date.now() - windowStart >= 60_000) {windowStart = Date.now(); messages = 0;}
-            if (++messages > 120) {socket.close(1008, 'Message limit exceeded'); return;}
+            if (Date.now() - windowStart >= 60_000) {windowStart = Date.now(); messages = 0; audioMessages = 0;}
             try {
                 const msg = JSON.parse(raw.toString());
                 if (!msg || typeof msg !== 'object' || Array.isArray(msg)) throw Error('Invalid message');
+                if (msg.action === 'space_audio') {
+                    if (!state.privateUserId || !spaceHub.canSendAudio(state.privateUserId, msg.roomId)) {
+                        if (++messages > 120) { socket.close(1008, 'Message limit exceeded'); return; }
+                        return;
+                    }
+                    if (++audioMessages > 480) { socket.close(1008, 'Audio rate limit exceeded'); return; }
+                    spaceHub.handleAudio({ userId: state.privateUserId, roomId: msg.roomId, seq: msg.seq, sampleRate: msg.sampleRate, data: msg.data, level: msg.level });
+                    return;
+                }
+                if (++messages > 120) {socket.close(1008, 'Message limit exceeded'); return;}
                 if(msg.action==='authenticate_user'){
-                    // User JWTs authorize private snapshots only. They never
+                    // User JWTs authorize private snapshots and Live Spaces only. They never
                     // replace the API-key check for the market subscription.
                     const origin=request?.headers?.origin;
-                    if(request?.url!=='/api/v1/events'||!origin||!isAllowedBrowserOrigin(origin,env.ALLOWED_ORIGINS)||typeof msg.token!=='string'||msg.token.length>16384||authPending||authenticating>=32||(!state.privateUserId&&privateClients.size>=32)){socket.close(1008,'Private authentication unavailable');return;}
+                    if(request?.url!=='/api/v1/events'||!origin||!isAllowedBrowserOrigin(origin,env.ALLOWED_ORIGINS)||typeof msg.token!=='string'||msg.token.length>16384||authPending||authenticating>=32||(!state.privateUserId&&privateClients.size>=96)){socket.close(1008,'Private authentication unavailable');return;}
                     authPending=true;authenticating++;
                     void (async()=>{
                         const runtime=identityRuntime??getIdentityRuntime();if(!runtime)throw Error('Owned identity unavailable');
                         const identity=await runtime.verifyAccess(msg.token);
                         if(socket.readyState!==WebSocket.OPEN)return;
-                        if(!state.privateUserId&&privateClients.size>=32){socket.close(1013,'Private connection capacity reached');return;}
+                        if(!state.privateUserId&&privateClients.size>=96){socket.close(1013,'Private connection capacity reached');return;}
                         if(state.privateUserId&&state.privateUserId!==identity.user.id){socket.close(1008,'Account changed');return;}
-                        if(!state.privateUserId){const count=privateByUser.get(identity.user.id)??0;if(count>=4){socket.close(1013,'Account connection capacity reached');return;}privateByUser.set(identity.user.id,count+1);}
-                        state.privateUserId=identity.user.id;state.privateToken=msg.token;privateClients.add(state);clearTimeout(authTimer);
+                        if(!state.privateUserId){const count=privateByUser.get(identity.user.id)??0;if(count>=6){socket.close(1013,'Account connection capacity reached');return;}privateByUser.set(identity.user.id,count+1);}
+                        state.privateUserId=identity.user.id;state.privateClaims=identity.claims;state.privateToken=msg.token;state.privateRuntime=runtime;privateClients.add(state);clearTimeout(authTimer);
                         if(!state.privateFeed)state.privateFeed=createPrivateSnapshotFeed({
                             readSnapshot:(table,filterId)=>readAuthorizedSnapshot({...runtime,token:state.privateToken,table,filterId}),
                             send:event=>{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(event));},
@@ -84,6 +96,30 @@ export function startWebSocketServer(httpServer, {identityRuntime} = {}) {
                         });
                         socket.send(JSON.stringify({type:'authenticated_user'}));
                     })().catch(()=>socket.close(1008,'Private authentication failed')).finally(()=>{authPending=false;authenticating--;});
+                    return;
+                }
+                if (SPACE_ACTIONS.has(msg.action)) {
+                    if (!state.privateUserId) { socket.close(1008, 'Authenticate before joining Space'); return; }
+                    const ctx = { socket, userId: state.privateUserId, claims: state.privateClaims, database: state.privateRuntime?.database };
+                    if (msg.action === 'space_join') {
+                        void spaceHub.handleJoin({ ...ctx, roomId: msg.roomId }).catch(() => {
+                            if (socket.readyState === WebSocket.OPEN) {
+                                socket.send(JSON.stringify({ type: 'space_error', roomId: msg.roomId, message: 'Could not join Live Space' }));
+                            }
+                        });
+                    } else if (msg.action === 'space_leave') {
+                        void spaceHub.handleLeave({ ...ctx, roomId: msg.roomId }).catch(() => {});
+                    } else if (msg.action === 'space_end') {
+                        void spaceHub.handleEnd({ ...ctx, roomId: msg.roomId }).catch(() => {});
+                    } else if (msg.action === 'space_mic') {
+                        spaceHub.handleMic({ userId: state.privateUserId, roomId: msg.roomId, muted: msg.muted });
+                    } else if (msg.action === 'space_hand') {
+                        spaceHub.handleHand({ userId: state.privateUserId, roomId: msg.roomId, raised: msg.raised });
+                    } else if (msg.action === 'space_role') {
+                        spaceHub.handleRole({ userId: state.privateUserId, roomId: msg.roomId, targetUserId: msg.targetUserId, role: msg.role });
+                    } else if (msg.action === 'space_react') {
+                        spaceHub.handleReact({ userId: state.privateUserId, roomId: msg.roomId, emoji: msg.emoji });
+                    }
                     return;
                 }
                 if(['subscribe_private','unsubscribe_private'].includes(msg.action)){
@@ -136,7 +172,8 @@ export function startWebSocketServer(httpServer, {identityRuntime} = {}) {
         socket.on('error', () => socket.terminate());
         socket.on("close", () => {
             clearTimeout(authTimer);
-            state.privateFeed?.stop();state.privateToken=null;privateClients.delete(state);
+            if (state.privateUserId) spaceHub.handleDisconnect(socket, state.privateUserId);
+            state.privateFeed?.stop();state.privateToken=null;state.privateClaims=null;state.privateRuntime=null;privateClients.delete(state);
             if(state.privateUserId){const count=(privateByUser.get(state.privateUserId)??1)-1;if(count>0)privateByUser.set(state.privateUserId,count);else privateByUser.delete(state.privateUserId);}
             clients.delete(state);
             logger.info({ clientCount: clients.size }, "WebSocket client disconnected");
@@ -155,7 +192,10 @@ export function startWebSocketServer(httpServer, {identityRuntime} = {}) {
             client.socket.send(JSON.stringify(event));
         }
     });
-    wss.on("close", unsubscribe);
+    wss.on("close", () => {
+        unsubscribe();
+        spaceHub.stop();
+    });
     logger.info("WebSocket server attached to HTTP server");
     return wss;
 }

@@ -11,7 +11,12 @@ import {
 import { supabase } from "@/integrations/continua/browserClient";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { SPACE_SIGNAL_PREFIX } from "@/components/rooms/RoomChatDialog";
+import {
+  SPACE_AUDIO_SAMPLE_RATE,
+  downsampleToTargetRate,
+  encodeMuLawBase64,
+  decodeMuLawBase64,
+} from "@/lib/spaceAudioCodec";
 import type { Room } from "@/hooks/useRooms";
 
 export interface SpaceProfile {
@@ -31,50 +36,17 @@ export interface SpaceParticipant {
   profile?: SpaceProfile;
 }
 
-interface RawMemberRow {
-  id: string;
-  room_id: string;
-  user_id: string;
-  role: string;
-  joined_at: string;
-}
-
-interface RawRoomMessage {
-  id: string;
-  room_id: string;
-  user_id: string;
-  content: string;
-  created_at: string;
-}
-
-interface SignalEnvelope {
-  kind: "join" | "leave" | "mic" | "hand" | "role" | "end" | "react" | "offer" | "answer" | "ice";
-  from: string;
-  to?: string;
-  target?: string;
-  role?: "speaker" | "listener";
-  muted?: boolean;
-  raised?: boolean;
-  emoji?: string;
-  session?: string;
-  sdp?: RTCSessionDescriptionInit;
-  candidate?: RTCIceCandidateInit;
-}
-
-interface RemoteAudioEntry {
-  peerId: string;
-  stream: MediaStream;
-}
-
 export interface LiveSpaceContextValue {
   activeRoom: Room | null;
   expanded: boolean;
+  connected: boolean;
   participants: SpaceParticipant[];
   isHost: boolean;
   canSpeak: boolean;
   handRaised: boolean;
   micEnabled: boolean;
   micLevel: number;
+  remoteSpeakingIds: Record<string, number>;
   remoteAudioCount: number;
   audioBlocked: boolean;
   floatingEmoji: { id: string; emoji: string; who: string } | null;
@@ -91,39 +63,21 @@ export interface LiveSpaceContextValue {
   endSpace: () => Promise<void>;
 }
 
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-    { urls: "stun:stun.cloudflare.com:3478" },
-  ],
-};
-
 const LiveSpaceContext = createContext<LiveSpaceContextValue | null>(null);
 
-function waitForIceGathering(pc: RTCPeerConnection, timeoutMs = 1500): Promise<void> {
-  if (pc.iceGatheringState === "complete") return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = window.setTimeout(() => {
-      pc.removeEventListener("icegatheringstatechange", onChange);
-      resolve();
-    }, timeoutMs);
-    const onChange = () => {
-      if (pc.iceGatheringState === "complete") {
-        window.clearTimeout(timer);
-        pc.removeEventListener("icegatheringstatechange", onChange);
-        resolve();
-      }
-    };
-    pc.addEventListener("icegatheringstatechange", onChange);
-  });
+function getAudioContextCtor(): typeof AudioContext | null {
+  if (typeof window === "undefined") return null;
+  return (
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext ||
+    null
+  );
 }
 
-function createSessionId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID().slice(0, 12);
-  }
-  return `${Math.random().toString(36).slice(2, 10)}`;
+function spaceSocketUrl(): string {
+  const endpoint = new URL("/api/v1/events", window.location.origin);
+  endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
+  return endpoint.href;
 }
 
 export function LiveSpaceProvider({ children }: { children: ReactNode }) {
@@ -133,42 +87,76 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
 
   const [activeRoom, setActiveRoom] = useState<Room | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [connected, setConnected] = useState(false);
   const [participants, setParticipants] = useState<SpaceParticipant[]>([]);
   const [micEnabled, setMicEnabled] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
-  const [remoteStreams, setRemoteStreams] = useState<RemoteAudioEntry[]>([]);
+  const [remoteSpeakingIds, setRemoteSpeakingIds] = useState<Record<string, number>>({});
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [floatingEmoji, setFloatingEmoji] = useState<{ id: string; emoji: string; who: string } | null>(null);
 
+  const socketRef = useRef<WebSocket | null>(null);
+  const socketReadyRef = useRef(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const heartbeatTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const activeRoomRef = useRef<Room | null>(null);
+
+  // Microphone capture refs
   const localStreamRef = useRef<MediaStream | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const meterFrameRef = useRef<number | null>(null);
-  const peersRef = useRef<Map<string, { pc: RTCPeerConnection; session: string }>>(new Map());
-  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
-  const processedRtcIdsRef = useRef<Set<string>>(new Set());
-  const seenReactionIdsRef = useRef<Set<string>>(new Set());
-  const offeredPeersRef = useRef<Set<string>>(new Set());
-  const joinedAtIsoRef = useRef<string>("");
+  const captureCtxRef = useRef<AudioContext | null>(null);
+  const captureProcessorRef = useRef<ScriptProcessorNode | null>(null);
+  const captureBufferRef = useRef<Float32Array[]>([]);
+  const captureSampleCountRef = useRef(0);
+  const audioSeqRef = useRef(0);
   const micEnabledRef = useRef(false);
-  const audioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+
+  // Remote audio playback refs (single persistent AudioContext unlocked on user gesture)
+  const playbackCtxRef = useRef<AudioContext | null>(null);
+  const playbackCursorRef = useRef<Map<string, number>>(new Map());
+  const speakingTimersRef = useRef<Map<string, number>>(new Map());
   const reactionSeqRef = useRef(0);
-  const profileCacheRef = useRef<Map<string, SpaceProfile>>(new Map());
 
   const roomId = activeRoom?.id ?? null;
   const isHost = Boolean(activeRoom && userId && activeRoom.creator_id === userId);
   const selfParticipant = participants.find((p) => p.user_id === userId);
   const canSpeak = isHost || selfParticipant?.role === "speaker";
   const handRaised = Boolean(!canSpeak && selfParticipant?.handRaised);
+  const remoteAudioCount = useMemo(
+    () =>
+      participants.filter(
+        (p) => p.user_id !== userId && (p.role === "host" || p.role === "speaker") && p.micLive,
+      ).length,
+    [participants, userId],
+  );
+
+  const sendSocket = useCallback((payload: Record<string, unknown>): boolean => {
+    const ws = socketRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN || !socketReadyRef.current) return false;
+    try {
+      ws.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
 
   const stopLocalAudio = useCallback(() => {
     micEnabledRef.current = false;
-    if (meterFrameRef.current != null) {
-      cancelAnimationFrame(meterFrameRef.current);
-      meterFrameRef.current = null;
+    captureBufferRef.current = [];
+    captureSampleCountRef.current = 0;
+    if (captureProcessorRef.current) {
+      captureProcessorRef.current.onaudioprocess = null;
+      try {
+        captureProcessorRef.current.disconnect();
+      } catch {
+        /* ignore */
+      }
+      captureProcessorRef.current = null;
     }
-    if (audioContextRef.current) {
-      void audioContextRef.current.close().catch(() => {});
-      audioContextRef.current = null;
+    if (captureCtxRef.current) {
+      void captureCtxRef.current.close().catch(() => {});
+      captureCtxRef.current = null;
     }
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -178,428 +166,397 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     setMicLevel(0);
   }, []);
 
-  const closeAllPeers = useCallback(() => {
-    for (const entry of peersRef.current.values()) {
-      try {
-        entry.pc.close();
-      } catch {
-        /* ignore close errors */
-      }
+  const stopRemotePlayback = useCallback(() => {
+    playbackCursorRef.current.clear();
+    for (const timer of speakingTimersRef.current.values()) {
+      window.clearTimeout(timer);
     }
-    peersRef.current.clear();
-    pendingIceRef.current.clear();
-    offeredPeersRef.current.clear();
-    setRemoteStreams([]);
+    speakingTimersRef.current.clear();
+    setRemoteSpeakingIds({});
     setAudioBlocked(false);
   }, []);
 
+  const closeSpaceSocket = useCallback(() => {
+    socketReadyRef.current = false;
+    if (reconnectTimerRef.current != null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (heartbeatTimerRef.current != null) {
+      window.clearInterval(heartbeatTimerRef.current);
+      heartbeatTimerRef.current = null;
+    }
+    const ws = socketRef.current;
+    socketRef.current = null;
+    if (ws) {
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
+    }
+    setConnected(false);
+  }, []);
+
   const teardownSpace = useCallback(() => {
+    activeRoomRef.current = null;
     stopLocalAudio();
-    closeAllPeers();
-    processedRtcIdsRef.current.clear();
-    seenReactionIdsRef.current.clear();
+    stopRemotePlayback();
+    closeSpaceSocket();
     setParticipants([]);
     setFloatingEmoji(null);
     setActiveRoom(null);
     setExpanded(false);
-  }, [stopLocalAudio, closeAllPeers]);
+  }, [stopLocalAudio, stopRemotePlayback, closeSpaceSocket]);
 
-  const postSignalToRoom = useCallback(
-    async (targetRoomId: string, payload: SignalEnvelope) => {
-      if (!userId) return;
-      try {
-        await supabase.from("room_messages").insert({
-          room_id: targetRoomId,
-          user_id: userId,
-          content: SPACE_SIGNAL_PREFIX + JSON.stringify(payload),
-        });
-      } catch {
-        /* best-effort signaling */
-      }
-    },
-    [userId],
-  );
-
-  const flushPendingIce = useCallback(async (peerId: string, pc: RTCPeerConnection) => {
-    const queued = pendingIceRef.current.get(peerId);
-    if (!queued || queued.length === 0) return;
-    pendingIceRef.current.delete(peerId);
-    for (const candidate of queued) {
-      try {
-        await pc.addIceCandidate(new RTCIceCandidate(candidate));
-      } catch {
-        /* ignore stale candidate */
-      }
-    }
-  }, []);
-
-  const createPeerConnection = useCallback(
-    (targetRoomId: string, peerId: string, session: string): RTCPeerConnection => {
-      const existing = peersRef.current.get(peerId);
-      if (existing) {
-        try {
-          existing.pc.close();
-        } catch {
-          /* ignore */
-        }
-      }
-      const pc = new RTCPeerConnection(RTC_CONFIG);
-      peersRef.current.set(peerId, { pc, session });
-
-      if (localStreamRef.current) {
-        for (const track of localStreamRef.current.getAudioTracks()) {
-          pc.addTrack(track, localStreamRef.current);
-        }
-      }
-
-      pc.ontrack = (event) => {
-        const stream = event.streams[0] ?? new MediaStream([event.track]);
-        setRemoteStreams((prev) => [
-          ...prev.filter((item) => item.peerId !== peerId),
-          { peerId, stream },
-        ]);
-      };
-
-      pc.onicecandidate = (event) => {
-        if (event.candidate && userId) {
-          void postSignalToRoom(targetRoomId, {
-            kind: "ice",
-            from: userId,
-            to: peerId,
-            session,
-            candidate: event.candidate.toJSON(),
-          });
-        }
-      };
-
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "failed" || pc.connectionState === "closed") {
-          offeredPeersRef.current.delete(peerId);
-          setRemoteStreams((prev) => prev.filter((item) => item.peerId !== peerId));
-        }
-      };
-
-      return pc;
-    },
-    [postSignalToRoom, userId],
-  );
-
-  const sendOfferToPeer = useCallback(
-    async (targetRoomId: string, peerId: string) => {
-      if (!userId || !localStreamRef.current || !micEnabledRef.current) return;
-      if (peerId === userId) return;
-      const session = createSessionId();
-      offeredPeersRef.current.add(peerId);
-      try {
-        const pc = createPeerConnection(targetRoomId, peerId, session);
-        const offer = await pc.createOffer({ offerToReceiveAudio: true });
-        await pc.setLocalDescription(offer);
-        await waitForIceGathering(pc, 1500);
-        if (pc.localDescription) {
-          await postSignalToRoom(targetRoomId, {
-            kind: "offer",
-            from: userId,
-            to: peerId,
-            session,
-            sdp: pc.localDescription.toJSON(),
-          });
-        }
-      } catch {
-        offeredPeersRef.current.delete(peerId);
-      }
-    },
-    [createPeerConnection, postSignalToRoom, userId],
-  );
-
+  // Synchronously create & unlock a persistent Web Audio playback context on user gesture (critical for iPhone Safari!)
   const unlockAudio = useCallback(() => {
-    // Resume Web Audio & explicitly call .play() on every mounted remote <audio>
+    const AudioCtx = getAudioContextCtor();
+    if (!AudioCtx) return;
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-        void ctx.close().catch(() => {});
+      let ctx = playbackCtxRef.current;
+      if (!ctx || ctx.state === "closed") {
+        ctx = new AudioCtx();
+        playbackCtxRef.current = ctx;
       }
+      if (ctx.state === "suspended") {
+        void ctx
+          .resume()
+          .then(() => {
+            if (playbackCtxRef.current?.state === "running") {
+              setAudioBlocked(false);
+            }
+          })
+          .catch(() => setAudioBlocked(true));
+      } else {
+        setAudioBlocked(false);
+      }
+      // Play a 1-sample silent buffer synchronously to permanently unlock iOS Safari Web Audio
+      const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const src = ctx.createBufferSource();
+      src.buffer = silent;
+      src.connect(ctx.destination);
+      src.start(0);
     } catch {
-      /* optional unlock */
+      setAudioBlocked(true);
     }
-    let stillBlocked = false;
-    for (const el of audioElsRef.current.values()) {
-      el.muted = false;
-      el.volume = 1;
-      const playPromise = el.play();
-      if (playPromise) {
-        playPromise
-          .then(() => setAudioBlocked(false))
-          .catch(() => {
-            stillBlocked = true;
-            setAudioBlocked(true);
-          });
-      }
-    }
-    if (!stillBlocked) setAudioBlocked(false);
   }, []);
 
-  const joinSpace = useCallback(
-    async (room: Room) => {
-      if (!userId) return;
-      unlockAudio();
-      // If already in this same Space, simply expand it without resetting audio!
-      if (activeRoom?.id === room.id) {
-        setExpanded(true);
-        return;
+  const playRemoteAudioChunk = useCallback(
+    (fromUserId: string, sampleRate: number, base64Data: string, level: number) => {
+      const AudioCtx = getAudioContextCtor();
+      if (!AudioCtx) return;
+
+      let ctx = playbackCtxRef.current;
+      if (!ctx || ctx.state === "closed") {
+        try {
+          ctx = new AudioCtx();
+          playbackCtxRef.current = ctx;
+        } catch {
+          setAudioBlocked(true);
+          return;
+        }
       }
-      // If switching from another Space, cleanly tear down the previous one first
-      if (activeRoom) {
-        await supabase
-          .from("room_members")
-          .delete()
-          .eq("room_id", activeRoom.id)
-          .eq("user_id", userId);
-        teardownSpace();
+
+      if (ctx.state !== "running") {
+        void ctx
+          .resume()
+          .then(() => {
+            if (playbackCtxRef.current?.state === "running") setAudioBlocked(false);
+          })
+          .catch(() => setAudioBlocked(true));
+        if (ctx.state !== "running") {
+          setAudioBlocked(true);
+          return;
+        }
       }
-      const role = room.creator_id === userId ? "host" : "listener";
-      await supabase
-        .from("room_members")
-        .upsert(
-          { room_id: room.id, user_id: userId, role },
-          { onConflict: "room_id,user_id", ignoreDuplicates: true },
-        );
-      joinedAtIsoRef.current = new Date(Date.now() - 4000).toISOString();
-      processedRtcIdsRef.current.clear();
-      seenReactionIdsRef.current.clear();
-      offeredPeersRef.current.clear();
-      setActiveRoom({ ...room, is_member: true });
-      setExpanded(true);
-      await postSignalToRoom(room.id, { kind: "join", from: userId });
+
+      try {
+        const samples = decodeMuLawBase64(base64Data);
+        if (!samples.length) return;
+        const buffer = ctx.createBuffer(1, samples.length, sampleRate);
+        buffer.copyToChannel(samples, 0);
+
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+
+        const now = ctx.currentTime;
+        let startAt = playbackCursorRef.current.get(fromUserId) ?? 0;
+        if (startAt < now + 0.015 || startAt > now + 0.75) {
+          startAt = now + 0.06;
+        }
+        source.start(startAt);
+        playbackCursorRef.current.set(fromUserId, startAt + buffer.duration);
+        setAudioBlocked(false);
+
+        if (level > 4) {
+          setRemoteSpeakingIds((prev) => ({ ...prev, [fromUserId]: level }));
+          const prevTimer = speakingTimersRef.current.get(fromUserId);
+          if (prevTimer != null) window.clearTimeout(prevTimer);
+          const timer = window.setTimeout(() => {
+            speakingTimersRef.current.delete(fromUserId);
+            setRemoteSpeakingIds((prev) => {
+              if (!(fromUserId in prev)) return prev;
+              const next = { ...prev };
+              delete next[fromUserId];
+              return next;
+            });
+          }, 600);
+          speakingTimersRef.current.set(fromUserId, timer);
+        }
+      } catch {
+        /* ignore malformed chunk */
+      }
     },
-    [activeRoom, postSignalToRoom, teardownSpace, unlockAudio, userId],
+    [],
   );
 
-  // Tear down space automatically when the user signs out
+  // Tear down space automatically when user signs out
   useEffect(() => {
     const onCleared = () => teardownSpace();
     window.addEventListener("continua:session-cleared", onCleared);
     return () => window.removeEventListener("continua:session-cleared", onCleared);
   }, [teardownSpace]);
 
-  // Core polling & deterministic event replay loop (runs even while minimized!)
+  // Persistent WebSocket lifecycle for the active Live Audio Space (runs even while minimized!)
   useEffect(() => {
     if (!roomId || !userId || !activeRoom) return;
-    let active = true;
-    const creatorId = activeRoom.creator_id;
+    activeRoomRef.current = activeRoom;
+    let cancelled = false;
 
-    const syncSpace = async () => {
-      const [roomRes, memberRes, msgRes] = await Promise.all([
-        supabase.from("rooms").select("id, is_live").eq("id", roomId).maybeSingle(),
-        supabase.from("room_members").select("*").eq("room_id", roomId),
-        supabase
-          .from("room_messages")
-          .select("*")
-          .eq("room_id", roomId)
-          .order("created_at", { ascending: false })
-          .limit(100),
-      ]);
-      if (!active) return;
+    const connectSpace = async () => {
+      if (cancelled || activeRoomRef.current?.id !== roomId) return;
+      closeSpaceSocket();
 
-      const roomStatus = roomRes.data as { id: string; is_live: boolean } | null;
-      const rawMessages = ((msgRes.data ?? []) as RawRoomMessage[]).reverse();
+      const sessionRes = await supabase.auth.getSession();
+      const token = sessionRes?.data?.session?.access_token;
+      if (!token || cancelled || activeRoomRef.current?.id !== roomId) return;
 
-      // Replay deterministic Space state from verified room_messages signals
-      const roleMap = new Map<string, "host" | "speaker" | "listener">();
-      roleMap.set(creatorId, "host");
-      const handSet = new Set<string>();
-      const micLiveSet = new Set<string>();
-      let endedByHost = false;
+      const ws = new WebSocket(spaceSocketUrl());
+      socketRef.current = ws;
 
-      const rtcEvents: { row: RawRoomMessage; env: SignalEnvelope }[] = [];
-
-      for (const row of rawMessages) {
-        if (typeof row.content !== "string" || !row.content.startsWith(SPACE_SIGNAL_PREFIX)) {
-          continue;
+      ws.onopen = () => {
+        if (cancelled || socketRef.current !== ws) {
+          ws.close();
+          return;
         }
-        let env: SignalEnvelope;
+        ws.send(JSON.stringify({ action: "authenticate_user", token }));
+      };
+
+      ws.onmessage = (event) => {
+        if (cancelled || socketRef.current !== ws) return;
+        let msg: Record<string, unknown>;
         try {
-          env = JSON.parse(row.content.slice(SPACE_SIGNAL_PREFIX.length)) as SignalEnvelope;
+          msg = JSON.parse(String(event.data)) as Record<string, unknown>;
         } catch {
-          continue;
+          return;
         }
 
-        const actor = row.user_id;
-        if (env.kind === "end" && actor === creatorId) {
-          endedByHost = true;
-        } else if (env.kind === "role" && actor === creatorId && env.target && env.role) {
-          if (env.target !== creatorId) {
-            roleMap.set(env.target, env.role);
-            if (env.role === "speaker") {
-              handSet.delete(env.target);
-            } else {
-              micLiveSet.delete(env.target);
+        if (msg.type === "authenticated_user") {
+          socketReadyRef.current = true;
+          reconnectAttemptRef.current = 0;
+          setConnected(true);
+          ws.send(JSON.stringify({ action: "space_join", roomId }));
+          // If speaker reconnected while unmuted, re-assert mic live immediately
+          if (micEnabledRef.current) {
+            ws.send(JSON.stringify({ action: "space_mic", roomId, muted: false }));
+          }
+          if (heartbeatTimerRef.current != null) window.clearInterval(heartbeatTimerRef.current);
+          heartbeatTimerRef.current = window.setInterval(async () => {
+            if (cancelled || socketRef.current !== ws || ws.readyState !== WebSocket.OPEN) return;
+            const refreshed = await supabase.auth.getSession().catch(() => null);
+            const nextToken = refreshed?.data?.session?.access_token;
+            if (nextToken && socketRef.current === ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ action: "authenticate_user", token: nextToken }));
+            }
+          }, 25_000);
+          return;
+        }
+
+        if (msg.type === "space_state" && msg.roomId === roomId && Array.isArray(msg.participants)) {
+          const nextParticipants = msg.participants as SpaceParticipant[];
+          setParticipants(nextParticipants);
+          const selfNow = nextParticipants.find((p) => p.user_id === userId);
+          const stillAllowedToSpeak =
+            userId === activeRoom.creator_id || selfNow?.role === "speaker";
+          if (!stillAllowedToSpeak && micEnabledRef.current) {
+            stopLocalAudio();
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ action: "space_mic", roomId, muted: true }));
             }
           }
-        } else if (env.kind === "hand") {
-          if (env.raised) handSet.add(actor);
-          else handSet.delete(actor);
-        } else if (env.kind === "mic") {
-          if (env.muted === false) micLiveSet.add(actor);
-          else micLiveSet.delete(actor);
-        } else if (env.kind === "leave") {
-          handSet.delete(actor);
-          micLiveSet.delete(actor);
-        } else if (env.kind === "react" && env.emoji) {
-          if (row.created_at >= joinedAtIsoRef.current && !seenReactionIdsRef.current.has(row.id)) {
-            seenReactionIdsRef.current.add(row.id);
-            setFloatingEmoji({ id: row.id, emoji: env.emoji, who: actor });
-          }
-        } else if (
-          ["join", "offer", "answer", "ice"].includes(env.kind) &&
-          row.created_at >= joinedAtIsoRef.current &&
-          !processedRtcIdsRef.current.has(row.id)
-        ) {
-          processedRtcIdsRef.current.add(row.id);
-          rtcEvents.push({ row, env });
+          return;
         }
-      }
 
-      // If host ended this Space (via DB flag OR host "end" signal), exit immediately for everyone!
-      if ((roomStatus && roomStatus.is_live === false) || endedByHost) {
+        if (msg.type === "space_audio" && msg.roomId === roomId) {
+          const from = typeof msg.from === "string" ? msg.from : "";
+          const data = typeof msg.data === "string" ? msg.data : "";
+          const rate = typeof msg.sampleRate === "number" ? msg.sampleRate : SPACE_AUDIO_SAMPLE_RATE;
+          const level = typeof msg.level === "number" ? msg.level : 0;
+          if (from && from !== userId && data) {
+            playRemoteAudioChunk(from, rate, data, level);
+          }
+          return;
+        }
+
+        if (msg.type === "space_hand_request" && msg.roomId === roomId) {
+          const profile = msg.profile as SpaceProfile | undefined;
+          const requester = profile?.full_name || "A listener";
+          toast({
+            title: `${requester} requested the mic`,
+            description: "Tap Approve in Requests to speak to bring them on stage.",
+          });
+          return;
+        }
+
+        if (msg.type === "space_role_changed" && msg.roomId === roomId) {
+          if (msg.role === "speaker") {
+            toast({
+              title: "You're on stage!",
+              description: "Tap Unmute below to start speaking.",
+            });
+          } else if (msg.role === "listener") {
+            stopLocalAudio();
+            toast({
+              title: "Moved to listeners",
+              description: "The host moved you back to the audience.",
+            });
+          }
+          return;
+        }
+
+        if (msg.type === "space_react" && msg.roomId === roomId && typeof msg.emoji === "string") {
+          reactionSeqRef.current += 1;
+          setFloatingEmoji({
+            id: `ws-${reactionSeqRef.current}`,
+            emoji: msg.emoji,
+            who: typeof msg.from === "string" ? msg.from : "",
+          });
+          return;
+        }
+
+        if (msg.type === "space_ended" && msg.roomId === roomId) {
+          teardownSpace();
+          window.dispatchEvent(new CustomEvent("continua:room-ended", { detail: { roomId } }));
+          window.dispatchEvent(new Event("continua:rooms-changed"));
+          toast({
+            title: "Live Space ended",
+            description: "The host has ended this Live Audio Space.",
+          });
+        }
+      };
+
+      ws.onerror = () => {
+        try {
+          ws.close();
+        } catch {
+          /* ignore */
+        }
+      };
+
+      ws.onclose = () => {
+        if (cancelled || socketRef.current !== ws) return;
+        socketRef.current = null;
+        socketReadyRef.current = false;
+        setConnected(false);
+        if (heartbeatTimerRef.current != null) {
+          window.clearInterval(heartbeatTimerRef.current);
+          heartbeatTimerRef.current = null;
+        }
+        if (activeRoomRef.current?.id === roomId) {
+          const delay = Math.min(5000, 400 * 2 ** Math.min(reconnectAttemptRef.current++, 4));
+          reconnectTimerRef.current = window.setTimeout(() => {
+            if (!cancelled && activeRoomRef.current?.id === roomId) {
+              void connectSpace();
+            }
+          }, delay);
+        }
+      };
+    };
+
+    void connectSpace();
+
+    // Low-frequency safety-net check (every 12s ONLY if socket isn't connected) so an ended Space never stays open
+    const fallbackTimer = window.setInterval(async () => {
+      if (cancelled || socketReadyRef.current || activeRoomRef.current?.id !== roomId) return;
+      const { data } = await supabase
+        .from("rooms")
+        .select("id, is_live")
+        .eq("id", roomId)
+        .maybeSingle();
+      if (!cancelled && data && (data as { is_live?: boolean }).is_live === false) {
         teardownSpace();
+        window.dispatchEvent(new CustomEvent("continua:room-ended", { detail: { roomId } }));
         window.dispatchEvent(new Event("continua:rooms-changed"));
         toast({
           title: "Live Space ended",
           description: "The host has ended this Live Audio Space.",
         });
-        return;
       }
-
-      // Hydrate participants from room_members + profiles_public
-      const memberRows = (memberRes.data ?? []) as RawMemberRow[];
-      const allIds = [...new Set([...memberRows.map((m) => m.user_id), creatorId])];
-      const missingProfiles = allIds.filter((id) => !profileCacheRef.current.has(id));
-      if (missingProfiles.length > 0) {
-        const { data: profs } = await supabase
-          .from("profiles_public")
-          .select("user_id, full_name, avatar_url, handle")
-          .in("user_id", missingProfiles);
-        ((profs ?? []) as SpaceProfile[]).forEach((p) => profileCacheRef.current.set(p.user_id, p));
-      }
-      if (!active) return;
-
-      const memberByUser = new Map<string, RawMemberRow>(memberRows.map((m) => [m.user_id, m]));
-      const hydrated: SpaceParticipant[] = memberRows.map((m) => {
-        const derivedRole: "host" | "speaker" | "listener" =
-          m.user_id === creatorId
-            ? "host"
-            : roleMap.get(m.user_id) ?? (m.role === "speaker" ? "speaker" : "listener");
-        return {
-          id: m.id,
-          room_id: m.room_id,
-          user_id: m.user_id,
-          role: derivedRole,
-          handRaised: derivedRole === "listener" && handSet.has(m.user_id),
-          micLive: (derivedRole === "host" || derivedRole === "speaker") && micLiveSet.has(m.user_id),
-          profile: profileCacheRef.current.get(m.user_id),
-        };
-      });
-      setParticipants(hydrated);
-
-      // If the host moved us off stage while our mic was live, stop local audio cleanly
-      const selfNow = hydrated.find((p) => p.user_id === userId);
-      const stillAllowedToSpeak = userId === creatorId || selfNow?.role === "speaker";
-      if (!stillAllowedToSpeak && micEnabledRef.current) {
-        stopLocalAudio();
-        closeAllPeers();
-        void postSignalToRoom(roomId, { kind: "mic", from: userId, muted: true });
-      }
-
-      // Process new WebRTC signaling frames
-      for (const { row, env } of rtcEvents) {
-        const fromId = row.user_id;
-        if (fromId === userId) continue;
-
-        if (env.kind === "join") {
-          // A new listener entered -> if we are an unmuted speaker, immediately offer audio!
-          if (micEnabledRef.current && localStreamRef.current) {
-            void sendOfferToPeer(roomId, fromId);
-          }
-          continue;
-        }
-
-        if (env.to && env.to !== userId) continue;
-
-        try {
-          if (env.kind === "offer" && env.sdp && env.session) {
-            const pc = createPeerConnection(roomId, fromId, env.session);
-            await pc.setRemoteDescription(new RTCSessionDescription(env.sdp));
-            await flushPendingIce(fromId, pc);
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            await waitForIceGathering(pc, 1500);
-            if (pc.localDescription) {
-              await postSignalToRoom(roomId, {
-                kind: "answer",
-                from: userId,
-                to: fromId,
-                session: env.session,
-                sdp: pc.localDescription.toJSON(),
-              });
-            }
-          } else if (env.kind === "answer" && env.sdp && env.session) {
-            const peer = peersRef.current.get(fromId);
-            if (peer && peer.session === env.session && peer.pc.signalingState === "have-local-offer") {
-              await peer.pc.setRemoteDescription(new RTCSessionDescription(env.sdp));
-              await flushPendingIce(fromId, peer.pc);
-            }
-          } else if (env.kind === "ice" && env.candidate) {
-            const peer = peersRef.current.get(fromId);
-            if (peer && (!env.session || peer.session === env.session) && peer.pc.remoteDescription) {
-              await peer.pc.addIceCandidate(new RTCIceCandidate(env.candidate));
-            } else {
-              const queue = pendingIceRef.current.get(fromId) ?? [];
-              queue.push(env.candidate);
-              pendingIceRef.current.set(fromId, queue.slice(-25));
-            }
-          }
-        } catch {
-          /* ignore transient signaling mismatch */
-        }
-      }
-
-      // If we are currently speaking/unmuted, ensure every current member has an audio offer
-      if (micEnabledRef.current && localStreamRef.current) {
-        for (const memberId of memberByUser.keys()) {
-          if (memberId !== userId && !offeredPeersRef.current.has(memberId)) {
-            void sendOfferToPeer(roomId, memberId);
-          }
-        }
-      }
-    };
-
-    void syncSpace();
-    const intervalId = window.setInterval(() => {
-      if (active) void syncSpace();
-    }, 1500);
+    }, 12_000);
 
     return () => {
-      active = false;
-      window.clearInterval(intervalId);
+      cancelled = true;
+      window.clearInterval(fallbackTimer);
+      closeSpaceSocket();
     };
   }, [
     roomId,
     userId,
     activeRoom,
+    closeSpaceSocket,
+    playRemoteAudioChunk,
+    stopLocalAudio,
     teardownSpace,
     toast,
-    sendOfferToPeer,
-    createPeerConnection,
-    flushPendingIce,
-    postSignalToRoom,
-    stopLocalAudio,
-    closeAllPeers,
   ]);
+
+  const joinSpace = useCallback(
+    async (room: Room) => {
+      if (!userId) return;
+      // Unlock Web Audio playback synchronously inside the user's tap gesture
+      unlockAudio();
+
+      // Already inside this exact Space? Just re-expand without interrupting audio!
+      if (activeRoomRef.current?.id === room.id) {
+        setExpanded(true);
+        return;
+      }
+
+      // Switching from a different Space? Cleanly leave the previous one first.
+      if (activeRoomRef.current) {
+        const prevId = activeRoomRef.current.id;
+        sendSocket({ action: "space_leave", roomId: prevId });
+        teardownSpace();
+      }
+
+      // Optimistic initial participant entry until server space_state arrives (<100ms)
+      setParticipants([
+        {
+          id: `${room.id}:${userId}`,
+          room_id: room.id,
+          user_id: userId,
+          role: room.creator_id === userId ? "host" : "listener",
+          handRaised: false,
+          micLive: false,
+        },
+      ]);
+      activeRoomRef.current = { ...room, is_member: true };
+      setActiveRoom({ ...room, is_member: true });
+      setExpanded(true);
+    },
+    [sendSocket, teardownSpace, unlockAudio, userId],
+  );
 
   const toggleMic = useCallback(async () => {
     if (!roomId || !userId) return;
+    unlockAudio();
+
     if (!canSpeak) {
       toast({
         title: "You are listening",
@@ -609,92 +566,139 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     }
 
     if (micEnabledRef.current) {
-      localStreamRef.current?.getAudioTracks().forEach((t) => {
-        t.enabled = false;
-      });
-      micEnabledRef.current = false;
-      setMicEnabled(false);
-      setMicLevel(0);
-      await postSignalToRoom(roomId, { kind: "mic", from: userId, muted: true });
+      stopLocalAudio();
+      sendSocket({ action: "space_mic", roomId, muted: true });
       return;
     }
 
     try {
-      if (!localStreamRef.current) {
-        if (!navigator.mediaDevices?.getUserMedia) {
-          toast({
-            title: "Microphone unavailable",
-            description: "Your browser does not allow microphone capture on this page.",
-            variant: "destructive",
-          });
-          return;
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      if (!navigator.mediaDevices?.getUserMedia) {
+        toast({
+          title: "Microphone unavailable",
+          description: "Your browser does not allow microphone capture on this page.",
+          variant: "destructive",
         });
-        localStreamRef.current = stream;
-
-        const ctx = new AudioContext();
-        audioContextRef.current = ctx;
-        const source = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        source.connect(analyser);
-        const samples = new Uint8Array(analyser.frequencyBinCount);
-        const tick = () => {
-          analyser.getByteFrequencyData(samples);
-          const avg = samples.reduce((s, v) => s + v, 0) / samples.length;
-          setMicLevel(Math.min(100, Math.round(avg * 1.6)));
-          meterFrameRef.current = requestAnimationFrame(tick);
-        };
-        meterFrameRef.current = requestAnimationFrame(tick);
-      } else {
-        localStreamRef.current.getAudioTracks().forEach((t) => {
-          t.enabled = true;
-        });
+        return;
       }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
+      localStreamRef.current = stream;
+
+      const AudioCtx = getAudioContextCtor();
+      if (!AudioCtx) {
+        throw new Error("Web Audio unavailable");
+      }
+      const captureCtx = new AudioCtx();
+      if (captureCtx.state === "suspended") {
+        await captureCtx.resume();
+      }
+      captureCtxRef.current = captureCtx;
+
+      const source = captureCtx.createMediaStreamSource(stream);
+      // ScriptProcessorNode (4096 samples) is universally supported on iOS Safari, Android Chrome, and Desktop without blob: worklet CSP issues
+      const processor = captureCtx.createScriptProcessor(4096, 1, 1);
+      const zeroGain = captureCtx.createGain();
+      zeroGain.gain.value = 0;
+
+      captureBufferRef.current = [];
+      captureSampleCountRef.current = 0;
+      const targetChunkSamples = Math.round(captureCtx.sampleRate * 0.25); // ~250ms per voice frame
+
+      processor.onaudioprocess = (event) => {
+        if (!micEnabledRef.current) return;
+        const input = event.inputBuffer.getChannelData(0);
+        if (!input || input.length === 0) return;
+
+        // Copy channel data because Web Audio reuses input buffers across callbacks
+        const copy = new Float32Array(input.length);
+        copy.set(input);
+        captureBufferRef.current.push(copy);
+        captureSampleCountRef.current += copy.length;
+
+        if (captureSampleCountRef.current < targetChunkSamples) return;
+
+        const merged = new Float32Array(captureSampleCountRef.current);
+        let offset = 0;
+        for (const chunk of captureBufferRef.current) {
+          merged.set(chunk, offset);
+          offset += chunk.length;
+        }
+        captureBufferRef.current = [];
+        captureSampleCountRef.current = 0;
+
+        const downsampled = downsampleToTargetRate(
+          merged,
+          captureCtx.sampleRate,
+          SPACE_AUDIO_SAMPLE_RATE,
+        );
+        const { base64, level } = encodeMuLawBase64(downsampled);
+        setMicLevel(level);
+
+        // Send wideband voice frame over authenticated Space WebSocket
+        const ws = socketRef.current;
+        if (
+          ws &&
+          ws.readyState === WebSocket.OPEN &&
+          socketReadyRef.current &&
+          ws.bufferedAmount < 64 * 1024
+        ) {
+          audioSeqRef.current += 1;
+          ws.send(
+            JSON.stringify({
+              action: "space_audio",
+              roomId,
+              seq: audioSeqRef.current,
+              sampleRate: SPACE_AUDIO_SAMPLE_RATE,
+              level,
+              data: base64,
+            }),
+          );
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(zeroGain);
+      zeroGain.connect(captureCtx.destination);
+      captureProcessorRef.current = processor;
 
       micEnabledRef.current = true;
       setMicEnabled(true);
-      await postSignalToRoom(roomId, { kind: "mic", from: userId, muted: false });
-
-      // Offer audio stream to every participant currently in the Space
-      offeredPeersRef.current.clear();
-      const peerIds = participants.map((p) => p.user_id).filter((id) => id !== userId);
-      for (const peerId of peerIds) {
-        void sendOfferToPeer(roomId, peerId);
-      }
+      sendSocket({ action: "space_mic", roomId, muted: false });
     } catch {
+      stopLocalAudio();
       toast({
         title: "Microphone permission denied",
         description: "Allow microphone access in your browser settings to speak.",
         variant: "destructive",
       });
     }
-  }, [roomId, userId, canSpeak, toast, postSignalToRoom, participants, sendOfferToPeer]);
+  }, [roomId, userId, canSpeak, unlockAudio, stopLocalAudio, sendSocket, toast]);
 
   const toggleHand = useCallback(async () => {
     if (!roomId || !userId || canSpeak) return;
+    unlockAudio();
     const nextRaised = !handRaised;
-    await postSignalToRoom(roomId, { kind: "hand", from: userId, raised: nextRaised });
+    sendSocket({ action: "space_hand", roomId, raised: nextRaised });
     setParticipants((prev) =>
       prev.map((p) => (p.user_id === userId ? { ...p, handRaised: nextRaised } : p)),
     );
     toast({
       title: nextRaised ? "Mic requested" : "Request cancelled",
-      description: nextRaised ? "The host will see your request on stage." : undefined,
+      description: nextRaised ? "The host can now see and approve your request." : undefined,
     });
-  }, [roomId, userId, canSpeak, handRaised, postSignalToRoom, toast]);
+  }, [roomId, userId, canSpeak, handRaised, unlockAudio, sendSocket, toast]);
 
   const promoteSpeaker = useCallback(
     async (targetUserId: string) => {
       if (!roomId || !userId || !isHost) return;
-      await postSignalToRoom(roomId, {
-        kind: "role",
-        from: userId,
-        target: targetUserId,
-        role: "speaker",
-      });
+      sendSocket({ action: "space_role", roomId, targetUserId, role: "speaker" });
       setParticipants((prev) =>
         prev.map((p) =>
           p.user_id === targetUserId ? { ...p, role: "speaker", handRaised: false } : p,
@@ -702,113 +706,101 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       );
       toast({ title: "Speaker invited to stage" });
     },
-    [roomId, userId, isHost, postSignalToRoom, toast],
+    [roomId, userId, isHost, sendSocket, toast],
   );
 
   const demoteSpeaker = useCallback(
     async (targetUserId: string) => {
       if (!roomId || !userId || !isHost) return;
-      await postSignalToRoom(roomId, {
-        kind: "role",
-        from: userId,
-        target: targetUserId,
-        role: "listener",
-      });
+      sendSocket({ action: "space_role", roomId, targetUserId, role: "listener" });
       setParticipants((prev) =>
         prev.map((p) =>
           p.user_id === targetUserId ? { ...p, role: "listener", micLive: false } : p,
         ),
       );
     },
-    [roomId, userId, isHost, postSignalToRoom],
+    [roomId, userId, isHost, sendSocket],
   );
 
   const sendReaction = useCallback(
     (emoji: string) => {
       if (!roomId || !userId) return;
+      unlockAudio();
       reactionSeqRef.current += 1;
       setFloatingEmoji({ id: `local-${reactionSeqRef.current}`, emoji, who: userId });
-      void postSignalToRoom(roomId, { kind: "react", from: userId, emoji });
+      sendSocket({ action: "space_react", roomId, emoji });
     },
-    [roomId, userId, postSignalToRoom],
+    [roomId, userId, unlockAudio, sendSocket],
   );
 
   const leaveSpace = useCallback(async () => {
-    const currentRoom = activeRoom;
+    const currentRoom = activeRoomRef.current;
     if (!currentRoom || !userId) {
       teardownSpace();
       return;
     }
     if (micEnabledRef.current) {
-      await postSignalToRoom(currentRoom.id, { kind: "mic", from: userId, muted: true });
+      sendSocket({ action: "space_mic", roomId: currentRoom.id, muted: true });
     }
-    await postSignalToRoom(currentRoom.id, { kind: "leave", from: userId });
+    sendSocket({ action: "space_leave", roomId: currentRoom.id });
+    teardownSpace();
     await supabase
       .from("room_members")
       .delete()
       .eq("room_id", currentRoom.id)
       .eq("user_id", userId);
-    teardownSpace();
     window.dispatchEvent(new Event("continua:rooms-changed"));
     toast({ title: "Left Live Space" });
-  }, [activeRoom, userId, postSignalToRoom, teardownSpace, toast]);
+  }, [userId, sendSocket, teardownSpace, toast]);
 
   const endSpace = useCallback(async () => {
-    const currentRoom = activeRoom;
+    const currentRoom = activeRoomRef.current;
     if (!currentRoom || !userId) {
       teardownSpace();
       return;
     }
-    // 1. Broadcast host "end" signal so every listener disconnects within ~1.5s
-    await postSignalToRoom(currentRoom.id, { kind: "end", from: userId });
-    // 2. Mark room no longer live in DB
-    await supabase
+    // 1. Broadcast immediate space_end to all connected listeners via Space hub
+    sendSocket({ action: "space_end", roomId: currentRoom.id });
+    // 2. Also update Postgres rooms.is_live = false directly as defense-in-depth
+    const { error } = await supabase
       .from("rooms")
       .update({ is_live: false })
       .eq("id", currentRoom.id)
       .eq("creator_id", userId);
+    if (error) {
+      toast({
+        title: "Could not end Space",
+        description: "Please check your connection and try again.",
+        variant: "destructive",
+      });
+      return;
+    }
     teardownSpace();
+    window.dispatchEvent(new CustomEvent("continua:room-ended", { detail: { roomId: currentRoom.id } }));
     window.dispatchEvent(new Event("continua:rooms-changed"));
     toast({ title: "Live Space ended for everyone" });
-  }, [activeRoom, userId, postSignalToRoom, teardownSpace, toast]);
-
-  const registerAudioElement = useCallback(
-    (peerId: string, el: HTMLAudioElement | null, stream: MediaStream) => {
-      if (!el) {
-        audioElsRef.current.delete(peerId);
-        return;
-      }
-      audioElsRef.current.set(peerId, el);
-      if (el.srcObject !== stream) {
-        el.srcObject = stream;
-      }
-      el.muted = false;
-      el.volume = 1;
-      const playPromise = el.play();
-      if (playPromise) {
-        playPromise
-          .then(() => setAudioBlocked(false))
-          .catch(() => setAudioBlocked(true));
-      }
-    },
-    [],
-  );
+  }, [userId, sendSocket, teardownSpace, toast]);
 
   const value = useMemo<LiveSpaceContextValue>(
     () => ({
       activeRoom,
       expanded,
+      connected,
       participants,
       isHost,
       canSpeak,
       handRaised,
       micEnabled,
       micLevel,
-      remoteAudioCount: remoteStreams.length,
+      remoteSpeakingIds,
+      remoteAudioCount,
       audioBlocked,
       floatingEmoji,
       joinSpace,
-      expandSpace: () => setExpanded(true),
+      expandSpace: () => {
+        unlockAudio();
+        setExpanded(true);
+      },
       minimizeSpace: () => setExpanded(false),
       toggleMic,
       toggleHand,
@@ -822,43 +814,30 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     [
       activeRoom,
       expanded,
+      connected,
       participants,
       isHost,
       canSpeak,
       handRaised,
       micEnabled,
       micLevel,
-      remoteStreams.length,
+      remoteSpeakingIds,
+      remoteAudioCount,
       audioBlocked,
       floatingEmoji,
       joinSpace,
+      unlockAudio,
       toggleMic,
       toggleHand,
       promoteSpeaker,
       demoteSpeaker,
       sendReaction,
-      unlockAudio,
       leaveSpace,
       endSpace,
     ],
   );
 
-  return (
-    <LiveSpaceContext.Provider value={value}>
-      {children}
-      {/* Persistent audio elements stay mounted across route navigation & minimization */}
-      <div className="sr-only" aria-hidden="true">
-        {remoteStreams.map((entry) => (
-          <audio
-            key={entry.peerId}
-            autoPlay
-            playsInline
-            ref={(el) => registerAudioElement(entry.peerId, el, entry.stream)}
-          />
-        ))}
-      </div>
-    </LiveSpaceContext.Provider>
-  );
+  return <LiveSpaceContext.Provider value={value}>{children}</LiveSpaceContext.Provider>;
 }
 
 export function useLiveSpace(): LiveSpaceContextValue {

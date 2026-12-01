@@ -31,12 +31,14 @@ export function LiveSpaceHost() {
   const {
     activeRoom,
     expanded,
+    connected,
     participants,
     isHost,
     canSpeak,
     handRaised,
     micEnabled,
     micLevel,
+    remoteSpeakingIds,
     remoteAudioCount,
     audioBlocked,
     floatingEmoji,
@@ -134,9 +136,10 @@ export function LiveSpaceHost() {
             type="button"
             aria-label={isHost ? "End Space" : "Leave Space"}
             onClick={() => void (isHost ? endSpace() : leaveSpace())}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-destructive text-destructive-foreground"
+            className="flex h-8 shrink-0 items-center justify-center gap-1 rounded-full bg-destructive px-2.5 text-[0.6875rem] font-semibold text-destructive-foreground"
           >
             <PhoneOff className="h-3.5 w-3.5" />
+            <span>{isHost ? "End" : "Leave"}</span>
           </button>
         </div>
       )}
@@ -212,12 +215,12 @@ export function LiveSpaceHost() {
                       : "text-muted-foreground"
                   }`}
                 />
-                {micEnabled
-                  ? "Mic live · Broadcasting audio"
-                  : remoteAudioCount > 0
-                    ? `Live audio connected (${remoteAudioCount} ${remoteAudioCount === 1 ? "speaker" : "speakers"})`
-                    : liveSpeakers.length > 0
-                      ? `Connecting to ${liveSpeakers[0].profile?.full_name || "Host"}'s audio…`
+                {!connected
+                  ? "Connecting to Live Space…"
+                  : micEnabled
+                    ? "Mic live · Broadcasting audio"
+                    : remoteAudioCount > 0
+                      ? `Live audio connected (${remoteAudioCount} ${remoteAudioCount === 1 ? "speaker" : "speakers"})`
                       : canSpeak
                         ? "On stage · Tap Unmute to talk"
                         : "Listening · Waiting for host to speak"}
@@ -238,7 +241,9 @@ export function LiveSpaceHost() {
                 {speakers.map((member) => {
                   const isSelf = member.user_id === userId;
                   const isUnmuted = isSelf ? micEnabled : member.micLive;
-                  const activeRing = isSelf ? micEnabled && micLevel > 10 : member.micLive;
+                  const remoteLevel = remoteSpeakingIds[member.user_id] ?? 0;
+                  const activeRing = isSelf ? micEnabled : member.micLive;
+                  const pulsingRing = isSelf ? micEnabled && micLevel > 10 : remoteLevel > 6;
                   const roleLabel = member.role === "host" ? "Host" : "Speaker";
                   const name = member.profile?.full_name || "Investor";
                   return (
@@ -246,9 +251,11 @@ export function LiveSpaceHost() {
                       <div className="relative">
                         <Avatar
                           className={`h-14 w-14 transition-shadow ${
-                            activeRing
-                              ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
-                              : "ring-1 ring-border"
+                            pulsingRing
+                              ? "ring-4 ring-primary ring-offset-2 ring-offset-background"
+                              : activeRing
+                                ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
+                                : "ring-1 ring-border"
                           }`}
                         >
                           <AvatarImage src={member.profile?.avatar_url || ""} className="object-cover" />

@@ -79,7 +79,17 @@ export function useRooms() {
     const onChanged = () => {
       if (active) void loadRooms();
     };
+    const onEnded = (event: Event) => {
+      const endedId = (event as CustomEvent<{ roomId?: string }>).detail?.roomId;
+      if (!active || !endedId) return;
+      setRooms((prev) => {
+        const next = prev.map((r) => (r.id === endedId ? { ...r, is_live: false } : r));
+        __roomsCache = next;
+        return next;
+      });
+    };
     window.addEventListener("continua:rooms-changed", onChanged);
+    window.addEventListener("continua:room-ended", onEnded);
     const pollId = window.setInterval(() => {
       if (active && document.visibilityState === "visible") {
         void loadRooms();
@@ -88,6 +98,7 @@ export function useRooms() {
     return () => {
       active = false;
       window.removeEventListener("continua:rooms-changed", onChanged);
+      window.removeEventListener("continua:room-ended", onEnded);
       window.clearInterval(pollId);
     };
   }, [loadRooms]);
@@ -128,7 +139,7 @@ export function useRooms() {
     return { data: { ...created, is_member: true } as Room };
   };
 
-  const joinRoom = async (roomId: string, role: "member" | "listener" = "member") => {
+  const joinRoom = async (roomId: string, role: "member" | "host" = "member") => {
     if (!user) return { error: { message: "Sign in required" } };
     const { error } = await supabase
       .from("room_members")

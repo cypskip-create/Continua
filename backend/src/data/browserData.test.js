@@ -24,4 +24,12 @@ describe('RLS transaction boundary',()=>{
  });
  it('sets a server-selected local role and rolls back on permission failure before releasing',async()=>{const events=[];const client={query:vi.fn(async(sql)=>{events.push(sql);if(sql.includes('row_to_json'))throw Error('permission denied');return {rows:[{count:'0'}]};}),release:vi.fn(()=>events.push('release'))};await expect(executeDataRequest({connect:async()=>client},build({}),{sub:'verified-user'})).rejects.toThrow('permission');expect(events[0]).toBe("BEGIN; SET LOCAL statement_timeout='8000ms'; SET LOCAL ROLE authenticated");expect(events).toContain('SELECT public.continua_session_guard()');expect(events.slice(-2)).toEqual(['ROLLBACK','release']);});
  it('uses the anonymous role without caller claims and preserves numeric JSON text',async()=>{const events=[];const client={query:async(sql)=>{events.push(sql);return {rows:sql.includes('row_to_json')?[{payload:'{"shares":9007199254740993.000001}'}]:[{count:'1'}]};},release:()=>events.push('release')};const r=await executeDataRequest({connect:async()=>client},build({}));expect(r.json).toBe('[{"shares":9007199254740993.000001}]');expect(events[0]).toBe("BEGIN; SET LOCAL statement_timeout='8000ms'; SET LOCAL ROLE anon");expect(events).not.toContain('SELECT public.continua_session_guard()');expect(events.slice(-2)).toEqual(['COMMIT','release']);});
+ it('enforces Premium or Premium Plus plan before creating rooms',async()=>{
+  const createRoom=compileDataRequest({table:'rooms',method:'POST',body:{creator_id:'u1',name:'NSE Space',room_type:'live'}});
+  const freeClient={query:async sql=>({rows:sql.includes('effective_subscription_plan')?[{plan:'free'}]:[]}),release:vi.fn()};
+  await expect(executeDataRequest({connect:async()=>freeClient},createRoom,{sub:'u1'})).rejects.toThrow('Premium or Premium Plus');
+  const premiumClient={query:async sql=>({rows:sql.includes('effective_subscription_plan')?[{plan:'premium'}]:[{payload:'{"id":"r1"}'}]}),release:vi.fn()};
+  const ok=await executeDataRequest({connect:async()=>premiumClient},createRoom,{sub:'u1'});
+  expect(ok.rows).toBe(1);
+ });
 });
