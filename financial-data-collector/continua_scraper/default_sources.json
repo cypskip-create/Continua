@@ -787,6 +787,220 @@
     "allowedUsage": "Public issuer filings for financial-statement review, with period, currency and unit verification. Retain provenance; no automatic full-document republication."
   },
   {
+    "id": "scbk-filings",
+    "name": "Standard Chartered Bank Kenya Limited historical filings",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.sc.com/ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "sc.com"
+      ],
+      "discoveryPaths": [
+        "/ke/investor-relations",
+        "/uploads/",
+        ".pdf"
+      ],
+      "issuerName": "Standard Chartered Bank Kenya Limited",
+      "maxDepth": 3,
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "55 6 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://sc.com/",
+    "robotsUrl": "https://sc.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Public issuer filings for financial-statement review, with period, currency and unit verification. Retain provenance; no automatic full-document republication."
+  },
+  {
+    "id": "imh-filings",
+    "name": "I&M Group PLC historical filings",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.imbankgroup.com/ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "imbankgroup.com"
+      ],
+      "discoveryPaths": [
+        "/investor-relations",
+        "/wp-content/uploads/",
+        ".pdf"
+      ],
+      "issuerName": "I&M Group PLC",
+      "maxDepth": 3,
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "10 7 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://imbankgroup.com/",
+    "robotsUrl": "https://imbankgroup.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Public issuer filings for financial-statement review, with period, currency and unit verification. Retain provenance; no automatic full-document republication."
+  },
+  {
+    "id": "stanbic-filings",
+    "name": "Stanbic Holdings PLC historical filings",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.stanbicbank.co.ke/kenya/personal/about-us/investor-relations"
+      ],
+      "allowedDomains": [
+        "stanbicbank.co.ke"
+      ],
+      "discoveryPaths": [
+        "/investor-relations",
+        "/static_file/",
+        ".pdf"
+      ],
+      "issuerName": "Stanbic Holdings PLC",
+      "maxDepth": 3,
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "25 7 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://stanbicbank.co.ke/",
+    "robotsUrl": "https://stanbicbank.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Public issuer filings for financial-statement review, with period, currency and unit verification. Retain provenance; no automatic full-document republication."
+  },
+  {
+    "id": "britam-filings",
+    "name": "Britam Holdings PLC historical filings",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://ke.britam.com/investor-relations/financial-results"
+      ],
+      "allowedDomains": [
+        "ke.britam.com"
+      ],
+      "discoveryPaths": [
+        "/investor-relations",
+        "/uploads/",
+        ".pdf"
+      ],
+      "issuerName": "Britam Holdings PLC",
+      "maxDepth": 3,
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "40 7 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://ke.britam.com/",
+    "robotsUrl": "https://ke.britam.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Public issuer filings for financial-statement review, with period, currency and unit verification. Retain provenance; no automatic full-document republication."
+  },
+  {
+    "id": "nmg-filings",
+    "name": "Nation Media Group PLC historical filings",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.nationmedia.com/investors/financial-reports/"
+      ],
+      "allowedDomains": [
+        "nationmedia.com"
+      ],
+      "discoveryPaths": [
+        "/investors/",
+        "/wp-content/uploads/",
+        ".pdf"
+      ],
+      "issuerName": "Nation Media Group PLC",
+      "maxDepth": 3,
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "55 7 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://nationmedia.com/",
+    "robotsUrl": "https://nationmedia.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Public issuer filings for financial-statement review, with period, currency and unit verification. Retain provenance; no automatic full-document republication."
+  },
+  {
+    "id": "nse-plc-filings",
+    "name": "Nairobi Securities Exchange PLC historical filings",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.nse.co.ke/investor-relations/",
+        "https://www.nse.co.ke/financial-results/",
+        "https://www.nse.co.ke/annual-reports/"
+      ],
+      "allowedDomains": [
+        "nse.co.ke"
+      ],
+      "discoveryPaths": [
+        "/investor-relations",
+        "/financial-results",
+        "/annual-reports",
+        "/wp-content/uploads/",
+        ".pdf"
+      ],
+      "issuerName": "Nairobi Securities Exchange PLC",
+      "maxDepth": 3,
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "10 8 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://nse.co.ke/",
+    "robotsUrl": "https://nse.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Public issuer filings for financial-statement review, with period, currency and unit verification. Retain provenance; no automatic full-document republication."
+  },
+  {
     "id": "nse",
     "name": "Nairobi Securities Exchange",
     "adapter": "nse",
@@ -951,25 +1165,49 @@
         "BAT",
         "BKG",
         "BRIT",
+        "CARB",
         "CGEN",
         "CIC",
         "COOP",
+        "CTUM",
         "DTB",
         "EABL",
+        "EGAD",
         "EQTY",
+        "EVRD",
+        "FTGH",
+        "HAFR",
+        "HFCK",
         "IMH",
         "JUB",
+        "KAPC",
         "KCB",
         "KEGN",
         "KPLC",
         "KQ",
+        "KUKZ",
+        "LBTY",
+        "LIMT",
+        "LKL",
+        "NBV",
         "NCBA",
         "NMG",
         "NSE",
+        "OCH",
+        "PORT",
+        "SASN",
         "SCBK",
         "SCOM",
+        "SGL",
+        "SLAM",
         "STANBIC",
-        "TOTL"
+        "TOTL",
+        "TPSE",
+        "UCHM",
+        "UMME",
+        "UNGA",
+        "WTKL",
+        "XPLC"
       ],
       "schedule": "45 2 * * *",
       "requestsPerSecond": 0.25,

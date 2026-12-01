@@ -241,7 +241,7 @@ async def run(kind,source_id=None,issuer=None,fresh=False,history_issuers=None):
                                 receipt['processingAfter']=await ResearchProcessor(database,processed_storage=storage.r2).run(100)
                                 if os.environ.get('PROCESSED_PAYLOAD_MODE')=='r2' and not macro_only:
                                     from continua_scraper.processed_archive import ProcessedArchive
-                                    receipt['processedCloudExport']=await ProcessedArchive(database,storage.r2,retire_payloads=True).run(25)
+                                    receipt['processedCloudExport']=await ProcessedArchive(database,storage.r2,retire_payloads=True).run(100)
                                 receipt['availableFinancials']=await ResearchProcessor(database).available_financials()
                                 readiness=await database.query("SELECT to_regclass('market.investment_observations') IS NOT NULL AS ready")
                                 if readiness and readiness[0]['ready']:

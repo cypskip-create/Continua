@@ -1,5 +1,13 @@
 import { query, withTransaction } from "../db.js";
+import { cache } from "../cache.js";
 import { env } from '../../config/index.js';
+const trackedFinancialKeys = new Set();
+async function invalidateFinancialCache() {
+    if (!trackedFinancialKeys.size) return;
+    const keys = [...trackedFinancialKeys];
+    trackedFinancialKeys.clear();
+    await Promise.all(keys.map((k) => cache.del(k).catch(() => {})));
+}
 export const financialsRepository = {
     async upsertPeriod(period, db = {query}) {
         await db.query(`INSERT INTO market.financial_periods (id, security_id, period_type, fiscal_year, fiscal_quarter, period_end, reported_at, currency)
@@ -45,6 +53,7 @@ export const financialsRepository = {
             await this.upsertBalanceSheet(balance,db);
             await this.upsertCashFlowStatement(cashFlow,db);
         });
+        await invalidateFinancialCache();
     },
     async getLatestPeriodBundle(securityId, periodType = "annual") {
         const rows = await this.getHistoricalPeriods(securityId, periodType, 1);
@@ -53,8 +62,12 @@ export const financialsRepository = {
     async getHistoricalPeriods(securityId, periodType, limit = 5) {
         if (!['annual', 'quarterly'].includes(periodType) || !Number.isInteger(limit) || limit < 1 || limit > 100)
             throw new Error('Invalid financial history request');
-        const res = await query(`SELECT payload FROM market.canonical_financial_history($1,$2,$3,$4) payload`,
-            [securityId, periodType, limit, env.NODE_ENV !== 'production']);
-        return res.rows.map(row => row.payload);
+        const cacheKey = `fin:hist:${securityId}:${periodType}:${limit}`;
+        trackedFinancialKeys.add(cacheKey);
+        return cache.getOrSet(cacheKey, 10 * 60_000, async () => {
+            const res = await query(`SELECT payload FROM market.canonical_financial_history($1,$2,$3,$4) payload`,
+                [securityId, periodType, limit, env.NODE_ENV !== 'production']);
+            return res.rows.map(row => row.payload);
+        });
     },
 };

@@ -47,6 +47,16 @@ services:
         sync: false
       - key: CACHE_DRIVER
         value: memory
+      - key: PROCESSED_STORAGE_READS
+        value: prefer-r2
+      - key: R2_BUCKET
+        value: continua-financial-documents
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
       - key: NEWS_SCRAPER_URL
         value: https://continua-scraper.onrender.com
       - key: API_KEY_AUTH_ENABLED

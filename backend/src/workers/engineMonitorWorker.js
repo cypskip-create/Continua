@@ -12,10 +12,16 @@ export async function runEngineMonitoringOnce(userId = null, symbol = null, exch
     WHERE r.enabled AND public.effective_subscription_plan(p.user_id) IN ('premium','premium_plus')
     AND ($1::text IS NULL OR r.user_id::text=$1) AND ($2::text IS NULL OR r.symbol=$2) AND ($3::text IS NULL OR r.exchange=$3)
     ORDER BY r.created_at LIMIT 500`, [userId, symbol, exchange])).rows;
+    const bundleCache = new Map();
     for (const rule of rules) {
         if(!canMonitor(rule.plan,rule.kind))continue;
         try {
-            const data = await getEngineBundle(rule.symbol, rule.exchange);
+            const bundleKey = `${rule.exchange}:${rule.symbol}`;
+            let data = bundleCache.get(bundleKey);
+            if (!data) {
+                data = await getEngineBundle(rule.symbol, rule.exchange);
+                bundleCache.set(bundleKey, data);
+            }
             const quoteFresh = !!data.quote?.timestamp && Date.now() - Date.parse(data.quote.timestamp) < 7 * 86400000;
             await withTransaction(async (client) => {
                 const current = (await client.query("SELECT kind,threshold,last_state FROM market.engine_monitor_rules WHERE id=$1 AND enabled FOR UPDATE", [rule.id])).rows[0];
@@ -48,5 +54,5 @@ export async function runEngineMonitoringOnce(userId = null, symbol = null, exch
         if(ready.rows[0]?.ready) await query('SELECT market.deliver_investment_events($1::uuid)',[userId]);
     } catch { logger.warn('Investment event notification pass unavailable; existing research alerts retained.'); }
 }
-export function startEngineMonitorWorker() { let running = false; const task = cron.schedule("*/10 * * * *", () => { if (running || !env.ENGINE_MONITOR_ENABLED)
+export function startEngineMonitorWorker() { let running = false; const task = cron.schedule("*/30 * * * *", () => { if (running || !env.ENGINE_MONITOR_ENABLED)
     return; running = true; void runEngineMonitoringOnce().catch(error => logger.warn({ error: error instanceof Error ? error.message : "monitoring failed" }, "Engine monitoring unavailable")).finally(() => { running = false; }); }); return task; }

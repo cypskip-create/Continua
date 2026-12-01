@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { parseRssXml, KENYAN_FINANCIAL_RSS_FEEDS } from "../src/ingestion/collectors/rssNewsCollector.js";
 import { syncRecordedPortfolioSnapshots } from "../src/data/portfolioHistory.js";
+import { publishEngineSnapshot, readEngineSnapshot } from "../src/storage/engineR2Store.js";
 
 describe("Direct Kenyan RSS News Collector", () => {
     it("parses RSS 2.0 and Atom feeds with clean excerpts and valid URLs", () => {
@@ -108,5 +109,15 @@ describe("Recorded Portfolio Snapshot Sync", () => {
         expect(inserted[1]).toEqual(["user-test-sync-1", 3250, 3000, 250, 8.33, "2026-11-19"]);
         // 2026-11-20 (today): live quotes -> 1700 + 1650 = 3350, cost = 3000
         expect(inserted[2]).toEqual(["user-test-sync-1", 3350, 3000, 350, 11.67, "2026-11-20"]);
+    });
+});
+
+describe("Automatic Engine R2 Snapshot Store", () => {
+    it("caches processed Engine snapshots in memory and degrades gracefully when R2 keys are absent", async () => {
+        const payload = { advancing: 25, declining: 12, unchanged: 4 };
+        const res = await publishEngineSnapshot("test-market-intel-NSE", payload);
+        expect(res.key).toBe("processed/engine/test-market-intel-NSE.json.gz");
+        const loaded = await readEngineSnapshot("test-market-intel-NSE", 60_000);
+        expect(loaded).toEqual(payload);
     });
 });

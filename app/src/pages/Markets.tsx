@@ -39,6 +39,7 @@ import { marketQuoteSummary } from "@/lib/marketQuoteSummary";
 import { TrendResearch } from "@/components/markets/TrendResearch";
 import { InstrumentHistory } from "@/components/markets/InstrumentHistory";
 import { MarketStatisticsHistory } from "@/components/markets/MarketStatisticsHistory";
+import { MoomooBreadthStrip } from "@/components/markets/MoomooBreadthStrip";
 import { BondHistory } from "@/components/markets/BondHistory";
 import "./markets.css";
 
@@ -1081,6 +1082,7 @@ export default function Markets() {
             ) : (
               <>
                 {indexStrip}
+                <MoomooBreadthStrip />
                 <MarketStatisticsHistory records={records.filter(r => r.kind === 'market_statistics')} />
                 {sections
                     .filter(([id]) => id !== "dividend-calendar")

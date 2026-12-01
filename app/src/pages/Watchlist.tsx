@@ -47,6 +47,9 @@ export default function Watchlist() {
   const [newListName, setNewListName] = useState("");
   const [renameTarget, setRenameTarget] = useState<{ id: string; name: string } | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [pillMode, setPillMode] = useState<"pct" | "abs">("pct");
+  const [sortCol, setSortCol] = useState<"default" | "price" | "change">("default");
+  const [sortDesc, setSortDesc] = useState(true);
 
   const currentFolderId = activeFolderId || defaultFolderId || folders[0]?.id;
   const currentFolder = folders.find(f => f.id === currentFolderId);
@@ -62,7 +65,7 @@ export default function Watchlist() {
   const { getSparkline } = useSparklines(watchlistSymbols);
 
   const rows = useMemo(() => {
-    return folderItems.map(item => {
+    const list = folderItems.map(item => {
       const quote = quotes[item.symbol.toUpperCase()];
       // No fallback: an honest empty/loading state renders when quote is
       // undefined, never a fabricated price. See useLiveQuotes.
@@ -75,7 +78,18 @@ export default function Watchlist() {
         isLive: !!quote,
       };
     });
-  }, [folderItems, quotes]);
+    if (sortCol === "price") {
+      list.sort((a, b) => sortDesc ? (b.price ?? -Infinity) - (a.price ?? -Infinity) : (a.price ?? Infinity) - (b.price ?? Infinity));
+    } else if (sortCol === "change") {
+      list.sort((a, b) => sortDesc ? (b.changePercent ?? -Infinity) - (a.changePercent ?? -Infinity) : (a.changePercent ?? Infinity) - (b.changePercent ?? Infinity));
+    }
+    return list;
+  }, [folderItems, quotes, sortCol, sortDesc]);
+
+  const toggleSort = (col: "price" | "change") => {
+    if (sortCol === col) setSortDesc(d => !d);
+    else { setSortCol(col); setSortDesc(true); }
+  };
 
   const gainers = rows.filter(r => r.isUp).length;
   const losers = rows.length - gainers;
@@ -236,41 +250,72 @@ export default function Watchlist() {
         </div>
       ) : (
         <div>
+          {/* Moomoo Mobile Sortable Column Header */}
+          <div className="flex items-center gap-3 px-4 py-2 border-b border-border/50 bg-muted/20 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="flex-1">Symbol · NSE</span>
+            <span className="w-[52px] text-center">Trend</span>
+            <button type="button" onClick={() => toggleSort("price")} className="w-[62px] text-right hover:text-foreground">
+              Price{sortCol === "price" ? (sortDesc ? " ↓" : " ↑") : ""}
+            </button>
+            <button type="button" onClick={() => toggleSort("change")} className="w-[70px] text-right hover:text-foreground">
+              {pillMode === "pct" ? "% Chg" : "Chg"}{sortCol === "change" ? (sortDesc ? " ↓" : " ↑") : ""}
+            </button>
+            <span className="w-8" aria-hidden="true" />
+          </div>
           {rows.map(stock => (
-            <button
+            <div
               key={stock.symbol}
               onClick={() => navigate(`/stock/${stock.symbol}`)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") navigate(`/stock/${stock.symbol}`); }}
               data-small-target
-              className="w-full flex items-center gap-3 px-4 py-3 border-b border-border/40 text-left active:bg-muted/30 transition-colors"
+              className="w-full flex items-center gap-3 px-4 py-3 border-b border-border/40 text-left active:bg-muted/30 cursor-pointer transition-colors"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-[0.84375rem] font-bold leading-tight">{stock.symbol}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-[0.84375rem] font-bold leading-tight">{stock.symbol}</p>
+                  <span className="rounded bg-[#FF771C]/12 px-1 py-0.5 text-[0.5rem] font-bold text-[#FF771C]">NSE</span>
+                </div>
                 <p className="text-[0.6875rem] text-muted-foreground truncate leading-tight mt-0.5">{stock.name}</p>
               </div>
 
               <SparklineChart width={52} height={22} isPositive={stock.isUp} data={getSparkline(stock.symbol)} isLoading={!stock.isLive} />
 
-              <div className="text-right shrink-0 w-[92px]">
+              <div className="text-right shrink-0 w-[62px]">
                 {stock.isLive ? (
-                  <>
-                    <p className="text-[0.84375rem] font-bold tabular-nums leading-tight">KES <RollingNumber value={stock.price!.toFixed(2)} /></p>
-                    <div className={`flex items-center justify-end gap-0.5 mt-0.5 ${stock.isUp ? "text-bull" : "text-bear"}`}>
-                      {stock.isUp ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                      <span className="text-[0.6875rem] font-semibold tabular-nums">{stock.isUp ? "+" : ""}<RollingNumber value={stock.changePercent!.toFixed(2)} />%</span>
-                    </div>
-                  </>
+                  <p className="text-[0.8125rem] font-bold tabular-nums leading-tight">
+                    <RollingNumber value={stock.price!.toFixed(2)} />
+                  </p>
                 ) : (
-                  <div className="flex flex-col items-end gap-1">
-                    <Skeleton className="h-4 w-16" />
-                    <Skeleton className="h-3 w-12" />
-                  </div>
+                  <Skeleton className="h-4 w-14 ml-auto" />
+                )}
+              </div>
+
+              <div className="shrink-0 w-[70px] flex justify-end">
+                {stock.isLive ? (
+                  <button
+                    type="button"
+                    title="Tap to toggle % Chg / KES Chg"
+                    onClick={(e) => { e.stopPropagation(); setPillMode(m => m === "pct" ? "abs" : "pct"); }}
+                    className={cn(
+                      "min-w-[66px] rounded-md px-2 py-1 text-center text-[0.6875rem] font-bold tabular-nums text-white transition-opacity active:opacity-80",
+                      (stock.change ?? 0) > 0 ? "bg-bull" : (stock.change ?? 0) < 0 ? "bg-bear" : "bg-muted-foreground/60"
+                    )}
+                  >
+                    {pillMode === "pct"
+                      ? `${stock.isUp ? "+" : ""}${stock.changePercent!.toFixed(2)}%`
+                      : `${stock.isUp ? "+" : ""}${stock.change!.toFixed(2)}`}
+                  </button>
+                ) : (
+                  <Skeleton className="h-6 w-16 rounded-md" />
                 )}
               </div>
 
               <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive" onClick={e => handleRemove(stock.symbol, e)}>
                 <Trash2 className="h-4 w-4" />
               </Button>
-            </button>
+            </div>
           ))}
         </div>
       )}

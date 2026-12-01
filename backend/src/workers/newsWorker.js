@@ -13,6 +13,7 @@ import { collectDirectRssNews } from "../ingestion/collectors/rssNewsCollector.j
 import { env } from "../config/index.js";
 import { logger } from "../monitoring/logger.js";
 import { newsRepository } from "../storage/repositories/newsRepository.js";
+import { publishEngineSnapshot } from "../storage/engineR2Store.js";
 let revalidationCursor = "0";
 let lastRevalidationAt = 0;
 let running = false;
@@ -44,7 +45,10 @@ export async function runNewsBridgeOnce() {
         return;
     running = true;
     try {
-        await collectDirectRssNews("NSE").catch((err) => logger.warn({ err }, "Scheduled direct RSS refresh failed"));
+        const direct = await collectDirectRssNews("NSE").catch((err) => {
+            logger.warn({ err }, "Scheduled direct RSS refresh failed");
+            return { inserted: 0 };
+        });
         const total = { processed: 0, withMentions: 0, withoutMentions: 0, failed: 0 };
         const batchSize = 100;
         for (let batch = 0; batch < 10; batch++) {
@@ -56,8 +60,13 @@ export async function runNewsBridgeOnce() {
             if (summary.processed < batchSize || summary.failed === summary.processed)
                 break;
         }
-        if (total.processed > 0)
-            logger.info(total, "News bridge sync complete");
+        if (total.processed > 0 || (direct?.inserted ?? 0) > 0) {
+            logger.info({ ...total, directInserted: direct?.inserted ?? 0 }, "News bridge sync complete");
+            const recentNews = await newsRepository.listRecent(50).catch(() => null);
+            if (recentNews?.length) {
+                await publishEngineSnapshot("market-news-NSE", recentNews);
+            }
+        }
         // Only revalidate historical news rows every 6 hours to conserve Neon bandwidth.
         if (Date.now() - lastRevalidationAt >= REVALIDATION_INTERVAL_MS) {
             lastRevalidationAt = Date.now();

@@ -38,6 +38,7 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
   useEffect(() => { if (search !== undefined) setSearchQuery(search); }, [search]);
   const [selectedSector, setSelectedSector] = useState(initialSector || "All Sectors");
   const [sortBy, setSortBy] = useState<"name" | "change" | "price">("name");
+  const [pillMode, setPillMode] = useState<"pct" | "abs">("pct");
   const { isInWatchlist, addToWatchlist, removeFromWatchlist, folders, foldersLoading } = useWatchlist();
   const { toast } = useToast();
   const [pickerStock, setPickerStock] = useState<{ symbol: string; name: string } | null>(null);
@@ -62,6 +63,8 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
         aliases,
         price: quote?.lastPrice ?? null,
         change: quote?.changePercent ?? null,
+        changeAbs: quote?.change ?? null,
+        volume: quote?.volume ?? null,
         isUp: (quote?.change ?? 0) >= 0,
         isLive: !!quote,
       };
@@ -179,8 +182,22 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
         />
       </div>
 
-      {/* Stocks List — same flat, bordered-row style as the Watchlist page, plus the
-          sector filter/sort/search/star-to-watchlist features All Stocks needs on top. */}
+      {/* Moomoo Mobile Quote Table Header */}
+      <div className="flex items-center gap-3 px-4 py-2 border-y border-border/50 bg-muted/20 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className="w-6 shrink-0" aria-hidden="true" />
+        <button type="button" onClick={() => setSortBy("name")} className="flex-1 text-left hover:text-foreground">
+          Stock · NSE{sortBy === "name" ? " ↑" : ""}
+        </button>
+        <span className="w-[48px] text-center">Trend</span>
+        <button type="button" onClick={() => setSortBy("price")} className="w-[58px] text-right hover:text-foreground">
+          Price{sortBy === "price" ? " ↓" : ""}
+        </button>
+        <button type="button" onClick={() => setSortBy("change")} className="w-[68px] text-right hover:text-foreground">
+          {pillMode === "pct" ? "% Chg" : "Chg"}{sortBy === "change" ? " ↓" : ""}
+        </button>
+      </div>
+
+      {/* Stocks List — Moomoo Mobile style with NSE tag + solid color-block % pill */}
       <div>
         {filteredStocks.slice(0, visible).map((stock) => (
           <div
@@ -194,26 +211,45 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
               className="shrink-0 -ml-1 p-1"
               aria-label="Toggle watchlist"
             >
-              <Heart className={`h-4 w-4 ${isInWatchlist(stock.symbol) ? 'fill-primary text-primary' : 'text-muted-foreground'}`} />
+              <Heart className={`h-4 w-4 ${isInWatchlist(stock.symbol) ? 'fill-[#FF771C] text-[#FF771C]' : 'text-muted-foreground'}`} />
             </button>
 
             <div className="min-w-0 flex-1">
-              <p className="text-[0.84375rem] font-bold leading-tight">{stock.symbol}</p>
+              <div className="flex items-center gap-1.5">
+                <p className="text-[0.84375rem] font-bold leading-tight">{stock.symbol}</p>
+                <span className="rounded bg-[#FF771C]/12 px-1 py-0.5 text-[0.5rem] font-bold text-[#FF771C]">NSE</span>
+              </div>
               <p className="text-[0.6875rem] text-muted-foreground truncate leading-tight mt-0.5">{stock.name} · {stock.sector}</p>
             </div>
 
             <SparklineChart isPositive={stock.isUp} width={48} height={20} data={getSparkline(stock.symbol)} isLoading={!stock.isLive} />
 
-            <div className="text-right shrink-0 w-[84px]">
-              {stock.isLive ? (
-                <>
-                  <PriceCell price={stock.price} changePercent={stock.change} isLive />
-                </>
+            <div className="text-right shrink-0 w-[58px]">
+              {stock.isLive && stock.price != null ? (
+                <p className="text-[0.8125rem] font-bold tabular-nums leading-tight">
+                  <RollingNumber value={stock.price.toFixed(2)} />
+                </p>
               ) : (
-                <div className="flex flex-col items-end gap-1">
-                  <Skeleton className="h-4 w-14" />
-                  <Skeleton className="h-3 w-10" />
-                </div>
+                <Skeleton className="h-4 w-12 ml-auto" />
+              )}
+            </div>
+
+            <div className="shrink-0 w-[68px] flex justify-end">
+              {stock.isLive && stock.change != null ? (
+                <button
+                  type="button"
+                  title="Tap to toggle % Chg / KES Chg"
+                  onClick={(e) => { e.stopPropagation(); setPillMode(m => m === "pct" ? "abs" : "pct"); }}
+                  className={`min-w-[64px] rounded-md px-2 py-1 text-center text-[0.6875rem] font-bold tabular-nums text-white ${
+                    stock.change > 0 ? "bg-bull" : stock.change < 0 ? "bg-bear" : "bg-muted-foreground/60"
+                  }`}
+                >
+                  {pillMode === "pct"
+                    ? `${stock.change > 0 ? "+" : ""}${stock.change.toFixed(2)}%`
+                    : `${(stock.changeAbs ?? 0) > 0 ? "+" : ""}${(stock.changeAbs ?? 0).toFixed(2)}`}
+                </button>
+              ) : (
+                <Skeleton className="h-6 w-16 rounded-md" />
               )}
             </div>
           </div>

@@ -19,13 +19,14 @@ export function HomePortfolioOverview({ portfolio, quotes, visible, onToggle }) 
   const gradient = useId().replace(/:/g, '');
   const mapped = Object.fromEntries(Object.values(quotes).map(q => [q.symbol.toUpperCase(), { price: q.lastPrice, dayChangeAbs: q.change }]));
   const stats = computePortfolioStats(portfolio, mapped);
-  const { points, state, isLoading,error:historyError,refetch:retryHistory } = usePortfolioHistory(portfolio, period,visible);
+  const { points, state, basis, isLoading, error:historyError, refetch:retryHistory } = usePortfolioHistory(portfolio, period, visible);
   const covered = state.kind==='point'||state.kind==='series';
   const displayValue = inspected?.value ?? stats.totalValue;
   const displayCost=inspected?.cost??stats.totalCost;
   const displayGain = displayValue - displayCost;
   const displayPct = displayCost > 0 ? displayGain / displayCost * 100 : 0;
-  const color = (points.at(-1)?.value ?? 0) >= (points[0]?.value ?? 0) ? 'hsl(var(--bull))' : 'hsl(var(--bear))';
+  const periodChange = points.length >= 2 ? points.at(-1).value - points[0].value : displayGain;
+  const color = periodChange >= 0 ? 'hsl(var(--bull))' : 'hsl(var(--bear))';
   const inspectPointer = event => {
     if (!visible || !covered) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -48,6 +49,6 @@ export function HomePortfolioOverview({ portfolio, quotes, visible, onToggle }) 
 
     </div>
     <div className="home-portfolio-metrics"><div><span>Day change</span><strong className={stats.todayGain >= 0 ? 'text-bull' : 'text-bear'}>{ready ? metric(stats.todayGain, stats.todayPct) : '—'}</strong></div><div><span>Total return</span><strong className={stats.totalGain >= 0 ? 'text-bull' : 'text-bear'}>{ready ? metric(stats.totalGain, stats.gainPct) : '—'}</strong></div><Link to="/track-investments"><span>Holdings</span><strong><RollingNumber value={portfolio.length}/> <ChevronRight size={15}/></strong></Link></div>
-    {visible&&covered&&<p className="text-xs text-muted-foreground">{state.message}{state.refreshError&&<> Refresh failed; showing the last recorded observations. <button type="button" className="underline" onClick={()=>void retryHistory()}>Retry history</button></>}</p>}
+    {visible&&covered&&<p className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5">{basis==='holdings_replay'&&<span className="rounded-full bg-[#FF771C]/12 px-2 py-0.5 text-[0.625rem] font-semibold text-[#FF771C]">Holdings Price Replay</span>}<span>{state.message}</span>{state.refreshError&&<> Refresh failed; showing the last recorded observations. <button type="button" className="underline" onClick={()=>void retryHistory()}>Retry history</button></>}</p>}
   </section>;
 }

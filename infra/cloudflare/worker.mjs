@@ -5,14 +5,31 @@ import {privateEvents} from './private-events.mjs';
 import {session} from './session.mjs';
 import {reportPolicy,cspReport} from './browser-security.mjs';
 const security={"X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Strict-Transport-Security":"max-age=31536000","Permissions-Policy":"camera=(self), microphone=(self), geolocation=()","Content-Security-Policy":"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"};
-export const publicTtl=path=>/^\/api\/v1\/(?:quotes(?:\/[A-Z0-9.-]{1,20})?|indices)$/.test(path)?5:/^\/api\/v1\/(?:instruments|sectors)$/.test(path)?60:0;
+export const publicTtl=path=>{
+ if(/^\/api\/v1\/(?:quotes(?:\/[A-Z0-9.-]{1,20})?|indices)$/.test(path))return 5;
+ if(/^\/api\/v1\/(?:instruments|sectors|movers|sparklines|historical\/sparklines|market-research\/intelligence)$/.test(path))return 60;
+ if(/^\/api\/v1\/(?:news(?:\/[A-Z0-9.-]{1,20})?|announcements(?:\/[A-Z0-9.-]{1,20})?|screener(?:\/presets)?)$/.test(path))return 120;
+ if(/^\/api\/v1\/(?:historical|price-history|financials|ratios|company|indicators)\/[A-Z0-9.-]{1,20}(?:\/(?:signals|patterns|summary))?$/.test(path))return 180;
+ return 0;
+};
+const publicAllowedParams=path=>{
+ if(path==='/api/v1/quotes')return ['exchange','symbols'];
+ if(path==='/api/v1/sparklines'||path==='/api/v1/historical/sparklines')return ['exchange','symbols','points'];
+ if(path==='/api/v1/movers'||path.startsWith('/api/v1/announcements'))return ['exchange','limit'];
+ if(path.startsWith('/api/v1/news'))return ['exchange','category','limit'];
+ if(path==='/api/v1/screener')return ['exchange','sector','search','preset','minPrice','maxPrice','minMarketCap','maxMarketCap','minPe','maxPe','minPb','maxPb','minRoe','minRoa','minNetMargin','maxDebtToEquity','minCurrentRatio','minDividendYield','maxDividendYield','minChangePercent','maxChangePercent','minVolume','minMomentum3m','minAfriScore','sortBy','sortDirection','limit'];
+ if(path.startsWith('/api/v1/historical/')||path.startsWith('/api/v1/price-history/'))return ['exchange','interval','from','to'];
+ if(path.startsWith('/api/v1/financials/'))return ['exchange','periodType','limit'];
+ if(path.startsWith('/api/v1/indicators/'))return ['exchange','type','period','fast','slow','signal','width','from','to'];
+ return ['exchange'];
+};
 export function publicCacheKey(request,env){
  if(env.PUBLIC_EDGE_CACHE!=='true'||request.method!=='GET'||request.url.length>4096)return null;
  // No user/auth/session headers participate in a shared public cache.
  if(['X-User-Token','X-Supabase-Key','Authorization','Cookie'].some(name=>request.headers.has(name)))return null;
  const url=new URL(request.url),ttl=publicTtl(url.pathname);
  if(!ttl)return null;
- const allowed=url.pathname==='/api/v1/quotes'?['exchange','symbols']:['exchange'];
+ const allowed=publicAllowedParams(url.pathname);
  for(const name of url.searchParams.keys())if(!allowed.includes(name)||url.searchParams.getAll(name).length!==1)return null;
  url.searchParams.sort();return {key:new Request(url.toString(),{method:'GET'}),ttl};
 }

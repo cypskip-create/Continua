@@ -1,6 +1,7 @@
-"""Native publisher announcements/year archive adapter with resumable pages."""
+"""Native publisher announcements, financials & corporate-actions archive adapter with resumable pages."""
 import re
-from .html import official_nse_url,canonical_archive_url,discover_archive_links,archive_documents,archive_form_config,archive_page_numbers
+from .html import official_nse_url,canonical_archive_url,discover_archive_links,archive_documents,archive_form_config,archive_page_numbers,soup
+from .tables import html_financial_tables
 
 class NseAdapter:
     document_concurrency=1
@@ -21,7 +22,18 @@ class NseAdapter:
         final,html=await self._page(listing)
         configured=(self.io.source.get('config') or {}).get('archiveUrls',[])
         configured=[u for u in configured if isinstance(u,str)] if isinstance(configured,list) else []
-        urls=list(dict.fromkeys(canonical_archive_url(u) for u in [final,'https://www.nse.co.ke/press-releases/','https://www.nse.co.ke/corporate-actions/','https://www.nse.co.ke/',*discover_archive_links(html,final),*configured] if official_nse_url(u)))
+        urls=list(dict.fromkeys(canonical_archive_url(u) for u in [
+            final,
+            'https://www.nse.co.ke/financial-results/',
+            'https://www.nse.co.ke/annual-reports/',
+            'https://www.nse.co.ke/corporate-actions/',
+            'https://www.nse.co.ke/investor-calendar/',
+            'https://www.nse.co.ke/list-of-issuers/',
+            'https://www.nse.co.ke/press-releases/',
+            'https://www.nse.co.ke/',
+            *discover_archive_links(html,final),
+            *configured,
+        ] if official_nse_url(u)))
         visited=set();documents={};budget=80
         for url in urls:
             if url in visited:continue
@@ -64,6 +76,11 @@ class NseAdapter:
     async def parse(self,fetched):
         entity={'companyName':fetched['document'].get('title'),'ticker':None,'exchange':'NSE'}
         if 'application/pdf' not in (fetched.get('contentType') or '') and not re.search(r'\.pdf(?:[?#]|$)',fetched['document']['url'],re.I):
-            return {'method':'html','confidence':None,'text':None,'tables':[],'entity':entity,'needsReview':True}
+            raw_html=self.io.text(fetched['artifact'])
+            doc=soup(raw_html)
+            for node in doc.select('script,style,nav,header,footer,noscript'):node.decompose()
+            text='\n'.join(line.strip() for line in (doc.body.get_text() if doc.body else '').split('\n') if line.strip()).strip()
+            tables=html_financial_tables(raw_html)
+            return {'method':'html','confidence':.65 if tables else (.4 if len(text)>=200 else None),'text':text if len(text)>=120 else None,'tables':tables,'entity':entity,'needsReview':True}
         result=await self.pdf.extract(fetched['artifact'].path)
         return dict(result,entity=entity)

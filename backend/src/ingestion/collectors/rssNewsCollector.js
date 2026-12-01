@@ -15,12 +15,13 @@ const MAX_FEED_BYTES = 512 * 1024;
 const MIN_COLLECTION_INTERVAL_MS = 15 * 60_000;
 
 export const KENYAN_FINANCIAL_RSS_FEEDS = [
-    { id: "business-daily", name: "Business Daily Africa", url: "https://www.businessdailyafrica.com/bd/markets/rss" },
-    { id: "capital-business", name: "Capital Business Kenya", url: "https://www.capitalfm.co.ke/business/feed/" },
+    { id: "business-daily", name: "Business Daily Africa", url: "https://www.businessdailyafrica.com/service/rss/bd/1939132/feed.rss" },
+    { id: "capital-business", name: "Capital Business Kenya", url: "https://capitalfm.africa/business/feed/" },
     { id: "soko-directory", name: "Soko Directory", url: "https://sokodirectory.com/feed/" },
     { id: "standard-business", name: "The Standard Business", url: "https://www.standardmedia.co.ke/rss/business.php" },
-    { id: "nairobi-leo-business", name: "Nairobi Leo Business", url: "https://nairobileo.co.ke/feed" },
+    { id: "nairobi-leo-business", name: "Nairobi Leo Business", url: "https://nairobileo.co.ke/feed/business" },
     { id: "techtrendske", name: "TechTrendsKE", url: "https://techtrendske.co.ke/feed/" },
+    { id: "cma-kenya", name: "Capital Markets Authority Kenya", url: "https://www.cma.or.ke/feed/" },
 ];
 
 const conditionalHeaders = new Map();

@@ -1,7 +1,7 @@
 name: Automatic full-registry Engine and Cloudflare reconciliation
 on:
   schedule:
-    - cron: '11 0,6,12,18 * * *'
+    - cron: '11 3 * * *'
   workflow_dispatch:
 permissions:
   contents: read

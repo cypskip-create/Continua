@@ -1,4 +1,5 @@
 import { query } from '../../storage/db.js';
+import { cache } from '../../storage/cache.js';
 import {processedObjectRepository} from '../../storage/researchObjects.js';
 
 export const collectedResearchRepository = { get: (...args) => collectedResearch(...args) };
@@ -14,8 +15,11 @@ export async function collectedResearch(symbol, limit = 20, offset = 0, destinat
         throw new Error('Invalid collected research page');
     if (!Array.isArray(destinations) || destinations.length > 9 || destinations.some(d=>!researchDestinations.has(d))) throw new Error('Invalid research destinations');
     const filter=destinations.length?'AND p.destination=ANY($4::text[])':'';
-    const cloudMode=process.env.PROCESSED_STORAGE_READS??'database';
+    const hasR2Creds = Boolean(process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
+    const cloudMode=process.env.PROCESSED_STORAGE_READS ?? (hasR2Creds ? 'prefer-r2' : 'database');
     if(!['database','prefer-r2','r2'].includes(cloudMode))throw new Error('Invalid processed storage mode');
+    const cacheKey = `collected:${cloudMode}:${symbol}:${limit}:${offset}:${[...destinations].sort().join(',')}`;
+    return cache.getOrSet(cacheKey, 5 * 60_000, async () => {
     const cloud=cloudMode!=='database';
     // A verified current R2 object is authoritative. Do not transfer the same
     // potentially multi-MB JSON through Neon just to discard it below. Keep
@@ -54,4 +58,5 @@ export async function collectedResearch(symbol, limit = 20, offset = 0, destinat
         payloads.push(payload);
     }
     return payloads;
+    });
 }

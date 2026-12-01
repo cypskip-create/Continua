@@ -98,9 +98,9 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/indicators/:symbol/summary` | Public project API key; public market/research data | [indicators.routes.js:10](../../backend/src/api/routes/indicators.routes.js#L10) |
 | GET | `/indices` | Public project API key; public market/research data | [indices.routes.js:16](../../backend/src/api/routes/indices.routes.js#L16) |
 | GET | `/instruments` | Public project API key; public market/research data | [instruments.routes.js:7](../../backend/src/api/routes/instruments.routes.js#L7) |
-| GET | `/market-research/earnings` | Public project API key; public market/research data | [marketResearch.routes.js:26](../../backend/src/api/routes/marketResearch.routes.js#L26) |
-| GET | `/market-research/intelligence` | Public project API key; public market/research data | [marketResearch.routes.js:6](../../backend/src/api/routes/marketResearch.routes.js#L6) |
-| GET | `/market-research/records` | Public project API key; public market/research data | [marketResearch.routes.js:13](../../backend/src/api/routes/marketResearch.routes.js#L13) |
+| GET | `/market-research/earnings` | Public project API key; public market/research data | [marketResearch.routes.js:39](../../backend/src/api/routes/marketResearch.routes.js#L39) |
+| GET | `/market-research/intelligence` | Public project API key; public market/research data | [marketResearch.routes.js:8](../../backend/src/api/routes/marketResearch.routes.js#L8) |
+| GET | `/market-research/records` | Public project API key; public market/research data | [marketResearch.routes.js:23](../../backend/src/api/routes/marketResearch.routes.js#L23) |
 | GET | `/market-statistics` | Public project API key; public market/research data | [indices.routes.js:17](../../backend/src/api/routes/indices.routes.js#L17) |
 | GET | `/models` | Public project API key; public market/research data | [admin.routes.js:22](../../backend/src/api/routes/admin.routes.js#L22) |
 | POST | `/models/:id/status` | Public project API key; public market/research data | [admin.routes.js:23](../../backend/src/api/routes/admin.routes.js#L23) |

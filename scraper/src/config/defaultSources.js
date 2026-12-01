@@ -80,6 +80,12 @@ export const DEFAULT_SOURCES = [
         { id: "kplc-filings", name: "Kenya Power and Lighting Company PLC", domain: "kplc.co.ke", seeds: ["https://www.kplc.co.ke/investor-relations"], paths: ["/investor", "/storage/", ".pdf"] },
         { id: "ncba-filings", name: "NCBA Group PLC", domain: "ncbagroup.com", seeds: ["https://ncbagroup.com/investor-relations/"], paths: ["/investor", "/wp-content/", ".pdf"] },
         { id: "dtb-filings", name: "Diamond Trust Bank Kenya Limited", domain: "dtbk.dtbafrica.com", seeds: ["https://dtbk.dtbafrica.com/reports/integrated-reports"], paths: ["/reports/", "/sites/default/files/", ".pdf"] },
+        { id: "scbk-filings", name: "Standard Chartered Bank Kenya Limited", domain: "sc.com", seeds: ["https://www.sc.com/ke/investor-relations/"], paths: ["/ke/investor-relations", "/uploads/", ".pdf"] },
+        { id: "imh-filings", name: "I&M Group PLC", domain: "imbankgroup.com", seeds: ["https://www.imbankgroup.com/ke/investor-relations/"], paths: ["/investor-relations", "/wp-content/uploads/", ".pdf"] },
+        { id: "stanbic-filings", name: "Stanbic Holdings PLC", domain: "stanbicbank.co.ke", seeds: ["https://www.stanbicbank.co.ke/kenya/personal/about-us/investor-relations"], paths: ["/investor-relations", "/static_file/", ".pdf"] },
+        { id: "britam-filings", name: "Britam Holdings PLC", domain: "ke.britam.com", seeds: ["https://ke.britam.com/investor-relations/financial-results"], paths: ["/investor-relations", "/uploads/", ".pdf"] },
+        { id: "nmg-filings", name: "Nation Media Group PLC", domain: "nationmedia.com", seeds: ["https://www.nationmedia.com/investors/financial-reports/"], paths: ["/investors/", "/wp-content/uploads/", ".pdf"] },
+        { id: "nse-plc-filings", name: "Nairobi Securities Exchange PLC", domain: "nse.co.ke", seeds: ["https://www.nse.co.ke/investor-relations/", "https://www.nse.co.ke/financial-results/", "https://www.nse.co.ke/annual-reports/"], paths: ["/investor-relations", "/financial-results", "/annual-reports", "/wp-content/uploads/", ".pdf"] },
     ].map((issuer, index) => ({
         id: issuer.id, name: `${issuer.name} historical filings`, adapter: "web", enabled: true,
         config: {
@@ -228,7 +234,13 @@ export const DEFAULT_SOURCES = [
         adapter: "kenyanstocks",
         enabled: true,
         config: {
-            tickers: ["ABSA", "BAMB", "BAT", "BKG", "BRIT", "CGEN", "CIC", "COOP", "DTB", "EABL", "EQTY", "IMH", "JUB", "KCB", "KEGN", "KPLC", "KQ", "NCBA", "NMG", "NSE", "SCBK", "SCOM", "STANBIC", "TOTL"],
+            tickers: [
+                "ABSA", "BAMB", "BAT", "BKG", "BRIT", "CARB", "CGEN", "CIC", "COOP", "CTUM",
+                "DTB", "EABL", "EGAD", "EQTY", "EVRD", "FTGH", "HAFR", "HFCK", "IMH", "JUB",
+                "KAPC", "KCB", "KEGN", "KPLC", "KQ", "KUKZ", "LBTY", "LIMT", "LKL", "NBV",
+                "NCBA", "NMG", "NSE", "OCH", "PORT", "SASN", "SCBK", "SCOM", "SGL", "SLAM",
+                "STANBIC", "TOTL", "TPSE", "UCHM", "UMME", "UNGA", "WTKL", "XPLC",
+            ],
             schedule: "45 2 * * *",
             requestsPerSecond: 0.25,
             concurrency: 1,
