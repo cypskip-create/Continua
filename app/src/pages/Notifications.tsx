@@ -1,4 +1,5 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
+import { AnimatedEmptyScene } from "@/components/shared/AnimatedEmptyScene";
 import { PriceAlertsManager } from "@/components/alerts/PriceAlertsManager";
 import { useState, useMemo, useEffect } from "react";
 import {
@@ -329,10 +330,8 @@ export default function Notifications() {
             <div className="animate-spin rounded-full h-7 w-7 border-2 border-primary/30 border-t-primary" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="py-20 text-center px-6">
-            <div className="w-16 h-16 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
-              <Bell className="h-7 w-7 text-muted-foreground/50" />
-            </div>
+          <div className="py-16 text-center px-6">
+            <AnimatedEmptyScene scene="notifications" />
             <h3 className="font-semibold text-[0.9375rem] mb-1">All caught up</h3>
             <p className="text-[0.8125rem] text-muted-foreground">
               Nothing here {activeFilter !== "all" ? `in ${filters.find((f) => f.id === activeFilter)?.label}` : "right now"}.

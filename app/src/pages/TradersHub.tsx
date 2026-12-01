@@ -1,4 +1,4 @@
-import {EditorialIllustration} from '@/components/shared/EditorialIllustration';
+import { AnimatedEmptyScene } from "@/components/shared/AnimatedEmptyScene";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
@@ -588,25 +588,52 @@ export default function TradersHub() {
       ) : loading || !disclaimerDone || (activeTab === "following" && followsLoading) ? (
         <PostSkeletonList count={6} />
       ) : feedError && feed.length === 0 ? null : feed.length === 0 ? (
-        <div className="px-6 py-8 text-center">
-          {activeTab === "following" ? (
+        <div className="px-6 py-10 text-center">
+          {feedFilter === "saved" ? (
             <>
-              <Users className="h-10 w-10 mx-auto mb-3 text-muted-foreground/30" />
-              <p className="text-sm font-bold">Nothing here yet</p>
-              <p className="text-[0.75rem] text-muted-foreground mt-1">Follow investors to build this timeline.</p>
+              <AnimatedEmptyScene scene="saved" />
+              <p className="text-sm font-bold">No saved posts yet</p>
+              <p className="text-[0.75rem] text-muted-foreground mt-1 max-w-[260px] mx-auto">
+                Bookmark posts, charts, or market insights to read them anytime here.
+              </p>
+              <Button variant="outline" size="sm" className="mt-4 rounded-full" onClick={() => setFeedFilter("all")}>
+                Explore Feed
+              </Button>
+            </>
+          ) : activeTab === "following" ? (
+            <>
+              <AnimatedEmptyScene scene="following" />
+              <p className="text-sm font-bold">Your Following feed is quiet</p>
+              <p className="text-[0.75rem] text-muted-foreground mt-1 max-w-[260px] mx-auto">
+                Follow investors to build your personal market timeline.
+              </p>
               <Button variant="outline" size="sm" className="mt-4 rounded-full" onClick={() => handleTabChange("for-you")}>Discover investors</Button>
             </>
           ) : activeTab === "trending" ? (
             <>
-              <Flame className="h-10 w-10 mx-auto mb-3 text-muted-foreground/30" />
+              <AnimatedEmptyScene scene="community" />
               <p className="text-sm font-bold">No active discussions</p>
-              <p className="text-[0.75rem] text-muted-foreground mt-1">The most discussed posts show up here.</p>
+              <p className="text-[0.75rem] text-muted-foreground mt-1 max-w-[260px] mx-auto">
+                The most discussed posts across NSE stocks show up here.
+              </p>
+            </>
+          ) : feedFilter === "tickers" ? (
+            <>
+              <AnimatedEmptyScene scene="watchlist" />
+              <p className="text-sm font-bold">No ticker posts yet</p>
+              <p className="text-[0.75rem] text-muted-foreground mt-1 max-w-[260px] mx-auto">
+                Posts tagging stocks like $SCOM or $EQTY will appear here.
+              </p>
             </>
           ) : (
             <>
-              {!searching&&<EditorialIllustration scene="community"/>}
-              <p className="text-sm font-bold">{searching ? "No matching posts" : "Start the conversation"}</p>
-              <p className="text-[0.75rem] text-muted-foreground mt-1">{searching ? "People, company and topic results appear above, independently of posts." : "Share your first idea with the community."}</p>
+              {!searching && <AnimatedEmptyScene scene="community" />}
+              <p className="text-sm font-bold">{searching ? "No matching posts" : feedFilter === "original" ? "No original posts yet" : "Start the conversation"}</p>
+              <p className="text-[0.75rem] text-muted-foreground mt-1 max-w-[260px] mx-auto">
+                {searching
+                  ? "People, company and topic results appear above, independently of posts."
+                  : "Share your first market idea or chart breakdown with the community."}
+              </p>
             </>
           )}
         </div>

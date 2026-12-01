@@ -54,5 +54,5 @@ export async function runEngineMonitoringOnce(userId = null, symbol = null, exch
         if(ready.rows[0]?.ready) await query('SELECT market.deliver_investment_events($1::uuid)',[userId]);
     } catch { logger.warn('Investment event notification pass unavailable; existing research alerts retained.'); }
 }
-export function startEngineMonitorWorker() { let running = false; const task = cron.schedule("*/30 * * * *", () => { if (running || !env.ENGINE_MONITOR_ENABLED)
+export function startEngineMonitorWorker() { let running = false; const task = cron.schedule("0 */2 * * *", () => { if (running || !env.ENGINE_MONITOR_ENABLED)
     return; running = true; void runEngineMonitoringOnce().catch(error => logger.warn({ error: error instanceof Error ? error.message : "monitoring failed" }, "Engine monitoring unavailable")).finally(() => { running = false; }); }); return task; }

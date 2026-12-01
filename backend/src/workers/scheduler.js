@@ -65,17 +65,19 @@ export async function startAllWorkers() {
     // Enrichment is deliberately detached from service readiness and freshness-gated
     // so Render free-tier cold starts after 15m idle do not hammer Neon bandwidth.
     void (async () => {
-        const [candlesFresh, financialsFresh] = await Promise.all([
+        const [candlesFresh, financialsFresh, announcementsFresh, candidatesFresh] = await Promise.all([
             recentlyCompleted("candles", 360),
             recentlyCompleted("financials", 360),
+            recentlyCompleted("announcements", 120),
+            recentlyCompleted("financial_statement_candidates", 240),
         ]);
-        logger.info({ candlesFresh, financialsFresh }, "Evaluating freshness-gated background bootstrap…");
+        logger.info({ candlesFresh, financialsFresh, announcementsFresh, candidatesFresh }, "Evaluating freshness-gated background bootstrap…");
         if (!financialsFresh)
             await runFinancialsSyncOnce();
         await serialBootstrap([
             ...(!financialsFresh ? [{ name: 'actions', run: runCorporateActionsSyncOnce }] : []),
-            { name: 'announcements', run: runAnnouncementsBridgeOnce },
-            { name: 'financial-candidates', run: runFinancialCandidatesBridgeOnce },
+            ...(!announcementsFresh ? [{ name: 'announcements', run: runAnnouncementsBridgeOnce }] : []),
+            ...(!candidatesFresh ? [{ name: 'financial-candidates', run: runFinancialCandidatesBridgeOnce }] : []),
             ...(!candlesFresh ? [{ name: 'candles', run: runCandlesBackfillOnce }] : []),
         ], (worker, err) => logger.error({ err, worker }, 'Enrichment failed; continuing independent workers'));
         if (!financialsFresh || !candlesFresh) {

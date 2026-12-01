@@ -123,7 +123,7 @@ export function BarChartBlock({
                 name={s.label}
                 fill={s.color}
                 radius={[3, 3, 0, 0]}
-                barSize={18}
+                barSize={12}
                 stackId={stackId}
                 isAnimationActive={false}
                 onClick={(_row: any, index: number) => setActive(index)}

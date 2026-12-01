@@ -8,6 +8,7 @@ import {createIdentityRouter} from '../auth/identityRoutes.js';
 import {createManagedIdentityRouter} from '../auth/managedRoutes.js';
 import {createBrowserDataRouter} from '../data/browserDataRoutes.js';
 import {createOwnedFunctionRouter} from '../data/functionRoutes.js';
+import {createLiveSpacesRouter} from './routes/spaces.routes.js';
 import {createMaintenanceRouter} from '../data/maintenanceRoutes.js';
 import {runOwnedApplicationJobs} from '../workers/ownedApplicationWorker.js';
 import {migrationFreeze} from './middleware/migrationFreeze.js';
@@ -79,6 +80,7 @@ export function createServer() {
         // Expose only the owned bridge, never raw auth.handler.
         app.use('/api/v1/identity',apiKeyAuth(),(identity.provider==='neon-managed'?createManagedIdentityRouter:createIdentityRouter)({...identity,publicOrigin:env.AUTH_PUBLIC_ORIGIN}));
         app.use('/api/v1/data',apiKeyAuth(),express.json({limit:'64kb'}),createBrowserDataRouter(identity));
+        app.use('/api/v1/spaces',apiKeyAuth(),express.json({limit:'128kb'}),createLiveSpacesRouter(identity));
         app.use('/api/v1/functions',apiKeyAuth(),express.json({limit:'64kb'}),createOwnedFunctionRouter(identity));
     }
     app.use(express.json({ limit: '512kb' }));

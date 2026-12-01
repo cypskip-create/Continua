@@ -56,7 +56,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const key = ['continua','profile',user?.id];
   const result = useQuery({
     queryKey: key, enabled: !!user,
-    staleTime: 5 * 60_000, refetchOnMount: 'always', retry: 2,
+    staleTime: 10 * 60_000, refetchOnMount: true, refetchOnWindowFocus: false, retry: 2,
     initialData: () => cachedAccount(user?.id)?.profile,
     initialDataUpdatedAt: () => cachedAccount(user?.id)?.updatedAt,
     // The cached plan is a UI hint, not an authorization token. Every paid

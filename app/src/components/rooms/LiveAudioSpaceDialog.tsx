@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -28,6 +29,9 @@ const QUICK_REACTIONS = ["👏", "🔥", "📈", "💡"] as const;
  */
 export function LiveSpaceHost() {
   const { user } = useAuth();
+  const [fullScreen, setFullScreen] = useState(false);
+  const dragStartYRef = useRef<number | null>(null);
+  const dragDeltaYRef = useRef(0);
   const {
     activeRoom,
     expanded,
@@ -150,12 +154,62 @@ export function LiveSpaceHost() {
         onOpenChange={(open) => {
           // Closing the dialog (X / backdrop / Escape) MINIMIZES the Space;
           // audio keeps running until the user explicitly taps Leave or End!
-          if (!open) minimizeSpace();
+          if (!open) {
+            setFullScreen(false);
+            minimizeSpace();
+          }
         }}
       >
-        <DialogContent hideClose className="max-w-lg p-0 h-[86dvh] flex flex-col rounded-2xl overflow-hidden gap-0">
+        <DialogContent
+          hideClose
+          className={`p-0 flex flex-col overflow-hidden gap-0 transition-all duration-200 ${
+            fullScreen
+              ? "w-screen max-w-none h-[100dvh] rounded-none border-0"
+              : "max-w-lg h-[82dvh] rounded-2xl"
+          }`}
+        >
+          {/* Draggable Full-Screen Handle Bar */}
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label={fullScreen ? "Exit full screen" : "Drag up for full screen"}
+            title={fullScreen ? "Drag down or tap to exit full screen" : "Drag up or tap for full screen"}
+            onPointerDown={(e) => {
+              dragStartYRef.current = e.clientY;
+              dragDeltaYRef.current = 0;
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (dragStartYRef.current == null) return;
+              dragDeltaYRef.current = e.clientY - dragStartYRef.current;
+            }}
+            onPointerUp={() => {
+              if (dragStartYRef.current == null) return;
+              const delta = dragDeltaYRef.current;
+              dragStartYRef.current = null;
+              dragDeltaYRef.current = 0;
+              if (delta < -35) {
+                setFullScreen(true);
+              } else if (delta > 35) {
+                if (fullScreen) setFullScreen(false);
+                else minimizeSpace();
+              } else {
+                setFullScreen((prev) => !prev);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setFullScreen((prev) => !prev);
+              }
+            }}
+            className="flex items-center justify-center pt-2.5 pb-1 bg-background cursor-ns-resize touch-none select-none"
+          >
+            <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+          </div>
+
           {/* Header */}
-          <header className="px-4 py-3.5 border-b border-border/60 bg-background">
+          <header className="px-4 pt-1.5 pb-3 border-b border-border/60 bg-background">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 mb-1">

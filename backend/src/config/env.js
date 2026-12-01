@@ -95,15 +95,15 @@ const EnvSchema = z.object({
     AFX_TICKERS: z.string().optional(),
     // Live NSE sources are selected by NSE_CLIENT_MODE; legacy live resolves to MyStocks.
     ADAPTER_MODE: z.enum(["mock", "live"]).default("live"),
-    PRICE_POLL_INTERVAL_MS: z.coerce.number().default(5000),
+    PRICE_POLL_INTERVAL_MS: z.coerce.number().default(60_000),
     INDEX_POLL_INTERVAL_MS: z.coerce.number().default(300_000), // 5 min — see workers/indexWorker.ts
     FINANCIALS_SYNC_CRON: z.string().default("0 2 * * *"),
     CORPORATE_ACTIONS_SYNC_CRON: z.string().default("0 3 * * *"),
-    ANNOUNCEMENTS_BRIDGE_CRON: z.string().default("*/20 * * * *"),
-    FINANCIAL_CANDIDATES_BRIDGE_CRON: z.string().default("*/30 * * * *"),
-    DOCUMENT_PUBLICATION_CRON: z.string().default("*/15 * * * *"),
+    ANNOUNCEMENTS_BRIDGE_CRON: z.string().default("15 */2 * * *"),
+    FINANCIAL_CANDIDATES_BRIDGE_CRON: z.string().default("45 */4 * * *"),
+    DOCUMENT_PUBLICATION_CRON: z.string().default("0 */4 * * *"),
     DOCUMENT_PUBLICATION_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(25),
-    NEWS_BRIDGE_CRON: z.string().default("*/15 * * * *"),
+    NEWS_BRIDGE_CRON: z.string().default("*/45 * * * *"),
     NEWS_SCRAPER_URL: z.string().url().optional(), // production Render collector is the fallback; override on other hosts
     COLLECTOR_EXECUTION_MODE: z.enum(['render', 'actions']).default('render'),
     // ── CORS ────────────────────────────────────────────────────────────

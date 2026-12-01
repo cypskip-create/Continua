@@ -20,6 +20,5 @@ export async function runDocumentPublicationOnce() {
 export function startDocumentPublicationWorker() {
     logger.info({ cron: env.DOCUMENT_PUBLICATION_CRON, batchSize: env.DOCUMENT_PUBLICATION_BATCH_SIZE }, 'Scheduling automatic document validation and publication');
     const task = cron.schedule(env.DOCUMENT_PUBLICATION_CRON, () => { void runDocumentPublicationOnce(); });
-    void runDocumentPublicationOnce();
     return task;
 }

@@ -21,7 +21,7 @@ import { findApiKey } from '../services/apiKeyAccess.js';
 import {getIdentityRuntime} from '../auth/runtime.js';
 import {isAllowedBrowserOrigin} from '../api/corsPolicy.js';
 import {createPrivateSnapshotFeed,readAuthorizedSnapshot} from './privateSnapshotFeed.js';
-import {createLiveSpaceHub} from './liveSpaceHub.js';
+import {sharedLiveSpaceHub} from './liveSpaceHub.js';
 const SPACE_ACTIONS = new Set(['space_join','space_leave','space_end','space_mic','space_hand','space_role','space_react','space_audio']);
 /** Same key check as the REST API's apiKeyAuth middleware, applied at the
  *  WebSocket upgrade instead of per-message — a socket either gets
@@ -44,7 +44,7 @@ export function startWebSocketServer(httpServer, {identityRuntime, liveSpaceHub}
     // subdomain, which masked this constraint; that's not a general
     // assumption we can keep making about every host.
     const wss = new WebSocketServer({ server: httpServer, maxPayload: 64 * 1024, perMessageDeflate: false });
-    const spaceHub = liveSpaceHub ?? createLiveSpaceHub();
+    const spaceHub = liveSpaceHub ?? sharedLiveSpaceHub;
     const clients = new Set();
     const privateClients = new Set();
     const privateByUser = new Map();

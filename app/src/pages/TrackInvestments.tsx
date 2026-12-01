@@ -1,4 +1,4 @@
-import {EditorialIllustration} from '@/components/shared/EditorialIllustration';
+import { AnimatedEmptyScene } from "@/components/shared/AnimatedEmptyScene";
 import { useStickyHeights } from "@/hooks/useStickyHeights";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useState, useMemo } from "react";
@@ -550,10 +550,11 @@ export default function TrackInvestments() {
         >
           <TabsContent value="updates" className="mt-4 space-y-4">
             {holdings.length === 0 ? (
-              <div className="py-12 text-center">
-                <p className="text-sm font-semibold">{engine.error?'Holdings could not load':portfolio.length?'Awaiting verified prices':'No positions yet'}</p>{!engine.error&&!portfolio.length&&<EditorialIllustration scene="watchlist"/>}
-                <p className="text-xs text-muted-foreground mt-1">
-                  Add an investment to see earnings, dividends, and filings.
+              <div className="py-10 text-center">
+                {!engine.error && !portfolio.length && <AnimatedEmptyScene scene="portfolio" />}
+                <p className="text-sm font-semibold">{engine.error?'Holdings could not load':portfolio.length?'Awaiting verified prices':'No positions yet'}</p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-[260px] mx-auto">
+                  Add your first investment to track P/L, earnings, dividends, and corporate filings.
                 </p>
               </div>
             ) : (
@@ -567,10 +568,11 @@ export default function TrackInvestments() {
 
           <TabsContent value="analysis" className="mt-4 space-y-4">
             {holdings.length === 0 ? (
-              <div className="py-12 text-center">
+              <div className="py-10 text-center">
+                <AnimatedEmptyScene scene="portfolio" />
                 <p className="text-sm font-semibold">No positions yet</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Add an investment to see benchmarks and diversification.
+                <p className="text-xs text-muted-foreground mt-1 max-w-[260px] mx-auto">
+                  Add your first holding to unlock benchmarks, sector weights, and risk analytics.
                 </p>
               </div>
             ) : !isPremium ? (

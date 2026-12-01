@@ -50,6 +50,9 @@ export function RoomChatDialog({ open, onOpenChange, room }: Props) {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [fullScreen, setFullScreen] = useState(false);
+  const dragStartYRef = useRef<number | null>(null);
+  const dragDeltaYRef = useRef(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const authorCacheRef = useRef<Map<string, AuthorProfile>>(new Map());
   const roomId = room?.id ?? null;
@@ -148,12 +151,12 @@ export function RoomChatDialog({ open, onOpenChange, room }: Props) {
       /* HTTP polling fallback handles updates seamlessly */
     }
 
-    // 3. Lightweight HTTP reconciliation while dialog is open (3.5s cadence).
+    // 3. Lightweight HTTP reconciliation while dialog is open (5s cadence to conserve DB transfer).
     const pollId = window.setInterval(() => {
       if (active && document.visibilityState === "visible") {
         void fetchMessages(roomId);
       }
-    }, 3500);
+    }, 5000);
 
     return () => {
       active = false;
@@ -201,9 +204,62 @@ export function RoomChatDialog({ open, onOpenChange, room }: Props) {
   if (!room) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hideClose className="max-w-lg p-0 h-[85dvh] flex flex-col rounded-2xl overflow-hidden gap-0">
-        <header className="flex items-center justify-between px-4 py-3 border-b border-border/70 bg-background">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setFullScreen(false);
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent
+        hideClose
+        className={`p-0 flex flex-col overflow-hidden gap-0 transition-all duration-200 ${
+          fullScreen
+            ? "w-screen max-w-none h-[100dvh] rounded-none border-0"
+            : "max-w-lg h-[82dvh] rounded-2xl"
+        }`}
+      >
+        {/* Draggable Full-Screen Handle Bar */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={fullScreen ? "Exit full screen" : "Drag up for full screen"}
+          title={fullScreen ? "Drag down or tap to exit full screen" : "Drag up or tap for full screen"}
+          onPointerDown={(e) => {
+            dragStartYRef.current = e.clientY;
+            dragDeltaYRef.current = 0;
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (dragStartYRef.current == null) return;
+            dragDeltaYRef.current = e.clientY - dragStartYRef.current;
+          }}
+          onPointerUp={() => {
+            if (dragStartYRef.current == null) return;
+            const delta = dragDeltaYRef.current;
+            dragStartYRef.current = null;
+            dragDeltaYRef.current = 0;
+            if (delta < -35) {
+              setFullScreen(true);
+            } else if (delta > 35) {
+              if (fullScreen) setFullScreen(false);
+              else onOpenChange(false);
+            } else {
+              setFullScreen((prev) => !prev);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setFullScreen((prev) => !prev);
+            }
+          }}
+          className="flex items-center justify-center pt-2.5 pb-1 bg-background cursor-ns-resize touch-none select-none"
+        >
+          <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+        </div>
+
+        <header className="flex items-center justify-between px-4 pt-1 pb-3 border-b border-border/70 bg-background">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-9 w-9 rounded-full flex items-center justify-center bg-primary/12 text-primary shrink-0">
               <MessageSquare className="h-4 w-4" />

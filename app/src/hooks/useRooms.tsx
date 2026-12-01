@@ -94,7 +94,7 @@ export function useRooms() {
       if (active && document.visibilityState === "visible") {
         void loadRooms();
       }
-    }, 15_000);
+    }, 60_000);
     return () => {
       active = false;
       window.removeEventListener("continua:rooms-changed", onChanged);

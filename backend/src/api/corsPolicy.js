@@ -1,5 +1,7 @@
 /** Exact project aliases, never arbitrary Vercel sites or wildcard origins. */
 const projectOrigins = new Set([
+    "https://continua.cypriankiprop41.workers.dev",
+    "https://continua-preview.cypriankiprop41.workers.dev",
     "https://continua-delta.vercel.app",
     "https://continua-cypskip-creates-projects.vercel.app",
     "http://localhost:8080", "http://127.0.0.1:8080",

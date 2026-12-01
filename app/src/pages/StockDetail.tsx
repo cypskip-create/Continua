@@ -8,7 +8,7 @@ import { mediaStoryUrl } from "@/lib/mediaRoute";
 import { navigateBack } from "@/lib/navigation";
 import { useTouchClick } from "@/hooks/useTouchClick";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Heart, TrendingUp, TrendingDown, AlarmClock, GitCompare, MessageSquare, Plus, Pencil, Maximize2, Minimize2, CandlestickChart, LineChart as LineChartIcon, AreaChart as AreaChartIcon, ChevronRight, ChevronDown, FileText, Users2, Briefcase, Download, Building2, Eye, Bell, SlidersHorizontal, Crosshair, LayoutGrid, Expand, Shrink, Trash2, Zap } from "lucide-react";
+import { ArrowLeft, Heart, TrendingUp, TrendingDown, AlarmClock, GitCompare, MessageSquare, Plus, Pencil, Maximize2, Minimize2, CandlestickChart, LineChart as LineChartIcon, AreaChart as AreaChartIcon, ChevronRight, ChevronDown, FileText, Users2, Briefcase, Download, Building2, Eye, Bell, SlidersHorizontal, Crosshair, LayoutGrid, Expand, Shrink, Trash2, Zap, Search, Share2 } from "lucide-react";
 import { MoomooTechnicalsStudio } from "@/components/engine/MoomooTechnicalsStudio";
 import { MoomooChipCapitalDesk } from "@/components/engine/MoomooChipCapitalDesk";
 import { StockNotesCard } from "@/components/engine/MoomooMarketMonitorDesk";
@@ -483,6 +483,47 @@ export default function StockDetail() {
                 </span>
               </div>
             </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {priceVisible && stock.sector && (
+              <span className="hidden xs:inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[0.625rem] font-semibold text-primary max-w-[110px] truncate">
+                {stock.sector}
+              </span>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Search another stock"
+              onClick={() => navigate("/markets")}
+              className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+            >
+              <Search className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Share ${symbol}`}
+              onClick={async () => {
+                const shareUrl = window.location.href;
+                const shareText = `${symbol} (${stock.name}) · KES ${stock.price.toFixed(2)} (${dayChangeIsUp ? "+" : ""}${stock.changePercent}%) on Continua`;
+                try {
+                  if (navigator.share) {
+                    await navigator.share({ title: `${symbol} · Continua`, text: shareText, url: shareUrl });
+                    return;
+                  }
+                  await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+                  toast({ title: `Copied ${symbol} link`, description: "Ready to share." });
+                } catch {
+                  /* share sheet dismissed */
+                }
+              }}
+              className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+            >
+              <Share2 className="h-4 w-4" />
+            </Button>
           </div>
         </div>
       </header>

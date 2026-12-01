@@ -1,4 +1,4 @@
-import { Search, Settings2, Bell, X } from "lucide-react";
+import { Search, Settings2, Bell, X, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
@@ -13,6 +13,8 @@ interface TopBarProps {
   showSearch?: boolean;
   showWidgetSettings?: boolean;
   showNotifications?: boolean;
+  showBackButton?: boolean;
+  backTo?: string;
   /** Shows the 🇰🇪 NSE ▾ market picker next to the title. Opt-in — only
    *  screens that actually render exchange-specific data (Markets, Home,
    *  Screener, ...) should turn this on; a stock detail page for a symbol
@@ -25,7 +27,7 @@ interface TopBarProps {
 
 export function TopBar({ 
   title, subtitle, showSearch = true, showWidgetSettings = false, 
-  showNotifications = true, showExchangeSelector = false, onWidgetSettingsClick, onSearch, initialSearchQuery = ""
+  showNotifications = true, showBackButton = false, backTo, showExchangeSelector = false, onWidgetSettingsClick, onSearch, initialSearchQuery = ""
 }: TopBarProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -44,7 +46,23 @@ export function TopBar({
     <header className="sticky top-0 z-40 bg-background/95 backdrop-blur-xl border-b border-border">
       <div className="flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-3 flex-1 min-w-0">
-          <Logo size="sm" showText={false} />
+          {showBackButton ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Go back"
+              className="h-9 w-9 rounded-full shrink-0 -ml-1.5"
+              onClick={() => {
+                if (backTo) navigate(backTo);
+                else navigate(-1);
+              }}
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+          ) : (
+            <Logo size="sm" showText={false} />
+          )}
           <div className="min-w-0">
             <h1 className="text-lg font-medium text-foreground truncate">{title}</h1>
             {subtitle && <p className="text-xs text-muted-foreground truncate">{subtitle}</p>}

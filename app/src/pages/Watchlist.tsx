@@ -1,4 +1,4 @@
-import { EditorialIllustration } from "@/components/shared/EditorialIllustration";
+import { AnimatedEmptyScene } from "@/components/shared/AnimatedEmptyScene";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useMemo, useState } from "react";
 import {
@@ -570,8 +570,8 @@ export default function Watchlist() {
           </button>
         </div>
       ) : folderItems.length === 0 ? (
-        <div className="flex flex-col items-center justify-center text-center px-8 py-24">
-          <EditorialIllustration scene="watchlist" />
+        <div className="flex flex-col items-center justify-center text-center px-8 py-20">
+          <AnimatedEmptyScene scene="watchlist" />
           <h3 className="font-semibold text-[0.9375rem] mb-1">
             {currentFolder?.name ? `"${currentFolder.name}" is empty` : "Your watchlist is empty"}
           </h3>

@@ -83,16 +83,21 @@ function notifyArrivals(userId: string, rows: AppNotification[]) {
   }
 }
 
+const actorProfileCache = new Map<string, NotificationActor>();
+
 async function attachActors(rows: AppNotification[]): Promise<AppNotification[]> {
   const actorIds = [...new Set(rows.map((r) => r.actor_id).filter((id): id is string => !!id))];
   if (actorIds.length === 0) return rows;
-  const { data } = await supabase
-    .from('profiles_public')
-    .select('user_id, full_name, handle, avatar_url')
-    .in('user_id', actorIds);
-  const profiles = (data ?? []) as NotificationActor[];
-  const byId = new Map<string, NotificationActor>(profiles.map((p) => [p.user_id, p]));
-  return rows.map((r) => ({ ...r, actor: r.actor_id ? byId.get(r.actor_id) || null : null }));
+  const missing = actorIds.filter((id) => !actorProfileCache.has(id));
+  if (missing.length > 0) {
+    const { data } = await supabase
+      .from('profiles_public')
+      .select('user_id, full_name, handle, avatar_url')
+      .in('user_id', missing);
+    const profiles = (data ?? []) as NotificationActor[];
+    profiles.forEach((p) => actorProfileCache.set(p.user_id, p));
+  }
+  return rows.map((r) => ({ ...r, actor: r.actor_id ? actorProfileCache.get(r.actor_id) || null : null }));
 }
 
 export function useNotifications() {
@@ -105,10 +110,9 @@ export function useNotifications() {
   const result = useQuery({
     queryKey: key,
     enabled: !!ownerId,
-    staleTime: 15_000,
-    // Reliable HTTP reconciliation fallback so notifications still arrive
-    // promptly even if the private WebSocket proxy temporarily disconnects.
-    refetchInterval: 25_000,
+    staleTime: 45_000,
+    // Lightweight HTTP reconciliation fallback (60s visible-only) to conserve DB transfer.
+    refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,

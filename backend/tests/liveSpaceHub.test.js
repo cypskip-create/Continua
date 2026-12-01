@@ -202,4 +202,76 @@ describe("Live Audio Space real-time hub", () => {
     expect(afterLeave.participants[0].user_id).toBe(HOST_ID);
     expect(mocks.markRoomEnded).not.toHaveBeenCalled();
   });
+
+  it("bridges HTTP fallback and WebSocket participants seamlessly on the same hub", async () => {
+    const hub = createLiveSpaceHub({
+      readRoomAccess: mocks.readRoomAccess,
+      markRoomEnded: mocks.markRoomEnded,
+      removeRoomMember: mocks.removeRoomMember,
+    });
+    const hostJoin = await hub.handleJoin({
+      socket: null,
+      userId: HOST_ID,
+      claims: { sub: HOST_ID },
+      database: {},
+      roomId: ROOM_ID,
+    });
+    expect(hostJoin.ended).toBe(false);
+    expect(hostJoin.participants).toHaveLength(1);
+
+    const listenerJoin = await hub.handleJoin({
+      socket: null,
+      userId: LISTENER_ID,
+      claims: { sub: LISTENER_ID },
+      database: {},
+      roomId: ROOM_ID,
+    });
+    expect(listenerJoin.participants).toHaveLength(2);
+
+    // Host unmutes & sends audio via HTTP sync
+    hub.handleMic({ userId: HOST_ID, roomId: ROOM_ID, muted: false });
+    await hub.handleHttpSync({
+      userId: HOST_ID,
+      claims: { sub: HOST_ID },
+      database: {},
+      roomId: ROOM_ID,
+      outgoingAudio: { seq: 1, sampleRate: 16000, level: 48, data: "CCCC" },
+    });
+
+    // Listener receives host micLive: true AND audio frame via HTTP sync
+    const listenerSync = await hub.handleHttpSync({
+      userId: LISTENER_ID,
+      claims: { sub: LISTENER_ID },
+      database: {},
+      roomId: ROOM_ID,
+      sinceEventSeq: 0,
+      sinceAudioSeq: 0,
+    });
+    expect(listenerSync.participants.find((p) => p.user_id === HOST_ID)?.micLive).toBe(true);
+    expect(listenerSync.audioFrames).toHaveLength(1);
+    expect(listenerSync.audioFrames[0]).toMatchObject({ from: HOST_ID, data: "CCCC" });
+
+    // Listener requests mic -> host sees hand request via HTTP sync
+    hub.handleHand({ userId: LISTENER_ID, roomId: ROOM_ID, raised: true });
+    const hostSync = await hub.handleHttpSync({
+      userId: HOST_ID,
+      claims: { sub: HOST_ID },
+      database: {},
+      roomId: ROOM_ID,
+      sinceEventSeq: 0,
+      sinceAudioSeq: 0,
+    });
+    expect(hostSync.participants.find((p) => p.user_id === LISTENER_ID)?.handRaised).toBe(true);
+    expect(hostSync.events.some((e) => e.type === "space_hand_request" && e.userId === LISTENER_ID)).toBe(true);
+
+    // Host ends Space -> listener immediately gets ended: true
+    await hub.handleEnd({ userId: HOST_ID, claims: { sub: HOST_ID }, database: {}, roomId: ROOM_ID });
+    const afterEnd = await hub.handleHttpSync({
+      userId: LISTENER_ID,
+      claims: { sub: LISTENER_ID },
+      database: {},
+      roomId: ROOM_ID,
+    });
+    expect(afterEnd.ended).toBe(true);
+  });
 });

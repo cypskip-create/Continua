@@ -1,6 +1,7 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useState, useMemo } from "react";
 import { TopBar } from "@/components/shared/TopBar";
+import { AnimatedEmptyScene } from "@/components/shared/AnimatedEmptyScene";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -126,7 +127,13 @@ export default function Rooms() {
 
   return (
     <div className="min-h-screen bg-background pb-24">
-      <TopBar title="Rooms" subtitle="Live audio spaces & text communities" showSearch={false} />
+      <TopBar
+        title="Rooms"
+        subtitle="Live audio spaces & text communities"
+        showSearch={false}
+        showBackButton
+        backTo="/traders-hub"
+      />
 
       <div className="px-4 pt-3 space-y-5">
         <div className="flex items-center gap-2">
@@ -156,9 +163,7 @@ export default function Rooms() {
           </div>
         ) : rooms.length === 0 ? (
           <div className="border-y border-border/60 py-10 text-center">
-            <div className="w-12 h-12 rounded-full bg-primary/12 flex items-center justify-center mx-auto mb-3">
-              <Mic className="h-6 w-6 text-primary" />
-            </div>
+            <AnimatedEmptyScene scene="rooms" />
             <h3 className="text-base font-bold mb-1">Start a Live Space or Text Room</h3>
             <p className="text-xs text-muted-foreground mb-4">
               {canCreateRoom

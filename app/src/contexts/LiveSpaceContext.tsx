@@ -63,6 +63,23 @@ export interface LiveSpaceContextValue {
   endSpace: () => Promise<void>;
 }
 
+interface OutgoingAudioFrame {
+  seq: number;
+  sampleRate: number;
+  level: number;
+  data: string;
+}
+
+interface HttpSyncPayload {
+  ended?: boolean;
+  hostId?: string;
+  participants?: SpaceParticipant[];
+  events?: Array<Record<string, unknown>>;
+  audioFrames?: Array<{ from: string; sampleRate: number; level: number; data: string }>;
+  eventCursor?: number;
+  audioCursor?: number;
+}
+
 const LiveSpaceContext = createContext<LiveSpaceContextValue | null>(null);
 
 function getAudioContextCtor(): typeof AudioContext | null {
@@ -78,6 +95,39 @@ function spaceSocketUrl(): string {
   const endpoint = new URL("/api/v1/events", window.location.origin);
   endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
   return endpoint.href;
+}
+
+async function callSpaceHttp<T = Record<string, unknown>>(
+  path: string,
+  body: Record<string, unknown> = {},
+): Promise<{ ok: boolean; status: number; data: T | null }> {
+  try {
+    const sessionRes = await supabase.auth.getSession();
+    const token = sessionRes?.data?.session?.access_token;
+    if (!token) return { ok: false, status: 401, data: null };
+    const res = await fetch(`${window.location.origin}/api/v1/spaces/${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-User-Token": token,
+      },
+      body: JSON.stringify(body),
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: AbortSignal.timeout(12_000),
+    });
+    const text = await res.text();
+    let parsed: T | null = null;
+    try {
+      parsed = text ? (JSON.parse(text) as T) : null;
+    } catch {
+      parsed = null;
+    }
+    return { ok: res.ok, status: res.status, data: parsed };
+  } catch {
+    return { ok: false, status: 0, data: null };
+  }
 }
 
 export function LiveSpaceProvider({ children }: { children: ReactNode }) {
@@ -101,6 +151,12 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
   const heartbeatTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
   const activeRoomRef = useRef<Room | null>(null);
+
+  // HTTP fallback cursors & outgoing audio queue (used automatically whenever WS isn't connected)
+  const httpEventCursorRef = useRef(0);
+  const httpAudioCursorRef = useRef(0);
+  const pendingHttpAudioRef = useRef<OutgoingAudioFrame | null>(null);
+  const anySpeakerLiveRef = useRef(false);
 
   // Microphone capture refs
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -143,6 +199,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
 
   const stopLocalAudio = useCallback(() => {
     micEnabledRef.current = false;
+    pendingHttpAudioRef.current = null;
     captureBufferRef.current = [];
     captureSampleCountRef.current = 0;
     if (captureProcessorRef.current) {
@@ -199,21 +256,23 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     }
-    setConnected(false);
   }, []);
 
   const teardownSpace = useCallback(() => {
     activeRoomRef.current = null;
+    anySpeakerLiveRef.current = false;
+    httpEventCursorRef.current = 0;
+    httpAudioCursorRef.current = 0;
     stopLocalAudio();
     stopRemotePlayback();
     closeSpaceSocket();
+    setConnected(false);
     setParticipants([]);
     setFloatingEmoji(null);
     setActiveRoom(null);
     setExpanded(false);
   }, [stopLocalAudio, stopRemotePlayback, closeSpaceSocket]);
 
-  // Synchronously create & unlock a persistent Web Audio playback context on user gesture (critical for iPhone Safari!)
   const unlockAudio = useCallback(() => {
     const AudioCtx = getAudioContextCtor();
     if (!AudioCtx) return;
@@ -235,7 +294,6 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       } else {
         setAudioBlocked(false);
       }
-      // Play a 1-sample silent buffer synchronously to permanently unlock iOS Safari Web Audio
       const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
       const src = ctx.createBufferSource();
       src.buffer = silent;
@@ -285,7 +343,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
 
         const now = ctx.currentTime;
         let startAt = playbackCursorRef.current.get(fromUserId) ?? 0;
-        if (startAt < now + 0.015 || startAt > now + 0.75) {
+        if (startAt < now + 0.015 || startAt > now + 1.4) {
           startAt = now + 0.06;
         }
         source.start(startAt);
@@ -304,7 +362,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
               delete next[fromUserId];
               return next;
             });
-          }, 600);
+          }, 900);
           speakingTimersRef.current.set(fromUserId, timer);
         }
       } catch {
@@ -321,12 +379,171 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("continua:session-cleared", onCleared);
   }, [teardownSpace]);
 
-  // Persistent WebSocket lifecycle for the active Live Audio Space (runs even while minimized!)
+  // Dual-transport Live Space session: WebSocket primary + instant HTTP hub fallback
   useEffect(() => {
     if (!roomId || !userId || !activeRoom) return;
     activeRoomRef.current = activeRoom;
     let cancelled = false;
+    let httpPollTimer: number | null = null;
+    let httpInFlight = false;
 
+    const handleEndedFromServer = () => {
+      teardownSpace();
+      window.dispatchEvent(new CustomEvent("continua:room-ended", { detail: { roomId } }));
+      window.dispatchEvent(new Event("continua:rooms-changed"));
+      toast({
+        title: "Live Space ended",
+        description: "The host has ended this Live Audio Space.",
+      });
+    };
+
+    const applyParticipants = (nextParticipants: SpaceParticipant[]) => {
+      setParticipants(nextParticipants);
+      anySpeakerLiveRef.current = nextParticipants.some(
+        (p) => (p.role === "host" || p.role === "speaker") && p.micLive,
+      );
+      const selfNow = nextParticipants.find((p) => p.user_id === userId);
+      const stillAllowedToSpeak =
+        userId === activeRoom.creator_id || selfNow?.role === "speaker";
+      if (!stillAllowedToSpeak && micEnabledRef.current) {
+        stopLocalAudio();
+        if (!sendSocket({ action: "space_mic", roomId, muted: true })) {
+          void callSpaceHttp(`${roomId}/mic`, { muted: true });
+        }
+      }
+    };
+
+    const handleSpaceEvent = (msg: Record<string, unknown>) => {
+      if (msg.type === "space_hand_request") {
+        const profile = msg.profile as SpaceProfile | undefined;
+        const requester = profile?.full_name || "A listener";
+        toast({
+          title: `${requester} requested the mic`,
+          description: "Tap Approve in Requests to speak to bring them on stage.",
+        });
+        return;
+      }
+      if (msg.type === "space_role_changed") {
+        if (msg.role === "speaker") {
+          toast({
+            title: "You're on stage!",
+            description: "Tap Unmute below to start speaking.",
+          });
+        } else if (msg.role === "listener") {
+          stopLocalAudio();
+          toast({
+            title: "Moved to listeners",
+            description: "The host moved you back to the audience.",
+          });
+        }
+        return;
+      }
+      if (msg.type === "space_react" && typeof msg.emoji === "string") {
+        reactionSeqRef.current += 1;
+        setFloatingEmoji({
+          id: `ev-${reactionSeqRef.current}`,
+          emoji: msg.emoji,
+          who: typeof msg.from === "string" ? msg.from : "",
+        });
+      }
+    };
+
+    const scheduleHttpSync = (delayMs?: number) => {
+      if (cancelled || activeRoomRef.current?.id !== roomId) return;
+      if (httpPollTimer != null) window.clearTimeout(httpPollTimer);
+      const delay =
+        delayMs ??
+        (micEnabledRef.current || anySpeakerLiveRef.current ? 1050 : 2500);
+      httpPollTimer = window.setTimeout(() => {
+        void runHttpSync();
+      }, delay);
+    };
+
+    const runHttpSync = async () => {
+      if (cancelled || activeRoomRef.current?.id !== roomId) return;
+      // When WebSocket is connected and healthy, HTTP polling stays completely idle!
+      if (socketReadyRef.current) {
+        scheduleHttpSync(4000);
+        return;
+      }
+      if (httpInFlight) {
+        scheduleHttpSync();
+        return;
+      }
+      httpInFlight = true;
+      const outgoing = pendingHttpAudioRef.current;
+      pendingHttpAudioRef.current = null;
+
+      try {
+        const res = await callSpaceHttp<HttpSyncPayload>(`${roomId}/sync`, {
+          sinceEventSeq: httpEventCursorRef.current,
+          sinceAudioSeq: httpAudioCursorRef.current,
+          audio: outgoing,
+        });
+        if (cancelled || activeRoomRef.current?.id !== roomId) return;
+        if (res.ok && res.data) {
+          if (res.data.ended) {
+            handleEndedFromServer();
+            return;
+          }
+          setConnected(true);
+          if (typeof res.data.eventCursor === "number") {
+            httpEventCursorRef.current = res.data.eventCursor;
+          }
+          if (typeof res.data.audioCursor === "number") {
+            httpAudioCursorRef.current = res.data.audioCursor;
+          }
+          if (Array.isArray(res.data.participants)) {
+            applyParticipants(res.data.participants);
+          }
+          if (Array.isArray(res.data.events)) {
+            for (const ev of res.data.events) {
+              handleSpaceEvent(ev);
+            }
+          }
+          if (Array.isArray(res.data.audioFrames)) {
+            for (const frame of res.data.audioFrames) {
+              if (frame.from && frame.from !== userId && frame.data) {
+                playRemoteAudioChunk(
+                  frame.from,
+                  frame.sampleRate || SPACE_AUDIO_SAMPLE_RATE,
+                  frame.data,
+                  frame.level || 0,
+                );
+              }
+            }
+          }
+        }
+      } finally {
+        httpInFlight = false;
+        scheduleHttpSync();
+      }
+    };
+
+    // 1. Immediate HTTP join so participants appear in <250ms even if WebSocket is slow or blocked!
+    void (async () => {
+      const joined = await callSpaceHttp<HttpSyncPayload>(`${roomId}/join`);
+      if (cancelled || activeRoomRef.current?.id !== roomId) return;
+      if (joined.ok && joined.data) {
+        if (joined.data.ended) {
+          handleEndedFromServer();
+          return;
+        }
+        setConnected(true);
+        if (typeof joined.data.eventCursor === "number") {
+          httpEventCursorRef.current = joined.data.eventCursor;
+        }
+        if (typeof joined.data.audioCursor === "number") {
+          httpAudioCursorRef.current = joined.data.audioCursor;
+        }
+        if (Array.isArray(joined.data.participants)) {
+          applyParticipants(joined.data.participants);
+        }
+      }
+      scheduleHttpSync(1200);
+    })();
+
+    // 2. Also open real-time WebSocket /api/v1/events for sub-50ms push & zero-HTTP-poll audio
     const connectSpace = async () => {
       if (cancelled || activeRoomRef.current?.id !== roomId) return;
       closeSpaceSocket();
@@ -335,7 +552,12 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       const token = sessionRes?.data?.session?.access_token;
       if (!token || cancelled || activeRoomRef.current?.id !== roomId) return;
 
-      const ws = new WebSocket(spaceSocketUrl());
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(spaceSocketUrl());
+      } catch {
+        return;
+      }
       socketRef.current = ws;
 
       ws.onopen = () => {
@@ -360,7 +582,6 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
           reconnectAttemptRef.current = 0;
           setConnected(true);
           ws.send(JSON.stringify({ action: "space_join", roomId }));
-          // If speaker reconnected while unmuted, re-assert mic live immediately
           if (micEnabledRef.current) {
             ws.send(JSON.stringify({ action: "space_mic", roomId, muted: false }));
           }
@@ -377,17 +598,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
         }
 
         if (msg.type === "space_state" && msg.roomId === roomId && Array.isArray(msg.participants)) {
-          const nextParticipants = msg.participants as SpaceParticipant[];
-          setParticipants(nextParticipants);
-          const selfNow = nextParticipants.find((p) => p.user_id === userId);
-          const stillAllowedToSpeak =
-            userId === activeRoom.creator_id || selfNow?.role === "speaker";
-          if (!stillAllowedToSpeak && micEnabledRef.current) {
-            stopLocalAudio();
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ action: "space_mic", roomId, muted: true }));
-            }
-          }
+          applyParticipants(msg.participants as SpaceParticipant[]);
           return;
         }
 
@@ -402,50 +613,13 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        if (msg.type === "space_hand_request" && msg.roomId === roomId) {
-          const profile = msg.profile as SpaceProfile | undefined;
-          const requester = profile?.full_name || "A listener";
-          toast({
-            title: `${requester} requested the mic`,
-            description: "Tap Approve in Requests to speak to bring them on stage.",
-          });
-          return;
-        }
-
-        if (msg.type === "space_role_changed" && msg.roomId === roomId) {
-          if (msg.role === "speaker") {
-            toast({
-              title: "You're on stage!",
-              description: "Tap Unmute below to start speaking.",
-            });
-          } else if (msg.role === "listener") {
-            stopLocalAudio();
-            toast({
-              title: "Moved to listeners",
-              description: "The host moved you back to the audience.",
-            });
-          }
-          return;
-        }
-
-        if (msg.type === "space_react" && msg.roomId === roomId && typeof msg.emoji === "string") {
-          reactionSeqRef.current += 1;
-          setFloatingEmoji({
-            id: `ws-${reactionSeqRef.current}`,
-            emoji: msg.emoji,
-            who: typeof msg.from === "string" ? msg.from : "",
-          });
-          return;
-        }
-
         if (msg.type === "space_ended" && msg.roomId === roomId) {
-          teardownSpace();
-          window.dispatchEvent(new CustomEvent("continua:room-ended", { detail: { roomId } }));
-          window.dispatchEvent(new Event("continua:rooms-changed"));
-          toast({
-            title: "Live Space ended",
-            description: "The host has ended this Live Audio Space.",
-          });
+          handleEndedFromServer();
+          return;
+        }
+
+        if (msg.roomId === roomId) {
+          handleSpaceEvent(msg);
         }
       };
 
@@ -461,13 +635,14 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
         if (cancelled || socketRef.current !== ws) return;
         socketRef.current = null;
         socketReadyRef.current = false;
-        setConnected(false);
         if (heartbeatTimerRef.current != null) {
           window.clearInterval(heartbeatTimerRef.current);
           heartbeatTimerRef.current = null;
         }
-        if (activeRoomRef.current?.id === roomId) {
-          const delay = Math.min(5000, 400 * 2 ** Math.min(reconnectAttemptRef.current++, 4));
+        // Kick HTTP fallback immediately and retry WS gently in background
+        scheduleHttpSync(300);
+        if (activeRoomRef.current?.id === roomId && reconnectAttemptRef.current < 4) {
+          const delay = Math.min(15_000, 1500 * 2 ** reconnectAttemptRef.current++);
           reconnectTimerRef.current = window.setTimeout(() => {
             if (!cancelled && activeRoomRef.current?.id === roomId) {
               void connectSpace();
@@ -479,28 +654,9 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
 
     void connectSpace();
 
-    // Low-frequency safety-net check (every 12s ONLY if socket isn't connected) so an ended Space never stays open
-    const fallbackTimer = window.setInterval(async () => {
-      if (cancelled || socketReadyRef.current || activeRoomRef.current?.id !== roomId) return;
-      const { data } = await supabase
-        .from("rooms")
-        .select("id, is_live")
-        .eq("id", roomId)
-        .maybeSingle();
-      if (!cancelled && data && (data as { is_live?: boolean }).is_live === false) {
-        teardownSpace();
-        window.dispatchEvent(new CustomEvent("continua:room-ended", { detail: { roomId } }));
-        window.dispatchEvent(new Event("continua:rooms-changed"));
-        toast({
-          title: "Live Space ended",
-          description: "The host has ended this Live Audio Space.",
-        });
-      }
-    }, 12_000);
-
     return () => {
       cancelled = true;
-      window.clearInterval(fallbackTimer);
+      if (httpPollTimer != null) window.clearTimeout(httpPollTimer);
       closeSpaceSocket();
     };
   }, [
@@ -509,6 +665,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     activeRoom,
     closeSpaceSocket,
     playRemoteAudioChunk,
+    sendSocket,
     stopLocalAudio,
     teardownSpace,
     toast,
@@ -517,23 +674,21 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
   const joinSpace = useCallback(
     async (room: Room) => {
       if (!userId) return;
-      // Unlock Web Audio playback synchronously inside the user's tap gesture
       unlockAudio();
 
-      // Already inside this exact Space? Just re-expand without interrupting audio!
       if (activeRoomRef.current?.id === room.id) {
         setExpanded(true);
         return;
       }
 
-      // Switching from a different Space? Cleanly leave the previous one first.
       if (activeRoomRef.current) {
         const prevId = activeRoomRef.current.id;
-        sendSocket({ action: "space_leave", roomId: prevId });
+        if (!sendSocket({ action: "space_leave", roomId: prevId })) {
+          void callSpaceHttp(`${prevId}/leave`);
+        }
         teardownSpace();
       }
 
-      // Optimistic initial participant entry until server space_state arrives (<100ms)
       setParticipants([
         {
           id: `${room.id}:${userId}`,
@@ -565,7 +720,9 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
 
     if (micEnabledRef.current) {
       stopLocalAudio();
-      sendSocket({ action: "space_mic", roomId, muted: true });
+      if (!sendSocket({ action: "space_mic", roomId, muted: true })) {
+        void callSpaceHttp(`${roomId}/mic`, { muted: true });
+      }
       return;
     }
 
@@ -600,26 +757,26 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       captureCtxRef.current = captureCtx;
 
       const source = captureCtx.createMediaStreamSource(stream);
-      // ScriptProcessorNode (4096 samples) is universally supported on iOS Safari, Android Chrome, and Desktop without blob: worklet CSP issues
       const processor = captureCtx.createScriptProcessor(4096, 1, 1);
       const zeroGain = captureCtx.createGain();
       zeroGain.gain.value = 0;
 
       captureBufferRef.current = [];
       captureSampleCountRef.current = 0;
-      const targetChunkSamples = Math.round(captureCtx.sampleRate * 0.25); // ~250ms per voice frame
 
       processor.onaudioprocess = (event) => {
         if (!micEnabledRef.current) return;
         const input = event.inputBuffer.getChannelData(0);
         if (!input || input.length === 0) return;
 
-        // Copy channel data because Web Audio reuses input buffers across callbacks
         const copy = new Float32Array(input.length);
         copy.set(input);
         captureBufferRef.current.push(copy);
         captureSampleCountRef.current += copy.length;
 
+        // Send 250ms chunks over WebSocket, or 850ms chunks when using HTTP fallback
+        const chunkSeconds = socketReadyRef.current ? 0.25 : 0.85;
+        const targetChunkSamples = Math.round(captureCtx.sampleRate * chunkSeconds);
         if (captureSampleCountRef.current < targetChunkSamples) return;
 
         const merged = new Float32Array(captureSampleCountRef.current);
@@ -638,8 +795,8 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
         );
         const { base64, level } = encodeMuLawBase64(downsampled);
         setMicLevel(level);
+        audioSeqRef.current += 1;
 
-        // Send wideband voice frame over authenticated Space WebSocket
         const ws = socketRef.current;
         if (
           ws &&
@@ -647,7 +804,6 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
           socketReadyRef.current &&
           ws.bufferedAmount < 64 * 1024
         ) {
-          audioSeqRef.current += 1;
           ws.send(
             JSON.stringify({
               action: "space_audio",
@@ -658,6 +814,13 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
               data: base64,
             }),
           );
+        } else {
+          pendingHttpAudioRef.current = {
+            seq: audioSeqRef.current,
+            sampleRate: SPACE_AUDIO_SAMPLE_RATE,
+            level,
+            data: base64,
+          };
         }
       };
 
@@ -668,7 +831,9 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
 
       micEnabledRef.current = true;
       setMicEnabled(true);
-      sendSocket({ action: "space_mic", roomId, muted: false });
+      if (!sendSocket({ action: "space_mic", roomId, muted: false })) {
+        await callSpaceHttp(`${roomId}/mic`, { muted: false });
+      }
     } catch {
       stopLocalAudio();
       toast({
@@ -683,7 +848,9 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     if (!roomId || !userId || canSpeak) return;
     unlockAudio();
     const nextRaised = !handRaised;
-    sendSocket({ action: "space_hand", roomId, raised: nextRaised });
+    if (!sendSocket({ action: "space_hand", roomId, raised: nextRaised })) {
+      await callSpaceHttp(`${roomId}/hand`, { raised: nextRaised });
+    }
     setParticipants((prev) =>
       prev.map((p) => (p.user_id === userId ? { ...p, handRaised: nextRaised } : p)),
     );
@@ -696,7 +863,9 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
   const promoteSpeaker = useCallback(
     async (targetUserId: string) => {
       if (!roomId || !userId || !isHost) return;
-      sendSocket({ action: "space_role", roomId, targetUserId, role: "speaker" });
+      if (!sendSocket({ action: "space_role", roomId, targetUserId, role: "speaker" })) {
+        await callSpaceHttp(`${roomId}/role`, { targetUserId, role: "speaker" });
+      }
       setParticipants((prev) =>
         prev.map((p) =>
           p.user_id === targetUserId ? { ...p, role: "speaker", handRaised: false } : p,
@@ -710,7 +879,9 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
   const demoteSpeaker = useCallback(
     async (targetUserId: string) => {
       if (!roomId || !userId || !isHost) return;
-      sendSocket({ action: "space_role", roomId, targetUserId, role: "listener" });
+      if (!sendSocket({ action: "space_role", roomId, targetUserId, role: "listener" })) {
+        await callSpaceHttp(`${roomId}/role`, { targetUserId, role: "listener" });
+      }
       setParticipants((prev) =>
         prev.map((p) =>
           p.user_id === targetUserId ? { ...p, role: "listener", micLive: false } : p,
@@ -726,7 +897,9 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       unlockAudio();
       reactionSeqRef.current += 1;
       setFloatingEmoji({ id: `local-${reactionSeqRef.current}`, emoji, who: userId });
-      sendSocket({ action: "space_react", roomId, emoji });
+      if (!sendSocket({ action: "space_react", roomId, emoji })) {
+        void callSpaceHttp(`${roomId}/react`, { emoji });
+      }
     },
     [roomId, userId, unlockAudio, sendSocket],
   );
@@ -738,9 +911,13 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (micEnabledRef.current) {
-      sendSocket({ action: "space_mic", roomId: currentRoom.id, muted: true });
+      if (!sendSocket({ action: "space_mic", roomId: currentRoom.id, muted: true })) {
+        void callSpaceHttp(`${currentRoom.id}/mic`, { muted: true });
+      }
     }
-    sendSocket({ action: "space_leave", roomId: currentRoom.id });
+    if (!sendSocket({ action: "space_leave", roomId: currentRoom.id })) {
+      await callSpaceHttp(`${currentRoom.id}/leave`);
+    }
     teardownSpace();
     await supabase
       .from("room_members")
@@ -757,15 +934,16 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       teardownSpace();
       return;
     }
-    // 1. Broadcast immediate space_end to all connected listeners via Space hub
     sendSocket({ action: "space_end", roomId: currentRoom.id });
-    // 2. Also update Postgres rooms.is_live = false directly as defense-in-depth
-    const { error } = await supabase
-      .from("rooms")
-      .update({ is_live: false })
-      .eq("id", currentRoom.id)
-      .eq("creator_id", userId);
-    if (error) {
+    const [httpRes, dbRes] = await Promise.all([
+      callSpaceHttp(`${currentRoom.id}/end`),
+      supabase
+        .from("rooms")
+        .update({ is_live: false })
+        .eq("id", currentRoom.id)
+        .eq("creator_id", userId),
+    ]);
+    if (!httpRes.ok && dbRes.error) {
       toast({
         title: "Could not end Space",
         description: "Please check your connection and try again.",

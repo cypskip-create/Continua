@@ -2,10 +2,13 @@ import { compileDataRequest, executeDataRequest } from "../data/browserData.js";
 
 const UUID_RE = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const ALLOWED_SAMPLE_RATES = new Set([8000, 16000, 24000]);
-const MAX_AUDIO_DATA_CHARS = 24576;
+const MAX_AUDIO_DATA_CHARS = 32768;
 const MAX_BUFFERED_AUDIO_BYTES = 256 * 1024;
 const DISCONNECT_GRACE_MS = 6000;
+const HTTP_PRESENCE_TTL_MS = 18_000;
 const ENDED_TTL_MS = 10 * 60 * 1000;
+const MAX_AUDIO_RING = 40;
+const MAX_EVENT_RING = 50;
 
 function isUuid(value) {
   return typeof value === "string" && UUID_RE.test(value);
@@ -47,7 +50,6 @@ export async function defaultReadRoomAccess({ database, claims, roomId, userId }
   const room = rooms[0] ?? null;
   if (!room) return null;
   const role = room.creator_id === userId ? "host" : "member";
-  // Persist room membership with a valid DB role so member_count stays accurate.
   await runAuthedQuery(
     database,
     claims,
@@ -85,18 +87,19 @@ export async function defaultRemoveRoomMember({ database, claims, roomId, userId
 }
 
 /**
- * In-memory real-time coordinator and wideband voice audio relay for Continua
- * Live Audio Spaces. Rides on the existing authenticated `/api/v1/events`
- * WebSocket transport so Spaces use zero Postgres polling and zero extra HTTP
- * requests while active.
+ * Shared in-memory coordinator and wideband voice audio relay for Continua
+ * Live Audio Spaces. Serves BOTH real-time WebSocket (`/api/v1/events`) AND
+ * HTTP JSON fallback (`/api/v1/spaces/*`) against the exact same Space state so
+ * participants on either transport interact and hear each other seamlessly.
  */
 export function createLiveSpaceHub({
   readRoomAccess = defaultReadRoomAccess,
   markRoomEnded = defaultMarkRoomEnded,
   removeRoomMember = defaultRemoveRoomMember,
   disconnectGraceMs = DISCONNECT_GRACE_MS,
+  httpPresenceTtlMs = HTTP_PRESENCE_TTL_MS,
 } = {}) {
-  /** @type {Map<string, { roomId: string, hostId: string, participants: Map<string, any> }>} */
+  /** @type {Map<string, any>} */
   const spaces = new Map();
   /** @type {Map<string, number>} */
   const endedSpaces = new Map();
@@ -108,6 +111,24 @@ export function createLiveSpaceHub({
     for (const [id, endedAt] of endedSpaces) {
       if (endedAt < cutoff) endedSpaces.delete(id);
     }
+  }
+
+  function pruneStaleHttpParticipants(space) {
+    const cutoff = Date.now() - httpPresenceTtlMs;
+    let changed = false;
+    for (const [uid, p] of space.participants) {
+      if (p.sockets.size === 0 && p.lastHttpSeen > 0 && p.lastHttpSeen < cutoff) {
+        if (p.leaveTimer) clearTimeout(p.leaveTimer);
+        space.participants.delete(uid);
+        changed = true;
+      }
+    }
+    if (space.participants.size === 0) {
+      spaces.delete(space.roomId);
+      return false;
+    }
+    if (changed) broadcastState(space);
+    return true;
   }
 
   function serializeParticipants(space) {
@@ -128,6 +149,16 @@ export function createLiveSpaceHub({
       return rank(a.role) - rank(b.role);
     });
     return list;
+  }
+
+  function pushSpaceEvent(space, event) {
+    space.eventSeq += 1;
+    const stamped = { ...event, seq: space.eventSeq };
+    space.eventRing.push(stamped);
+    if (space.eventRing.length > MAX_EVENT_RING) {
+      space.eventRing.splice(0, space.eventRing.length - MAX_EVENT_RING);
+    }
+    return stamped;
   }
 
   function broadcastState(space) {
@@ -202,27 +233,27 @@ export function createLiveSpaceHub({
     broadcastState(space);
   }
 
-  async function handleJoin({ socket, userId, claims, database, roomId }) {
+  async function joinParticipant({ socket = null, userId, claims, database, roomId }) {
     if (!isUuid(roomId)) {
-      sendJson(socket, { type: "space_error", roomId, message: "Invalid Space ID" });
-      return;
+      if (socket) sendJson(socket, { type: "space_error", roomId, message: "Invalid Space ID" });
+      return { error: "Invalid Space ID", status: 400 };
     }
     pruneEnded();
     if (endedSpaces.has(roomId)) {
-      sendJson(socket, { type: "space_ended", roomId, reason: "ended" });
-      return;
+      if (socket) sendJson(socket, { type: "space_ended", roomId, reason: "ended" });
+      return { ended: true, roomId };
     }
     const access = await readRoomAccess({ database, claims, roomId, userId });
     if (!access?.room) {
-      sendJson(socket, { type: "space_error", roomId, message: "Space not found or unavailable" });
-      return;
+      if (socket) sendJson(socket, { type: "space_error", roomId, message: "Space not found or unavailable" });
+      return { error: "Space not found or unavailable", status: 404 };
     }
     if (access.room.is_live === false) {
       endedSpaces.set(roomId, Date.now());
-      sendJson(socket, { type: "space_ended", roomId, reason: "ended" });
-      return;
+      if (socket) sendJson(socket, { type: "space_ended", roomId, reason: "ended" });
+      return { ended: true, roomId };
     }
-    if (socket.readyState !== 1) return;
+    if (socket && socket.readyState !== 1) return { closed: true };
 
     let space = spaces.get(roomId);
     if (!space) {
@@ -230,6 +261,10 @@ export function createLiveSpaceHub({
         roomId,
         hostId: access.room.creator_id,
         participants: new Map(),
+        audioSeq: 0,
+        audioRing: [],
+        eventSeq: 0,
+        eventRing: [],
       };
       spaces.set(roomId, space);
     }
@@ -243,6 +278,7 @@ export function createLiveSpaceHub({
         micLive: false,
         profile: access.profile,
         sockets: new Set(),
+        lastHttpSeen: socket ? 0 : Date.now(),
         leaveTimer: null,
       };
       space.participants.set(userId, participant);
@@ -253,22 +289,39 @@ export function createLiveSpaceHub({
       }
       if (access.profile) participant.profile = access.profile;
       if (userId === space.hostId) participant.role = "host";
+      if (!socket) participant.lastHttpSeen = Date.now();
     }
 
-    participant.sockets.add(socket);
-    trackSocket(socket, roomId);
+    if (socket) {
+      participant.sockets.add(socket);
+      trackSocket(socket, roomId);
+    }
     broadcastState(space);
+    return {
+      ended: false,
+      roomId: space.roomId,
+      hostId: space.hostId,
+      participants: serializeParticipants(space),
+      eventCursor: space.eventSeq,
+      audioCursor: space.audioSeq,
+    };
   }
 
-  async function handleLeave({ socket, userId, claims, database, roomId }) {
-    if (!isUuid(roomId)) return;
+  async function handleJoin({ socket, userId, claims, database, roomId }) {
+    return joinParticipant({ socket, userId, claims, database, roomId });
+  }
+
+  async function handleLeave({ socket = null, userId, claims, database, roomId }) {
+    if (!isUuid(roomId)) return { ok: true };
     const space = spaces.get(roomId);
     if (space) {
       const participant = space.participants.get(userId);
       if (participant) {
-        participant.sockets.delete(socket);
-        untrackSocket(socket, roomId);
-        if (participant.sockets.size === 0) {
+        if (socket) {
+          participant.sockets.delete(socket);
+          untrackSocket(socket, roomId);
+        }
+        if (!socket || participant.sockets.size === 0) {
           removeParticipantImmediate(roomId, userId);
         } else {
           broadcastState(space);
@@ -278,18 +331,18 @@ export function createLiveSpaceHub({
     if (database && claims) {
       await removeRoomMember({ database, claims, roomId, userId });
     }
+    return { ok: true };
   }
 
   async function handleEnd({ userId, claims, database, roomId }) {
-    if (!isUuid(roomId)) return;
+    if (!isUuid(roomId)) return { ended: false, status: 400 };
     const space = spaces.get(roomId);
-    // Verify host permission: either in-memory hostId matches or DB creator_id matches.
     let authorizedHost = space ? space.hostId === userId : false;
     if (!authorizedHost && database && claims) {
       const access = await readRoomAccess({ database, claims, roomId, userId }).catch(() => null);
       authorizedHost = Boolean(access?.room && access.room.creator_id === userId);
     }
-    if (!authorizedHost) return;
+    if (!authorizedHost) return { ended: false, status: 403 };
 
     endedSpaces.set(roomId, Date.now());
     if (space) {
@@ -316,63 +369,71 @@ export function createLiveSpaceHub({
     if (database && claims) {
       await markRoomEnded({ database, claims, roomId, userId }).catch(() => {});
     }
+    return { ended: true };
   }
 
   function handleMic({ userId, roomId, muted }) {
-    if (!isUuid(roomId)) return;
+    if (!isUuid(roomId)) return null;
     const space = spaces.get(roomId);
-    if (!space) return;
+    if (!space) return null;
     const participant = space.participants.get(userId);
-    if (!participant) return;
-    if (participant.role !== "host" && participant.role !== "speaker") return;
+    if (!participant) return null;
+    if (participant.role !== "host" && participant.role !== "speaker") return null;
     participant.micLive = muted === false;
+    participant.lastHttpSeen = participant.sockets.size === 0 ? Date.now() : participant.lastHttpSeen;
     broadcastState(space);
+    return { hostId: space.hostId, participants: serializeParticipants(space) };
   }
 
   function handleHand({ userId, roomId, raised }) {
-    if (!isUuid(roomId)) return;
+    if (!isUuid(roomId)) return null;
     const space = spaces.get(roomId);
-    if (!space) return;
+    if (!space) return null;
     const participant = space.participants.get(userId);
-    if (!participant || participant.role !== "listener") return;
+    if (!participant || participant.role !== "listener") return null;
     const nextRaised = Boolean(raised);
     participant.handRaised = nextRaised;
     broadcastState(space);
     if (nextRaised) {
-      sendToUser(space, space.hostId, {
+      const notice = {
         type: "space_hand_request",
         roomId,
+        to: space.hostId,
         userId,
         profile: participant.profile,
-      });
+      };
+      pushSpaceEvent(space, notice);
+      sendToUser(space, space.hostId, notice);
     }
+    return { hostId: space.hostId, participants: serializeParticipants(space) };
   }
 
   function handleRole({ userId, roomId, targetUserId, role }) {
-    if (!isUuid(roomId) || !isUuid(targetUserId)) return;
-    if (role !== "speaker" && role !== "listener") return;
+    if (!isUuid(roomId) || !isUuid(targetUserId)) return null;
+    if (role !== "speaker" && role !== "listener") return null;
     const space = spaces.get(roomId);
-    if (!space || space.hostId !== userId || targetUserId === space.hostId) return;
+    if (!space || space.hostId !== userId || targetUserId === space.hostId) return null;
     const target = space.participants.get(targetUserId);
-    if (!target) return;
+    if (!target) return null;
     target.role = role;
     target.handRaised = false;
     if (role === "listener") {
       target.micLive = false;
     }
     broadcastState(space);
-    sendToUser(space, targetUserId, {
-      type: "space_role_changed",
-      roomId,
-      role,
-    });
+    const notice = { type: "space_role_changed", roomId, to: targetUserId, role };
+    pushSpaceEvent(space, notice);
+    sendToUser(space, targetUserId, notice);
+    return { hostId: space.hostId, participants: serializeParticipants(space) };
   }
 
   function handleReact({ userId, roomId, emoji }) {
-    if (!isUuid(roomId) || typeof emoji !== "string" || !emoji || emoji.length > 8) return;
+    if (!isUuid(roomId) || typeof emoji !== "string" || !emoji || emoji.length > 8) return null;
     const space = spaces.get(roomId);
-    if (!space || !space.participants.has(userId)) return;
-    const encoded = JSON.stringify({ type: "space_react", roomId, from: userId, emoji });
+    if (!space || !space.participants.has(userId)) return null;
+    const payload = { type: "space_react", roomId, from: userId, emoji };
+    pushSpaceEvent(space, payload);
+    const encoded = JSON.stringify(payload);
     for (const p of space.participants.values()) {
       for (const sock of p.sockets) {
         if (sock.readyState === 1) {
@@ -384,29 +445,39 @@ export function createLiveSpaceHub({
         }
       }
     }
+    return { ok: true };
   }
 
   function handleAudio({ userId, roomId, seq, sampleRate, data, level }) {
-    if (!isUuid(roomId)) return;
-    if (typeof data !== "string" || data.length === 0 || data.length > MAX_AUDIO_DATA_CHARS) return;
+    if (!isUuid(roomId)) return false;
+    if (typeof data !== "string" || data.length === 0 || data.length > MAX_AUDIO_DATA_CHARS) return false;
     const rate = Number(sampleRate);
-    if (!ALLOWED_SAMPLE_RATES.has(rate)) return;
+    if (!ALLOWED_SAMPLE_RATES.has(rate)) return false;
     const space = spaces.get(roomId);
-    if (!space) return;
+    if (!space) return false;
     const sender = space.participants.get(userId);
-    if (!sender) return;
-    if ((sender.role !== "host" && sender.role !== "speaker") || !sender.micLive) return;
+    if (!sender) return false;
+    if ((sender.role !== "host" && sender.role !== "speaker") || !sender.micLive) return false;
 
-    const encoded = JSON.stringify({
+    space.audioSeq += 1;
+    const frame = {
       type: "space_audio",
       roomId,
       from: userId,
-      seq: Number.isFinite(Number(seq)) ? Number(seq) : 0,
+      seq: space.audioSeq,
+      clientSeq: Number.isFinite(Number(seq)) ? Number(seq) : 0,
       sampleRate: rate,
       level: Number.isFinite(Number(level)) ? Math.max(0, Math.min(100, Math.round(Number(level)))) : 0,
       data,
-    });
+    };
 
+    // Retain short audio ring so HTTP fallback listeners also hear live audio!
+    space.audioRing.push(frame);
+    if (space.audioRing.length > MAX_AUDIO_RING) {
+      space.audioRing.splice(0, space.audioRing.length - MAX_AUDIO_RING);
+    }
+
+    const encoded = JSON.stringify(frame);
     for (const participant of space.participants.values()) {
       if (participant.userId === userId) continue;
       for (const sock of participant.sockets) {
@@ -419,6 +490,68 @@ export function createLiveSpaceHub({
         }
       }
     }
+    return true;
+  }
+
+  async function handleHttpSync({
+    userId,
+    claims,
+    database,
+    roomId,
+    sinceEventSeq = 0,
+    sinceAudioSeq = 0,
+    outgoingAudio = null,
+  }) {
+    if (!isUuid(roomId)) return { error: "Invalid Space ID", status: 400 };
+    pruneEnded();
+    if (endedSpaces.has(roomId)) {
+      return { ended: true, roomId };
+    }
+    let space = spaces.get(roomId);
+    if (!space || !space.participants.has(userId)) {
+      const joined = await joinParticipant({ socket: null, userId, claims, database, roomId });
+      if (joined.ended || joined.error) return joined;
+      space = spaces.get(roomId);
+    }
+    if (!space) return { ended: true, roomId };
+    const self = space.participants.get(userId);
+    if (self) self.lastHttpSeen = Date.now();
+
+    if (outgoingAudio && typeof outgoingAudio === "object") {
+      handleAudio({
+        userId,
+        roomId,
+        seq: outgoingAudio.seq,
+        sampleRate: outgoingAudio.sampleRate,
+        data: outgoingAudio.data,
+        level: outgoingAudio.level,
+      });
+    }
+
+    if (!pruneStaleHttpParticipants(space)) {
+      return { ended: true, roomId };
+    }
+
+    const evSince = Number.isFinite(Number(sinceEventSeq)) ? Number(sinceEventSeq) : 0;
+    const auSince = Number.isFinite(Number(sinceAudioSeq)) ? Number(sinceAudioSeq) : 0;
+
+    const events = space.eventRing.filter(
+      (ev) => ev.seq > evSince && (!ev.to || ev.to === userId),
+    );
+    const audioFrames = space.audioRing.filter(
+      (f) => f.seq > auSince && f.from !== userId,
+    );
+
+    return {
+      ended: false,
+      roomId: space.roomId,
+      hostId: space.hostId,
+      participants: serializeParticipants(space),
+      events,
+      audioFrames,
+      eventCursor: space.eventSeq,
+      audioCursor: space.audioSeq,
+    };
   }
 
   function handleDisconnect(socket, userId) {
@@ -432,15 +565,18 @@ export function createLiveSpaceHub({
       const participant = space.participants.get(userId);
       if (!participant) continue;
       participant.sockets.delete(socket);
-      if (participant.sockets.size === 0) {
-        // Keep brief grace window so mobile Wi-Fi/cellular switches reconnect cleanly.
+      const hasHttpPresence =
+        participant.lastHttpSeen > 0 && Date.now() - participant.lastHttpSeen < httpPresenceTtlMs;
+      if (participant.sockets.size === 0 && !hasHttpPresence) {
         participant.micLive = false;
         broadcastState(space);
         if (participant.leaveTimer) clearTimeout(participant.leaveTimer);
         participant.leaveTimer = setTimeout(() => {
           const currentSpace = spaces.get(roomId);
           const current = currentSpace?.participants.get(userId);
-          if (current && current.sockets.size === 0) {
+          const activeHttp =
+            current && current.lastHttpSeen > 0 && Date.now() - current.lastHttpSeen < httpPresenceTtlMs;
+          if (current && current.sockets.size === 0 && !activeHttp) {
             removeParticipantImmediate(roomId, userId);
           }
         }, disconnectGraceMs);
@@ -477,8 +613,11 @@ export function createLiveSpaceHub({
     handleRole,
     handleReact,
     handleAudio,
+    handleHttpSync,
     handleDisconnect,
     canSendAudio,
     stop,
   };
 }
+
+export const sharedLiveSpaceHub = createLiveSpaceHub();

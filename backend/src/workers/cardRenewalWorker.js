@@ -100,4 +100,4 @@ await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`billing
                     return { reference, initiate: true, renewal: r, amount };
  });
 }
-export function startCardRenewalWorker() { return cron.schedule('*/10 * * * *', () => { void runCardRenewals().catch(() => logger.warn('Card renewal worker unavailable')); }); }
+export function startCardRenewalWorker() { return cron.schedule('0 */2 * * *', () => { void runCardRenewals().catch(() => logger.warn('Card renewal worker unavailable')); }); }
