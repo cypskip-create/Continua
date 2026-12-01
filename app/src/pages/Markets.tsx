@@ -5,14 +5,19 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
+  CalendarDays,
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
+  Cpu,
   Filter,
+  Flame,
   GitCompare,
   Landmark,
   Layers,
+  Percent,
   RefreshCw,
+  TrendingUp,
 } from "lucide-react";
 import { TopBar } from "@/components/shared/TopBar";
 import { Button } from "@/components/ui/button";
@@ -44,19 +49,30 @@ import { BondHistory } from "@/components/markets/BondHistory";
 import "./markets.css";
 
 const sections = [
-  ["ipos", "IPOs"],
   ["movers", "Market Movers"],
+  ["themes", "Investment Themes"],
+  ["dividends", "Dividend Rankings"],
   ["earnings", "Earnings"],
   ["earnings-beat", "Earnings Beat"],
   ["economic", "Economic Calendar"],
-  ["themes", "Investment Themes"],
-  ["dividends", "Dividend Rankings"],
   ["dividend-calendar", "Dividend Calendar"],
   ["heatmap", "Heat Map"],
+  ["ipos", "IPOs"],
   ["trend", "Trend Projection"],
   ["industry", "Industry Chain"],
   ["monitor", "Market Monitor"],
   ["macro", "Macroeconomic Data"],
+] as const;
+
+const MARKET_TOOLS = [
+  { label: "Screener", to: "/screener", icon: Filter },
+  { label: "Heat Map", to: "/markets/heatmap", icon: Flame },
+  { label: "Earnings", to: "/markets/earnings", icon: TrendingUp },
+  { label: "Dividends", to: "/markets/dividend-calendar", icon: Percent },
+  { label: "Economic", to: "/markets/economic", icon: CalendarDays },
+  { label: "Themes", to: "/markets/themes", icon: Layers },
+  { label: "Compare", to: "/compare", icon: GitCompare },
+  { label: "Engine", to: "/engine", icon: Cpu },
 ] as const;
 const fmt = (n: number | null | undefined, digits = 2) =>
   n == null || !Number.isFinite(n)
@@ -223,9 +239,11 @@ export default function Markets() {
     .sort((a, b) =>
       ranking === "Most Active"
         ? b.volume - a.volume
-        : ranking === "Top Losers"
-          ? a.changePercent - b.changePercent
-          : b.changePercent - a.changePercent,
+        : ranking === "Turnover"
+          ? b.volume * b.lastPrice - a.volume * a.lastPrice
+          : ranking === "Top Losers"
+            ? a.changePercent - b.changePercent
+            : b.changePercent - a.changePercent,
     );
   const themes = investmentThemes
     .map((t) => {
@@ -425,7 +443,7 @@ export default function Markets() {
       return (
         <>
           <Choices
-            values={["Top Gainers", "Top Losers", "Most Active"]}
+            values={["Top Gainers", "Top Losers", "Most Active", "Turnover"]}
             value={ranking}
             onChange={setRanking}
           />
@@ -1060,15 +1078,25 @@ export default function Markets() {
                 <RefreshCw className="h-4 w-4" />
               </Button>
             </div>
-            <div className="market-tool-rail" data-surface="soft">
-              <Button variant="outline" onClick={() => navigate("/screener")}>
-                <Filter className="h-4 w-4 mr-2" />
-                Screener
-              </Button>
-              <Button variant="outline" onClick={() => navigate("/compare")}>
-                <GitCompare className="h-4 w-4 mr-2" />
-                Compare
-              </Button>
+            <div className="grid grid-cols-4 gap-x-1 gap-y-2 border-y border-border/60 py-3 my-2">
+              {MARKET_TOOLS.map((tool) => {
+                const Icon = tool.icon;
+                return (
+                  <button
+                    key={tool.to}
+                    type="button"
+                    onClick={() => navigate(tool.to)}
+                    className="flex flex-col items-center justify-center gap-1.5 rounded-lg py-1.5 text-center transition-colors hover:bg-primary/10 active:bg-primary/15"
+                  >
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/12 text-primary">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="text-[0.6875rem] font-semibold leading-none text-foreground/90">
+                      {tool.label}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             {tab === "All Stocks" ? (
               <AllStocksList search={search} />

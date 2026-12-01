@@ -182,7 +182,7 @@ export default function Engine() {
     instruments[0]?.symbol ||
     "KCB"
   ).toUpperCase();
-  const [goal, setGoal] = useState("Balanced");
+  const [goalDraft, setGoalDraft] = useState<{ base: string; value: string } | null>(null);
   const [toolSearch,setToolSearch]=useState('');
   const tool = toolFromParam(params.get("tool"));
   const rememberedTools = useRef<Record<string, Tool>>({});
@@ -224,9 +224,12 @@ export default function Engine() {
     save: savePreferences,
     query: preferencesQuery,
   } = useEnginePreferences();
-  useEffect(() => {
-    setGoal(researchPreferences.goal);
-  }, [researchPreferences.goal]);
+  const goal =
+    goalDraft && goalDraft.base === researchPreferences.goal
+      ? goalDraft.value
+      : researchPreferences.goal;
+  const setGoal = (value: string) =>
+    setGoalDraft({ base: researchPreferences.goal, value });
   const lastVisit = useRef("");
   useEffect(() => {
     const key = user?.id + ":" + exchange + ":" + symbol;

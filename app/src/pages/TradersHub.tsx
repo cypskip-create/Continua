@@ -2,11 +2,10 @@ import {EditorialIllustration} from '@/components/shared/EditorialIllustration';
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { Search, X, Bell, Feather, Users, Flame, MessageSquare, Hash, Building2, TrendingUp, ChevronDown, Newspaper, Check } from "lucide-react";
+import { Search, X, Bell, Feather, Users, Flame, MessageSquare, Hash, Building2, TrendingUp, Newspaper, Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { usePosts, Post } from "@/hooks/usePosts";
@@ -25,7 +24,7 @@ import { MediaFeed } from "@/components/social/MediaFeed";
 import { supabase } from "@/integrations/continua/browserClient";
 import { atHandle, getInitials } from "@/lib/handle";
 import { CommunityReaction } from "@/components/social/CommunityReactionButton";
-import { useLivePortfolioQuotes } from "@/hooks/useLiveQuotes";
+import { useLivePortfolioQuotes, useLiveQuotes } from "@/hooks/useLiveQuotes";
 import { shareLink } from "@/lib/share";
 import {useInstruments} from '@/hooks/useInstruments';
 
@@ -66,22 +65,63 @@ export default function TradersHub() {
   const { notifications } = useNotifications();
   const { toast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<Tab>(() => {
-    const t = searchParams.get("tab");
-    return t === "media" || t === "following" || t === "trending" ? (t as Tab) : "for-you";
+  const requestedTab = searchParams.get("tab");
+  const activeTab: Tab =
+    requestedTab === "media" ||
+    requestedTab === "following" ||
+    requestedTab === "trending"
+      ? requestedTab
+      : "for-you";
+  const [feedFilter, setFeedFilter] = useState<"all" | "original" | "tickers" | "saved">("all");
+  const urlSearchParam = searchParams.get("search") || "";
+  const urlTickerParam = searchParams.get("ticker") || "";
+  const urlComposeParam = searchParams.get("compose") === "true";
+  const urlAttachPortfolioParam = searchParams.get("attachPortfolio") === "true";
+  const [searchDraft, setSearchDraft] = useState<{ base: string; value: string }>(() => ({
+    base: `${urlSearchParam}|${urlTickerParam}|${urlComposeParam}`,
+    value: urlSearchParam || (!urlComposeParam && urlTickerParam ? `$${urlTickerParam.toUpperCase()}` : ""),
+  }));
+  const urlSearchBase = `${urlSearchParam}|${urlTickerParam}|${urlComposeParam}`;
+  const searchQuery =
+    searchDraft.base === urlSearchBase
+      ? searchDraft.value
+      : urlSearchParam || (!urlComposeParam && urlTickerParam ? `$${urlTickerParam.toUpperCase()}` : "");
+  const setSearchQuery = useCallback(
+    (value: string) => setSearchDraft({ base: urlSearchBase, value }),
+    [urlSearchBase],
+  );
+  const [peopleList, setPeople] = useState<PeopleResult[]>([]);
+  const [peopleQueryKey, setPeopleQueryKey] = useState("");
+  const [peopleStatusState, setPeopleStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [composeState, setComposeState] = useState<{
+    open: boolean;
+    prefill: string;
+    preset?: { hideAmounts: boolean; hideGains: boolean; topHoldingsOnly: boolean; showDayChange: boolean };
+  }>(() => {
+    if (urlComposeParam && urlTickerParam) {
+      return { open: true, prefill: `$${urlTickerParam.toUpperCase()} ` };
+    }
+    if (urlComposeParam && urlAttachPortfolioParam) {
+      return {
+        open: true,
+        prefill: "",
+        preset: {
+          hideAmounts: searchParams.get("hideAmounts") === "true",
+          hideGains: searchParams.get("hideGains") === "true",
+          topHoldingsOnly: searchParams.get("topOnly") === "true",
+          showDayChange: searchParams.get("dayChange") !== "false",
+        },
+      };
+    }
+    return { open: false, prefill: "" };
   });
-  // Remembers which feed tab (For You / Following / Trending) to return to
-  // when the person switches away from Media and back.
-  const [lastFeedTab, setLastFeedTab] = useState<FeedTab>(() => {
-    const t = searchParams.get("tab");
-    return t === "following" || t === "trending" ? t : "for-you";
-  });
-  const [searchQuery, setSearchQuery] = useState(searchParams.get("search") || "");
-  const [people, setPeople] = useState<PeopleResult[]>([]);
-  const [peopleStatus,setPeopleStatus]=useState<'idle'|'loading'|'ready'|'error'>('idle');
-  const [composeOpen, setComposeOpen] = useState(false);
-  const [prefillContent, setPrefillContent] = useState("");
-  const [sharePreset, setSharePreset] = useState<{ hideAmounts: boolean; hideGains: boolean; topHoldingsOnly: boolean; showDayChange: boolean } | undefined>();
+  const composeOpen = composeState.open;
+  const prefillContent = composeState.prefill;
+  const sharePreset = composeState.preset;
+  const setComposeOpen = (open: boolean) => setComposeState((prev) => ({ ...prev, open }));
+  const setPrefillContent = (prefill: string) => setComposeState((prev) => ({ ...prev, prefill }));
+  const setSharePreset = (preset: { hideAmounts: boolean; hideGains: boolean; topHoldingsOnly: boolean; showDayChange: boolean } | undefined) =>
+    setComposeState((prev) => ({ ...prev, preset }));
   const [editing, setEditing] = useState<Post | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [disclaimerDone, setDisclaimerDone] = useState(() => {
@@ -96,47 +136,47 @@ export default function TradersHub() {
   );
 
   useEffect(() => {
-    const requestedTab = searchParams.get("tab");
-    const nextTab: Tab = requestedTab === "media" || requestedTab === "following" || requestedTab === "trending" ? requestedTab : "for-you";
-    setActiveTab(nextTab);
-    if (isFeedTab(nextTab)) setLastFeedTab(nextTab);
-    const urlSearch = searchParams.get("search");
-    if (urlSearch) setSearchQuery(urlSearch);
-    const ticker = searchParams.get("ticker");
-    if (searchParams.get("compose") === "true" && ticker) {
-      setComposeOpen(true);
-      setPrefillContent(`$${ticker.toUpperCase()} `);
-    } else if (searchParams.get("compose") === "true" && searchParams.get("attachPortfolio") === "true") {
-      setComposeOpen(true);
-      setSharePreset({
-        hideAmounts: searchParams.get("hideAmounts") === "true",
-        hideGains: searchParams.get("hideGains") === "true",
-        topHoldingsOnly: searchParams.get("topOnly") === "true",
-        showDayChange: searchParams.get("dayChange") !== "false",
-      });
-    } else if (ticker) {
-      setSearchQuery(`$${ticker.toUpperCase()}`);
-    }
     const postId = searchParams.get("post");
     if (postId) navigate(`/traders-hub/post/${postId}`, { replace: true });
   }, [searchParams, navigate]);
 
   // People search — users by name or handle
+  const normalizedPeopleQuery = useMemo(
+    // eslint-disable-next-line no-useless-escape
+    () => searchQuery.trim().replace(/^@/, "").replace(/[^\p{L}\p{N} _\-]/gu, "").slice(0, 80),
+    [searchQuery],
+  );
+
   useEffect(() => {
-    const q = searchQuery.trim().replace(/^@/, "").replace(/[^\p{L}\p{N} _\-]/gu,'').slice(0,80);
-    if (!q) { setPeople([]);setPeopleStatus('idle'); return; }
-    setPeopleStatus('loading');
+    if (!normalizedPeopleQuery) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const { data,error } = await supabase
+      const { data, error } = await supabase
         .from("profiles_public")
         .select("user_id, full_name, handle, avatar_url, bio")
-        .or(`full_name.ilike.%${q}%,handle.ilike.%${q}%`)
-        .order('full_name').limit(30);
-      if (!cancelled){setPeople((data as PeopleResult[]) || []);setPeopleStatus(error?'error':'ready');}
+        .or(`full_name.ilike.%${normalizedPeopleQuery}%,handle.ilike.%${normalizedPeopleQuery}%`)
+        .order("full_name")
+        .limit(30);
+      if (!cancelled) {
+        setPeople((data as PeopleResult[]) || []);
+        setPeopleQueryKey(normalizedPeopleQuery);
+        setPeopleStatus(error ? "error" : "ready");
+      }
     }, 250);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [searchQuery]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [normalizedPeopleQuery]);
+
+  const people = normalizedPeopleQuery && peopleQueryKey === normalizedPeopleQuery
+    ? peopleList
+    : [];
+  const peopleStatus: "idle" | "loading" | "ready" | "error" = !normalizedPeopleQuery
+    ? "idle"
+    : peopleQueryKey === normalizedPeopleQuery
+      ? peopleStatusState
+      : "loading";
 
   const portfolioSymbols = useMemo(() => new Set(portfolio.map(h => h.symbol.toUpperCase())), [portfolio]);
   const watchlistSymbols = useMemo(() => new Set(watchlist.map(w => w.symbol.toUpperCase())), [watchlist]);
@@ -155,6 +195,24 @@ export default function TradersHub() {
     }));
     return [...counts.entries()].map(([symbol, count]) => ({ symbol, count })).sort((a, b) => b.count - a.count).slice(0, 12);
   }, [posts]);
+
+  const hotTopics = useMemo(() => {
+    const counts = new Map<string, number>();
+    posts.forEach((p) => {
+      const tags: string[] = p.content?.match(/#[A-Za-z0-9_]{2,28}/g) ?? [];
+      tags.forEach((t) => {
+        const key = t.toLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+      });
+    });
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([tag, count]) => ({ tag, count }));
+  }, [posts]);
+
+  const trendingTickerSymbols = useMemo(() => trendingTickers.map((t) => t.symbol), [trendingTickers]);
+  const { quotes: trendingQuotes } = useLiveQuotes(trendingTickerSymbols);
 
   const { liveQuotes: livePortfolioQuotes } = useLivePortfolioQuotes(portfolio.map(h => h.symbol));
 
@@ -203,7 +261,7 @@ export default function TradersHub() {
   /** Feed ranking: portfolio, watchlist, reactions, saves, follows, engagement, recency. */
   const feed = useMemo(() => {
     const q = searchQuery.trim().toLowerCase().replace(/^[#$@]/, "");
-    let result = posts.filter(post => {
+    const result = posts.filter(post => {
       if (q) {
         const inContent = post.content.toLowerCase().includes(q);
         const inTicker = post.stock_mentions?.some(s => s.toLowerCase().includes(q));
@@ -212,6 +270,11 @@ export default function TradersHub() {
         if (!inContent && !inTicker && !inAuthor && !inCompany) return false;
       }
       if (activeTab === "following") return isFollowing(post.user_id);
+      return true;
+    }).filter(post => {
+      if (feedFilter === "original") return !post.quoted_post_id;
+      if (feedFilter === "tickers") return (post.stock_mentions?.length || 0) > 0;
+      if (feedFilter === "saved") return !!post.is_bookmarked;
       return true;
     });
 
@@ -256,7 +319,7 @@ export default function TradersHub() {
     }
 
     return result.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [posts, searchQuery, activeTab, isFollowing, portfolioSymbols, watchlistSymbols, reactedTopics, bookmarkedIds, user, profile?.interests,companyNames]);
+  }, [posts, searchQuery, activeTab, feedFilter, isFollowing, portfolioSymbols, watchlistSymbols, reactedTopics, bookmarkedIds, user, profile?.interests, companyNames]);
 
   // Merges into the current URL params instead of replacing them wholesale,
   // so switching tabs, searching, and the notification deep-link param
@@ -274,8 +337,6 @@ export default function TradersHub() {
   const clearSearch = () => { setSearchQuery(""); updateParams({ search: null }); };
 
   const handleTabChange = (tab: Tab) => {
-    setActiveTab(tab);
-    if (isFeedTab(tab)) setLastFeedTab(tab);
     updateParams({ tab: tab === "for-you" ? null : tab, article: null });
   };
 
@@ -304,12 +365,13 @@ export default function TradersHub() {
     else if (result.method === "failed") toast({ title: "Couldn't share this post", variant: "destructive" });
   };
 
-  const feedTabs: { id: FeedTab; label: string }[] = [
-    { id: "for-you", label: "For You" },
+  const navTabs: { id: Tab | "rooms"; label: string }[] = [
+    { id: "for-you", label: "Feed" },
     { id: "following", label: "Following" },
     { id: "trending", label: "Trending" },
+    { id: "media", label: "News" },
+    { id: "rooms", label: "Rooms" },
   ];
-  const currentFeedLabel = feedTabs.find(t => t.id === (isFeedTab(activeTab) ? activeTab : lastFeedTab))?.label;
 
   const searching = searchQuery.trim().length > 0;
   const q = searchQuery.trim().replace(/^[#$@]/, "").toUpperCase();
@@ -369,58 +431,95 @@ export default function TradersHub() {
           </button>
         </div>
 
-        {/* Compact top navigation — feed picker (dropdown) on the left, Media on the right */}
-        <div className="grid grid-cols-2 px-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+        {/* Horizontal Community Navigation Strip */}
+        <div role="tablist" aria-label="Community sections" className="flex items-center justify-between px-3 overflow-x-auto no-scrollbar">
+          {navTabs.map((tab) => {
+            const active = tab.id !== "rooms" && activeTab === tab.id;
+            return (
               <button
+                key={tab.id}
+                role="tab"
+                aria-selected={active}
                 data-small-target
-                className={`relative flex items-center justify-center gap-1 pb-2 pt-0.5 text-[0.875rem] transition-colors ${isFeedTab(activeTab) ? "font-bold text-foreground" : "text-muted-foreground"}`}
+                onClick={() => (tab.id === "rooms" ? navigate("/rooms") : handleTabChange(tab.id))}
+                className={`relative shrink-0 flex items-center gap-1 px-2.5 pb-2.5 pt-1 text-[0.8125rem] transition-colors ${
+                  active ? "font-bold text-primary" : "font-medium text-muted-foreground hover:text-foreground"
+                }`}
               >
-                {currentFeedLabel}
-                <ChevronDown className="h-3.5 w-3.5" />
-                {isFeedTab(activeTab) && <span className="absolute -bottom-px left-1/2 -translate-x-1/2 w-10 h-[3px] rounded-full bg-foreground" />}
+                {tab.id === "media" && <Newspaper className="h-3.5 w-3.5" />}
+                {tab.id === "rooms" && <MessageSquare className="h-3.5 w-3.5" />}
+                {tab.label}
+                {active && <span className="absolute bottom-0 left-2 right-2 h-[2.5px] rounded-full bg-primary" />}
               </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-44">
-              {feedTabs.map(tab => (
-                <DropdownMenuItem
-                  key={tab.id}
-                  onClick={() => handleTabChange(tab.id)}
-                  className="flex items-center justify-between text-[0.8125rem]"
-                >
-                  {tab.label}
-                  {activeTab === tab.id && <Check className="h-3.5 w-3.5 text-foreground" />}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <button
-            data-small-target
-            onClick={() => handleTabChange("media")}
-            className={`relative flex items-center justify-center gap-1.5 pb-2 pt-0.5 text-[0.875rem] transition-colors ${activeTab === "media" ? "font-bold text-foreground" : "text-muted-foreground"}`}
-          >
-            <Newspaper className="h-3.5 w-3.5" />
-            Media
-            {activeTab === "media" && <span className="absolute -bottom-px left-1/2 -translate-x-1/2 w-10 h-[3px] rounded-full bg-foreground" />}
-          </button>
+            );
+          })}
         </div>
       </header>
 
-      {/* Ticker rail */}
-      {!searching&&activeTab!=='media'&&<HubResearchTools posts={posts} watchlist={watchlist.map(w=>w.symbol)} onTicker={symbol=>setSearch(`$${symbol}`)} onCompose={draft=>{setPrefillContent(draft);setComposeOpen(true);}}/>}
-      {activeTab !== "media" && !searching && trendingTickers.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto no-scrollbar px-4 py-2 border-b border-border/40">
-          {trendingTickers.map(t => (
+      {/* Feed Filter Pills (All · Original · Tickers · Saved) */}
+      {activeTab !== "media" && !searching && (
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-4 py-2 border-b border-border/40" aria-label="Feed filters">
+          {([
+            ["all", "All"],
+            ["original", "Original"],
+            ["tickers", "With Tickers"],
+            ["saved", "Saved"],
+          ] as const).map(([id, label]) => (
             <button
-              key={t.symbol}
+              key={id}
+              type="button"
               data-small-target
-              onClick={() => setSearch(`$${t.symbol}`)}
-              className="shrink-0 flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-muted/50 text-[0.6875rem] font-semibold text-muted-foreground"
+              onClick={() => setFeedFilter(id)}
+              className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[0.6875rem] font-semibold transition-colors ${
+                feedFilter === id
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted/50 text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <span className="text-primary">${t.symbol}</span>
-              <span className="opacity-70 tabular-nums"><RollingNumber value={t.count} /></span>
+              {id === "saved" && <Bookmark className="h-3 w-3" />}
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Ticker & Hot Topics Rail */}
+      {!searching&&activeTab!=='media'&&<HubResearchTools posts={posts} watchlist={watchlist.map(w=>w.symbol)} onTicker={symbol=>setSearch(`$${symbol}`)} onCompose={draft=>{setPrefillContent(draft);setComposeOpen(true);}}/>}
+      {activeTab !== "media" && !searching && (trendingTickers.length > 0 || hotTopics.length > 0) && (
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-4 py-2 border-b border-border/40" aria-label="Hot topics and active tickers">
+          <span className="shrink-0 inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-primary">
+            <Flame className="h-3 w-3" /> Hot
+          </span>
+          {trendingTickers.map(t => {
+            const q = trendingQuotes[t.symbol];
+            const chg = q?.changePercent;
+            return (
+              <button
+                key={t.symbol}
+                data-small-target
+                onClick={() => setSearch(`$${t.symbol}`)}
+                className="shrink-0 flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-muted/50 text-[0.6875rem] font-semibold text-muted-foreground hover:bg-primary/12"
+              >
+                <span className="text-primary">${t.symbol}</span>
+                {chg != null && Number.isFinite(chg) ? (
+                  <span className={`tabular-nums ${chg >= 0 ? "text-bull" : "text-bear"}`}>
+                    {chg >= 0 ? "+" : ""}{chg.toFixed(1)}%
+                  </span>
+                ) : (
+                  <span className="opacity-70 tabular-nums"><RollingNumber value={t.count} /></span>
+                )}
+              </button>
+            );
+          })}
+          {hotTopics.map((topic) => (
+            <button
+              key={topic.tag}
+              data-small-target
+              onClick={() => setSearch(topic.tag)}
+              className="shrink-0 flex items-center gap-1 h-6 px-2.5 rounded-full bg-primary/10 text-[0.6875rem] font-semibold text-primary"
+            >
+              <Hash className="h-2.5 w-2.5" />
+              {topic.tag.slice(1)}
             </button>
           ))}
         </div>
@@ -439,7 +538,7 @@ export default function TradersHub() {
                   <Avatar className="h-7 w-7"><AvatarImage src={p.avatar_url || ""} /><AvatarFallback className="text-[0.625rem]">{getInitials(p.full_name)}</AvatarFallback></Avatar>
                   <div className="min-w-0">
                     <p className="text-[0.78125rem] font-bold truncate">{p.full_name || "Investor"}</p>
-                    <p className="text-[0.6875rem] text-muted-foreground truncate">{atHandle(p as any)}</p>
+                    <p className="text-[0.6875rem] text-muted-foreground truncate">{atHandle(p)}</p>
                   </div>
                 </button>
               ))}

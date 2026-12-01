@@ -1,4 +1,4 @@
-import { Card, CardContent } from "@/components/ui/card";
+import { useState } from "react";
 import { Calendar, Newspaper, ExternalLink, ChevronRight } from "lucide-react";
 import { formatTimestamp } from "@/lib/formatTimestamp";
 import { useQuery } from "@tanstack/react-query";
@@ -14,88 +14,163 @@ interface Props {
   sector: string;
   price: number;
   changePercent: string;
-  pe: string; eps: string; dividend: string;
+  pe: string;
+  eps: string;
+  dividend: string;
 }
 
-export function NewsEventsTab(props: Props) {
-  const { symbol } = props;
+type StockNewsSubTab = "all" | "headlines" | "filings";
+
+export function NewsEventsTab({ symbol }: Props) {
+  const [subTab, setSubTab] = useState<StockNewsSubTab>("all");
+
   const filingsQuery = useQuery({
     queryKey: ["continua", "announcements", symbol, "news-tab"],
-    queryFn: () => announcementsApi.getForSymbol(symbol, { limit: 8 }),
+    queryFn: () => announcementsApi.getForSymbol(symbol, { limit: 12 }),
     enabled: !!symbol,
     staleTime: 15 * 60_000,
   });
   const filings = filingsQuery.data ?? [];
   const { news, isLoading: newsLoading } = useSecurityNews(symbol);
 
+  const showHeadlines = subTab === "all" || subTab === "headlines";
+  const showFilings = subTab === "all" || subTab === "filings";
+
   return (
-    <div className="space-y-3">
-      <Card className="soft-card">
-        <CardContent className="p-4">
-          <div className="flex items-center gap-1.5 mb-2">
-            <h4 className="text-xs font-bold flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-primary" />Recent Company Filings</h4>
-            <InfoTip>Real NSE announcements bridged from Continua's scraper — not a predicted events calendar, since Continua doesn't have a reliable forward corporate-calendar source yet.</InfoTip>
+    <div className="space-y-4">
+      {/* Flat sub-tab strip */}
+      <div className="flex items-center gap-1.5 border-b border-border/60 pb-2.5">
+        {(
+          [
+            { id: "all", label: "All", count: news.length + filings.length },
+            { id: "headlines", label: "Headlines", count: news.length },
+            { id: "filings", label: "Filings", count: filings.length },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            data-small-target
+            onClick={() => setSubTab(tab.id)}
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[0.72rem] font-semibold transition-colors ${
+              subTab === tab.id
+                ? "bg-primary text-primary-foreground"
+                : "bg-muted/50 text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <span>{tab.label}</span>
+            <span className="text-[0.625rem] opacity-80 tabular-nums">
+              {tab.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {showHeadlines && (
+        <section>
+          <div className="flex items-center justify-between mb-1.5">
+            <div className="flex items-center gap-1.5">
+              <Newspaper className="h-3.5 w-3.5 text-primary" />
+              <h4 className="text-xs font-bold">Latest Headlines</h4>
+              <InfoTip>
+                Real headlines scraped from Kenyan business news feeds and
+                matched to {symbol} by ticker or company name.
+              </InfoTip>
+            </div>
+            <Link
+              to="/traders-hub?tab=media"
+              className="text-[0.6875rem] font-semibold text-primary"
+            >
+              All News
+            </Link>
           </div>
-          {filingsQuery.isLoading ? (
-            <p className="text-[0.6875rem] text-muted-foreground py-2">Loading…</p>
-          ) : filings.length === 0 ? (
-            <p className="text-[0.6875rem] text-muted-foreground py-2">No filings on file for {symbol} yet.</p>
+
+          {newsLoading ? (
+            <p className="py-5 text-center text-xs text-muted-foreground border-t border-border/50">
+              Loading headlines…
+            </p>
+          ) : news.length === 0 ? (
+            <p className="py-5 text-center text-xs text-muted-foreground border-t border-border/50">
+              No recent headlines matched to {symbol} yet.
+            </p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-border/60 border-t border-border/60">
+              {news.map((n) => (
+                <Link
+                  key={n.id}
+                  to={mediaStoryUrl(n.id)}
+                  className="flex items-start gap-3 py-3 transition-colors active:bg-muted/25"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-[0.65rem] mb-0.5">
+                      <span className="font-semibold text-primary">
+                        {n.sourceName}
+                      </span>
+                      <span className="text-muted-foreground/50">·</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {n.publishedAt
+                          ? formatTimestamp(n.publishedAt)
+                          : "Date unknown"}
+                      </span>
+                    </div>
+                    <p className="text-[0.8125rem] font-semibold leading-snug line-clamp-2 text-foreground">
+                      {n.headline}
+                    </p>
+                  </div>
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-1" />
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {showFilings && (
+        <section>
+          <div className="flex items-center gap-1.5 mb-1.5">
+            <Calendar className="h-3.5 w-3.5 text-primary" />
+            <h4 className="text-xs font-bold">NSE Filings &amp; Disclosures</h4>
+            <InfoTip>
+              Verified NSE company announcements collected by Continua&apos;s
+              scraper.
+            </InfoTip>
+          </div>
+
+          {filingsQuery.isLoading ? (
+            <p className="py-5 text-center text-xs text-muted-foreground border-t border-border/50">
+              Loading filings…
+            </p>
+          ) : filings.length === 0 ? (
+            <p className="py-5 text-center text-xs text-muted-foreground border-t border-border/50">
+              No NSE filings recorded for {symbol} yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-border/60 border-t border-border/60">
               {filings.map((f) => (
                 <a
                   key={f.id}
                   href={f.documentUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flat-section flex items-start gap-3 p-2 rounded-xl bg-muted/30"
+                  className="flex items-start gap-3 py-3 transition-colors active:bg-muted/25"
                 >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium line-clamp-2">{f.title}</p>
-                    <p className="text-[0.625rem] text-muted-foreground mt-0.5">{f.publishedAt ? formatTimestamp(f.publishedAt) : "Date unknown"}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[0.8125rem] font-medium leading-snug line-clamp-2 text-foreground">
+                      {f.title}
+                    </p>
+                    <p className="text-[0.65rem] tabular-nums text-muted-foreground mt-0.5">
+                      {f.publishedAt
+                        ? formatTimestamp(f.publishedAt)
+                        : "Date unknown"}
+                    </p>
                   </div>
-                  <ExternalLink className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
+                  <ExternalLink className="h-3.5 w-3.5 text-primary/70 shrink-0 mt-1" />
                 </a>
               ))}
             </div>
           )}
-        </CardContent>
-      </Card>
-
-      <div className="space-y-2">
-        <div className="flex items-center gap-1.5 px-1">
-          <h4 className="text-xs font-bold flex items-center gap-1.5"><Newspaper className="h-3.5 w-3.5 text-primary" />Latest Headlines</h4>
-          <InfoTip>Real headlines scraped from Kenyan business news feeds and matched to {symbol} by keyword — not a curated editorial feed, so coverage depends on what those feeds have published recently.</InfoTip>
-        </div>
-        {newsLoading ? (
-          <Card className="soft-card">
-            <CardContent className="p-4 text-center text-[0.6875rem] text-muted-foreground">Loading…</CardContent>
-          </Card>
-        ) : news.length === 0 ? (
-          <Card className="soft-card">
-            <CardContent className="p-4 text-center text-[0.6875rem] text-muted-foreground">
-              No recent headlines for {symbol} yet.
-            </CardContent>
-          </Card>
-        ) : (
-          news.map(n => (
-            <Link key={n.id} to={mediaStoryUrl(n.id)}>
-              <Card className="soft-card cursor-pointer active:opacity-70 transition-opacity">
-                <CardContent className="p-3 flex items-start gap-3">
-                  <div className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-muted text-muted-foreground">
-                    <Newspaper className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold line-clamp-2">{n.headline}</p>
-                    <p className="text-[0.625rem] text-muted-foreground mt-0.5">{n.sourceName} · {n.publishedAt ? formatTimestamp(n.publishedAt) : "Date unknown"}</p>
-                  </div>
-                  <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
-                </CardContent>
-              </Card>
-            </Link>
-          ))
-        )}
-      </div>
+        </section>
+      )}
     </div>
   );
 }

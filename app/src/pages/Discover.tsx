@@ -75,32 +75,35 @@ export default function Discover() {
   ];
 
   useEffect(() => {
-    fetchTopTraders();
+    let cancelled = false;
+    const fetchTopTraders = async () => {
+      const { data: profiles } = await supabase
+        .from('profiles_public')
+        .select('id, user_id, full_name, avatar_url')
+        .limit(10);
+
+      if (profiles && !cancelled) {
+        const tradersWithCounts = await Promise.all(
+          profiles.map(async (profile) => {
+            const { count } = await supabase
+              .from('posts')
+              .select('id', { count: 'exact', head: true })
+              .eq('user_id', profile.user_id);
+            return { ...profile, posts_count: count || 0 };
+          })
+        );
+        if (!cancelled) {
+          setTopTraders(
+            tradersWithCounts
+              .sort((a, b) => b.posts_count - a.posts_count)
+              .slice(0, 5)
+          );
+        }
+      }
+    };
+    void fetchTopTraders();
+    return () => { cancelled = true; };
   }, []);
-
-  const fetchTopTraders = async () => {
-    const { data: profiles } = await supabase
-      .from('profiles_public')
-      .select('id, user_id, full_name, avatar_url')
-      .limit(10);
-
-    if (profiles) {
-      const tradersWithCounts = await Promise.all(
-        profiles.map(async (profile) => {
-          const { count } = await supabase
-            .from('posts')
-            .select('id', { count: 'exact', head: true })
-            .eq('user_id', profile.user_id);
-          return { ...profile, posts_count: count || 0 };
-        })
-      );
-      setTopTraders(
-        tradersWithCounts
-          .sort((a, b) => b.posts_count - a.posts_count)
-          .slice(0, 5)
-      );
-    }
-  };
 
   const getFilteredPosts = () => {
     let filtered = [...posts];

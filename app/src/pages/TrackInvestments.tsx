@@ -37,6 +37,7 @@ import {
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ReturnsBreakdown } from "@/components/portfolio/ReturnsBreakdown";
 import { ReturnsContributors } from "@/components/portfolio/ReturnsContributors";
+import { PortfolioPnlDesk } from "@/components/portfolio/PortfolioPnlDesk";
 import { PortfolioValuations } from "@/components/portfolio/PortfolioValuations";
 import { DividendQuality } from "@/components/portfolio/DividendQuality";
 import { FullLock } from "@/components/portfolio/FullLock";
@@ -70,7 +71,8 @@ const ALLOC_COLORS = [
   fx.retail,
 ];
 
-type SortKey = "value" | "gain" | "name";
+type SortKey = "value" | "gain" | "day" | "name";
+type HoldingFilter = "all" | "gainers" | "losers";
 type PortfolioTab =
   | "holdings"
   | "returns"
@@ -101,7 +103,7 @@ export default function TrackInvestments() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>("value");
   const [sortAsc, setSortAsc] = useState(false);
-  const [chartPeriod, setChartPeriod] = useState("1M");
+  const [holdingFilter, setHoldingFilter] = useState<HoldingFilter>("all");
   const [chartMode, setChartMode] = useState<"value" | "performance">("value");
   const [allocationMode, setAllocationMode] = useState<"asset" | "sector">(
     "sector",
@@ -168,12 +170,27 @@ export default function TrackInvestments() {
         return sortAsc ? a.value - b.value : b.value - a.value;
       if (sortBy === "gain")
         return sortAsc ? a.gainPct - b.gainPct : b.gainPct - a.gainPct;
+      if (sortBy === "day")
+        return sortAsc
+          ? a.dayChangePct - b.dayChangePct
+          : b.dayChangePct - a.dayChangePct;
       return sortAsc
         ? a.symbol.localeCompare(b.symbol)
         : b.symbol.localeCompare(a.symbol);
     });
     return items;
   }, [portfolio, sortBy, sortAsc, stats.totalValue, liveQuotes]);
+
+  const filteredHoldings = useMemo(() => {
+    if (holdingFilter === "gainers") return holdings.filter((h) => h.gain >= 0);
+    if (holdingFilter === "losers") return holdings.filter((h) => h.gain < 0);
+    return holdings;
+  }, [holdings, holdingFilter]);
+
+  const profitableCount = useMemo(
+    () => holdings.filter((h) => h.gain >= 0).length,
+    [holdings],
+  );
 
   const sectorAlloc = useMemo(() => {
     const map: Record<string, number> = {};
@@ -368,7 +385,7 @@ export default function TrackInvestments() {
         </div>
       </nav>
       {loading && portfolio.length === 0 && (
-        <div className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+        <div className="px-4 py-2 border-b border-border/60 flex items-center gap-2 text-xs text-muted-foreground">
           <span className="h-3 w-3 animate-spin rounded-full border border-primary/30 border-t-primary" />{" "}
           Loading your holdings…
         </div>
@@ -405,10 +422,10 @@ export default function TrackInvestments() {
             </span>
             <span className="text-muted-foreground text-xs">Unrealized</span>
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-4 hairline-t pt-4">
+          <div className="mt-4 grid grid-cols-3 gap-3 hairline-t pt-4">
             <div>
               <p className="text-[0.625rem] text-muted-foreground uppercase tracking-wider">
-                Today
+                Today&apos;s P&amp;L
               </p>
               <p
                 className={`mt-0.5 text-sm font-semibold tabular ${stats.todayGain >= 0 ? "text-bull" : "text-bear"}`}
@@ -426,13 +443,13 @@ export default function TrackInvestments() {
             </div>
             <div>
               <p className="text-[0.625rem] text-muted-foreground uppercase tracking-wider">
-                Invested
+                Cost Basis
               </p>
               <p className="mt-0.5 text-sm font-semibold tabular">
                 {showBalance ? <RollingNumber value={`KES ${stats.totalCost.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`} /> : "••"}
               </p>
-              <p className="text-[0.625rem] text-muted-foreground">
-                <RollingNumber value={holdings.length} /> stocks
+              <p className="text-[0.625rem] text-muted-foreground tabular">
+                <RollingNumber value={profitableCount} />/{holdings.length} in profit
               </p>
             </div>
             <div>
@@ -747,6 +764,10 @@ export default function TrackInvestments() {
                   }))}
                   showValues={showBalance}
                 />
+                <PortfolioPnlDesk
+                  holdings={holdings}
+                  showValues={showBalance}
+                />
               </>
             )}
           </TabsContent>
@@ -921,20 +942,24 @@ export default function TrackInvestments() {
 
             {/* ── HOLDINGS ── */}
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <p className="section-eyebrow">Holdings · <RollingNumber value={holdings.length} /></p>
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <p className="section-eyebrow">
+                  Positions · <RollingNumber value={filteredHoldings.length} />
+                </p>
                 <div className="flex gap-1">
                   {(
                     [
-                      ["name", "A–Z"],
                       ["value", "Value"],
                       ["gain", "P/L"],
+                      ["day", "Day %"],
+                      ["name", "A–Z"],
                     ] as [SortKey, string][]
                   ).map(([key, label]) => (
                     <button
                       key={key}
+                      type="button"
                       data-small-target
-                      className={`text-[0.625rem] font-semibold px-2.5 h-6 rounded-full transition-colors ${sortBy === key ? "brand-active" : "text-muted-foreground"}`}
+                      className={`text-[0.625rem] font-semibold px-2 h-6 rounded-full transition-colors ${sortBy === key ? "brand-active" : "text-muted-foreground"}`}
                       onClick={() => toggleSort(key)}
                     >
                       {label}
@@ -942,6 +967,35 @@ export default function TrackInvestments() {
                   ))}
                 </div>
               </div>
+
+              {holdings.length > 0 && (
+                <div className="flex items-center gap-1.5 pb-2.5 border-b border-border/50 mb-2">
+                  {(
+                    [
+                      { id: "all", label: `All (${holdings.length})` },
+                      { id: "gainers", label: `Gainers (${profitableCount})` },
+                      {
+                        id: "losers",
+                        label: `Losers (${holdings.length - profitableCount})`,
+                      },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      data-small-target
+                      onClick={() => setHoldingFilter(f.id)}
+                      className={`h-6 rounded-full px-2.5 text-[0.65rem] font-semibold transition-colors ${
+                        holdingFilter === f.id
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted/50 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {holdings.length === 0 ? (
                 <div className="py-12 text-center">
@@ -951,10 +1005,23 @@ export default function TrackInvestments() {
                   </p>
                   {engine.error?<button type="button" className="underline text-primary" onClick={()=>void refetch()}>Retry holdings</button>:!portfolio.length?<AddInvestmentDialog />:null}
                 </div>
+              ) : filteredHoldings.length === 0 ? (
+                <div className="py-10 text-center">
+                  <p className="text-xs text-muted-foreground">
+                    No {holdingFilter} in your current positions.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setHoldingFilter("all")}
+                    className="mt-2 text-xs font-semibold text-primary underline"
+                  >
+                    Show all positions
+                  </button>
+                </div>
               ) : (
                 <>
                   <HoldingsList
-                    holdings={holdings}
+                    holdings={filteredHoldings}
                     showValues={showBalance}
                     onRemove={handleDelete}
                   />
