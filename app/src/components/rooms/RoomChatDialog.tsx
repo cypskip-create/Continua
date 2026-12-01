@@ -203,6 +203,21 @@ export function RoomChatDialog({ open, onOpenChange, room }: Props) {
 
   if (!room) return null;
 
+  const finishDrag = () => {
+    if (dragStartYRef.current == null) return;
+    const delta = dragDeltaYRef.current;
+    dragStartYRef.current = null;
+    dragDeltaYRef.current = 0;
+    if (delta < -28) {
+      setFullScreen(true);
+    } else if (delta > 32) {
+      if (fullScreen) setFullScreen(false);
+      else onOpenChange(false);
+    } else {
+      setFullScreen((prev) => !prev);
+    }
+  };
+
   return (
     <Dialog
       open={open}
@@ -213,40 +228,50 @@ export function RoomChatDialog({ open, onOpenChange, room }: Props) {
     >
       <DialogContent
         hideClose
+        fullScreen={fullScreen}
+        style={
+          fullScreen
+            ? {
+                paddingTop: "env(safe-area-inset-top, 0px)",
+                paddingBottom: "env(safe-area-inset-bottom, 0px)",
+              }
+            : undefined
+        }
         className={`p-0 flex flex-col overflow-hidden gap-0 transition-all duration-200 ${
           fullScreen
-            ? "w-screen max-w-none h-[100dvh] rounded-none border-0"
+            ? "inset-0 w-screen max-w-none h-[100dvh] max-h-[100dvh] rounded-none border-0"
             : "max-w-lg h-[82dvh] rounded-2xl"
         }`}
       >
-        {/* Draggable Full-Screen Handle Bar */}
+        {/* Draggable Full-Screen Handle Bar (Touch + Pointer) */}
         <div
           role="button"
           tabIndex={0}
-          aria-label={fullScreen ? "Exit full screen" : "Drag up for full screen"}
+          aria-label={fullScreen ? "Drag down to exit full screen" : "Drag up for full screen"}
           title={fullScreen ? "Drag down or tap to exit full screen" : "Drag up or tap for full screen"}
+          onTouchStart={(e) => {
+            dragStartYRef.current = e.touches[0]?.clientY ?? null;
+            dragDeltaYRef.current = 0;
+          }}
+          onTouchMove={(e) => {
+            if (dragStartYRef.current == null) return;
+            const y = e.touches[0]?.clientY;
+            if (y != null) dragDeltaYRef.current = y - dragStartYRef.current;
+          }}
+          onTouchEnd={finishDrag}
           onPointerDown={(e) => {
+            if (e.pointerType === "touch") return;
             dragStartYRef.current = e.clientY;
             dragDeltaYRef.current = 0;
             e.currentTarget.setPointerCapture?.(e.pointerId);
           }}
           onPointerMove={(e) => {
-            if (dragStartYRef.current == null) return;
+            if (e.pointerType === "touch" || dragStartYRef.current == null) return;
             dragDeltaYRef.current = e.clientY - dragStartYRef.current;
           }}
-          onPointerUp={() => {
-            if (dragStartYRef.current == null) return;
-            const delta = dragDeltaYRef.current;
-            dragStartYRef.current = null;
-            dragDeltaYRef.current = 0;
-            if (delta < -35) {
-              setFullScreen(true);
-            } else if (delta > 35) {
-              if (fullScreen) setFullScreen(false);
-              else onOpenChange(false);
-            } else {
-              setFullScreen((prev) => !prev);
-            }
+          onPointerUp={(e) => {
+            if (e.pointerType === "touch") return;
+            finishDrag();
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
@@ -254,9 +279,9 @@ export function RoomChatDialog({ open, onOpenChange, room }: Props) {
               setFullScreen((prev) => !prev);
             }
           }}
-          className="flex items-center justify-center pt-2.5 pb-1 bg-background cursor-ns-resize touch-none select-none"
+          className="flex flex-col items-center justify-center pt-3 pb-1.5 bg-background cursor-ns-resize touch-none select-none shrink-0"
         >
-          <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+          <span className="h-1.5 w-11 rounded-full bg-muted-foreground/35" />
         </div>
 
         <header className="flex items-center justify-between px-4 pt-1 pb-3 border-b border-border/70 bg-background">

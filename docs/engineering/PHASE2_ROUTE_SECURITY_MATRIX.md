@@ -6,6 +6,14 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 
 | Method | Route | Effective identity / entitlement boundary | Source |
 | --- | --- | --- | --- |
+| POST | `/:roomId/end` | Verified owner; live Space session & host role checks | [spaces.routes.js:134](../../backend/src/api/routes/spaces.routes.js#L134) |
+| POST | `/:roomId/hand` | Verified owner; live Space session & host role checks | [spaces.routes.js:87](../../backend/src/api/routes/spaces.routes.js#L87) |
+| POST | `/:roomId/join` | Verified owner; live Space session & host role checks | [spaces.routes.js:37](../../backend/src/api/routes/spaces.routes.js#L37) |
+| POST | `/:roomId/leave` | Verified owner; live Space session & host role checks | [spaces.routes.js:121](../../backend/src/api/routes/spaces.routes.js#L121) |
+| POST | `/:roomId/mic` | Verified owner; live Space session & host role checks | [spaces.routes.js:76](../../backend/src/api/routes/spaces.routes.js#L76) |
+| POST | `/:roomId/react` | Verified owner; live Space session & host role checks | [spaces.routes.js:110](../../backend/src/api/routes/spaces.routes.js#L110) |
+| POST | `/:roomId/role` | Verified owner; live Space session & host role checks | [spaces.routes.js:98](../../backend/src/api/routes/spaces.routes.js#L98) |
+| POST | `/:roomId/sync` | Verified owner; live Space session & host role checks | [spaces.routes.js:55](../../backend/src/api/routes/spaces.routes.js#L55) |
 | GET | `/announcements/:symbol` | Public project API key; public market/research data | [announcements.routes.js:7](../../backend/src/api/routes/announcements.routes.js#L7) |
 | POST | `/backtest` | Verified owner; fresh Premium or Plus | [backtest.routes.js:9](../../backend/src/api/routes/backtest.routes.js#L9) |
 | POST | `/billing/checkout` | Verified owner; any plan | [billing.routes.js:46](../../backend/src/api/routes/billing.routes.js#L46) |

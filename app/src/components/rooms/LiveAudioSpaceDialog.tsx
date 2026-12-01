@@ -14,6 +14,7 @@ import {
   Check,
   UserMinus,
   ChevronUp,
+  Crown,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { RollingNumber } from "@/components/shared/RollingNumber";
@@ -23,9 +24,11 @@ const QUICK_REACTIONS = ["👏", "🔥", "📈", "💡"] as const;
 
 /**
  * Mounted once at app root inside <LiveSpaceProvider>.
- * - When minimized (X tapped), renders a floating purple X-Spaces-style dock
- *   above the bottom navigation while audio continues seamlessly in background.
- * - Only tapping Leave (listener) or End (host) stops listening / exits Space.
+ * - Dragging the top handle bar up (or tapping it) expands to 100% edge-to-edge
+ *   full screen using DialogContent's `fullScreen` mode; dragging down restores
+ *   sheet height or minimizes into the floating purple dock.
+ * - Supports X-Spaces-style Co-Hosts (Primary Host + up to 2 Co-Hosts).
+ * - Only tapping Leave (co-hosts/speakers/listeners) or End (primary host) exits.
  */
 export function LiveSpaceHost() {
   const { user } = useAuth();
@@ -38,7 +41,9 @@ export function LiveSpaceHost() {
     connected,
     participants,
     isHost,
+    canModerate,
     canSpeak,
+    cohostCount,
     handRaised,
     micEnabled,
     micLevel,
@@ -50,6 +55,8 @@ export function LiveSpaceHost() {
     minimizeSpace,
     toggleMic,
     toggleHand,
+    promoteCoHost,
+    demoteCoHost,
     promoteSpeaker,
     demoteSpeaker,
     sendReaction,
@@ -61,16 +68,33 @@ export function LiveSpaceHost() {
   if (!activeRoom) return null;
 
   const userId = user?.id ?? null;
-  const speakers = participants.filter((p) => p.role === "host" || p.role === "speaker");
+  const stageMembers = participants.filter(
+    (p) => p.role === "host" || p.role === "cohost" || p.role === "speaker",
+  );
   const requests = participants.filter((p) => p.role === "listener" && p.handRaised);
   const listeners = participants.filter((p) => p.role === "listener" && !p.handRaised);
-  const liveSpeakers = speakers.filter((p) => (p.user_id === userId ? micEnabled : p.micLive));
+  const liveSpeakers = stageMembers.filter((p) => (p.user_id === userId ? micEnabled : p.micLive));
 
   const miniSubtitle = micEnabled
     ? "Your mic is live"
     : liveSpeakers.length > 0
       ? `${liveSpeakers[0].profile?.full_name || "Host"} is speaking`
       : `${Math.max(participants.length, activeRoom.member_count)} in Space · Listening`;
+
+  const finishDrag = () => {
+    if (dragStartYRef.current == null) return;
+    const delta = dragDeltaYRef.current;
+    dragStartYRef.current = null;
+    dragDeltaYRef.current = 0;
+    if (delta < -28) {
+      setFullScreen(true);
+    } else if (delta > 32) {
+      if (fullScreen) setFullScreen(false);
+      else minimizeSpace();
+    } else {
+      setFullScreen((prev) => !prev);
+    }
+  };
 
   return (
     <>
@@ -93,12 +117,8 @@ export function LiveSpaceHost() {
               <Radio className="h-4 w-4 animate-pulse" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold truncate leading-tight">
-                {activeRoom.name}
-              </p>
-              <p className="text-[0.6875rem] opacity-85 truncate mt-0.5">
-                {miniSubtitle}
-              </p>
+              <p className="text-xs font-bold truncate leading-tight">{activeRoom.name}</p>
+              <p className="text-[0.6875rem] opacity-85 truncate mt-0.5">{miniSubtitle}</p>
             </div>
           </button>
 
@@ -148,12 +168,10 @@ export function LiveSpaceHost() {
         </div>
       )}
 
-      {/* Expanded Live Audio Space Stage Dialog */}
+      {/* Expanded Live Audio Space Stage Dialog — supports true 100% edge-to-edge fullScreen */}
       <Dialog
         open={expanded}
         onOpenChange={(open) => {
-          // Closing the dialog (X / backdrop / Escape) MINIMIZES the Space;
-          // audio keeps running until the user explicitly taps Leave or End!
           if (!open) {
             setFullScreen(false);
             minimizeSpace();
@@ -162,40 +180,50 @@ export function LiveSpaceHost() {
       >
         <DialogContent
           hideClose
+          fullScreen={fullScreen}
+          style={
+            fullScreen
+              ? {
+                  paddingTop: "env(safe-area-inset-top, 0px)",
+                  paddingBottom: "env(safe-area-inset-bottom, 0px)",
+                }
+              : undefined
+          }
           className={`p-0 flex flex-col overflow-hidden gap-0 transition-all duration-200 ${
             fullScreen
-              ? "w-screen max-w-none h-[100dvh] rounded-none border-0"
+              ? "inset-0 w-screen max-w-none h-[100dvh] max-h-[100dvh] rounded-none border-0"
               : "max-w-lg h-[82dvh] rounded-2xl"
           }`}
         >
-          {/* Draggable Full-Screen Handle Bar */}
+          {/* Draggable Full-Screen Handle Bar (Touch + Pointer) */}
           <div
             role="button"
             tabIndex={0}
-            aria-label={fullScreen ? "Exit full screen" : "Drag up for full screen"}
+            aria-label={fullScreen ? "Drag down to exit full screen" : "Drag up for full screen"}
             title={fullScreen ? "Drag down or tap to exit full screen" : "Drag up or tap for full screen"}
+            onTouchStart={(e) => {
+              dragStartYRef.current = e.touches[0]?.clientY ?? null;
+              dragDeltaYRef.current = 0;
+            }}
+            onTouchMove={(e) => {
+              if (dragStartYRef.current == null) return;
+              const y = e.touches[0]?.clientY;
+              if (y != null) dragDeltaYRef.current = y - dragStartYRef.current;
+            }}
+            onTouchEnd={finishDrag}
             onPointerDown={(e) => {
+              if (e.pointerType === "touch") return;
               dragStartYRef.current = e.clientY;
               dragDeltaYRef.current = 0;
               e.currentTarget.setPointerCapture?.(e.pointerId);
             }}
             onPointerMove={(e) => {
-              if (dragStartYRef.current == null) return;
+              if (e.pointerType === "touch" || dragStartYRef.current == null) return;
               dragDeltaYRef.current = e.clientY - dragStartYRef.current;
             }}
-            onPointerUp={() => {
-              if (dragStartYRef.current == null) return;
-              const delta = dragDeltaYRef.current;
-              dragStartYRef.current = null;
-              dragDeltaYRef.current = 0;
-              if (delta < -35) {
-                setFullScreen(true);
-              } else if (delta > 35) {
-                if (fullScreen) setFullScreen(false);
-                else minimizeSpace();
-              } else {
-                setFullScreen((prev) => !prev);
-              }
+            onPointerUp={(e) => {
+              if (e.pointerType === "touch") return;
+              finishDrag();
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
@@ -203,13 +231,13 @@ export function LiveSpaceHost() {
                 setFullScreen((prev) => !prev);
               }
             }}
-            className="flex items-center justify-center pt-2.5 pb-1 bg-background cursor-ns-resize touch-none select-none"
+            className="flex flex-col items-center justify-center pt-3 pb-1.5 bg-background cursor-ns-resize touch-none select-none shrink-0"
           >
-            <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+            <span className="h-1.5 w-11 rounded-full bg-muted-foreground/35" />
           </div>
 
           {/* Header */}
-          <header className="px-4 pt-1.5 pb-3 border-b border-border/60 bg-background">
+          <header className="px-4 pt-1 pb-3 border-b border-border/60 bg-background shrink-0">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 mb-1">
@@ -238,7 +266,10 @@ export function LiveSpaceHost() {
                 aria-label="Minimize Space and keep listening"
                 title="Minimize and keep listening"
                 className="h-8 w-8 rounded-full shrink-0"
-                onClick={minimizeSpace}
+                onClick={() => {
+                  setFullScreen(false);
+                  minimizeSpace();
+                }}
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -247,7 +278,6 @@ export function LiveSpaceHost() {
 
           {/* Body */}
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
-            {/* Browser autoplay unlock prompt if mobile/desktop blocked remote audio */}
             {audioBlocked && (
               <button
                 type="button"
@@ -286,19 +316,25 @@ export function LiveSpaceHost() {
               )}
             </div>
 
-            {/* Speakers Stage */}
+            {/* Stage: Primary Host, Co-Hosts, and Approved Speakers */}
             <section>
               <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground mb-3">
-                Stage · {speakers.length}
+                Stage · {stageMembers.length}
+                {cohostCount > 0 && ` (${cohostCount} ${cohostCount === 1 ? "Co-Host" : "Co-Hosts"})`}
               </p>
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
-                {speakers.map((member) => {
+                {stageMembers.map((member) => {
                   const isSelf = member.user_id === userId;
                   const isUnmuted = isSelf ? micEnabled : member.micLive;
                   const remoteLevel = remoteSpeakingIds[member.user_id] ?? 0;
                   const activeRing = isSelf ? micEnabled : member.micLive;
                   const pulsingRing = isSelf ? micEnabled && micLevel > 10 : remoteLevel > 6;
-                  const roleLabel = member.role === "host" ? "Host" : "Speaker";
+                  const roleLabel =
+                    member.role === "host"
+                      ? "Host"
+                      : member.role === "cohost"
+                        ? "Co-Host"
+                        : "Speaker";
                   const name = member.profile?.full_name || "Investor";
                   return (
                     <div key={member.id} className="flex flex-col items-center text-center">
@@ -317,6 +353,14 @@ export function LiveSpaceHost() {
                             {name.slice(0, 1).toUpperCase()}
                           </AvatarFallback>
                         </Avatar>
+                        {(member.role === "host" || member.role === "cohost") && (
+                          <span
+                            title={roleLabel}
+                            className="absolute -top-1 -left-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
+                          >
+                            <Crown className="h-2.5 w-2.5" />
+                          </span>
+                        )}
                         <span
                           className={`absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full ring-2 ring-background ${
                             isUnmuted
@@ -333,11 +377,31 @@ export function LiveSpaceHost() {
                       <p className="text-[0.625rem] font-medium text-primary">
                         {isUnmuted ? `${roleLabel} · Speaking` : roleLabel}
                       </p>
-                      {isHost && !isSelf && (
+
+                      {/* Primary Host can promote Speakers to Co-Host (max 2) or demote Co-Hosts */}
+                      {isHost && !isSelf && member.role === "speaker" && cohostCount < 2 && (
+                        <button
+                          type="button"
+                          onClick={() => void promoteCoHost(member.user_id)}
+                          className="mt-1 inline-flex items-center gap-0.5 text-[0.6rem] font-semibold text-primary hover:underline"
+                        >
+                          <Crown className="h-2.5 w-2.5" /> Make Co-Host
+                        </button>
+                      )}
+                      {isHost && !isSelf && member.role === "cohost" && (
+                        <button
+                          type="button"
+                          onClick={() => void demoteCoHost(member.user_id)}
+                          className="mt-1 inline-flex items-center gap-0.5 text-[0.6rem] text-muted-foreground hover:text-destructive"
+                        >
+                          <UserMinus className="h-2.5 w-2.5" /> Remove Co-Host
+                        </button>
+                      )}
+                      {canModerate && !isSelf && member.role === "speaker" && (
                         <button
                           type="button"
                           onClick={() => void demoteSpeaker(member.user_id)}
-                          className="mt-1 inline-flex items-center gap-0.5 text-[0.6rem] text-muted-foreground hover:text-destructive"
+                          className="mt-0.5 inline-flex items-center gap-0.5 text-[0.6rem] text-muted-foreground hover:text-destructive"
                         >
                           <UserMinus className="h-2.5 w-2.5" /> Move off
                         </button>
@@ -348,7 +412,7 @@ export function LiveSpaceHost() {
               </div>
             </section>
 
-            {/* Speaker Requests */}
+            {/* Speaker Requests — visible to Host AND Co-Hosts */}
             {requests.length > 0 && (
               <section className="border-t border-border/50 pt-4">
                 <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-primary mb-3">
@@ -358,7 +422,7 @@ export function LiveSpaceHost() {
                   {requests.map((member) => {
                     const name = member.profile?.full_name || "Investor";
                     return (
-                      <div key={member.id} className="flex items-center justify-between py-2">
+                      <div key={member.id} className="flex items-center justify-between gap-2 py-2">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <Avatar className="h-8 w-8">
                             <AvatarImage src={member.profile?.avatar_url || ""} />
@@ -373,16 +437,30 @@ export function LiveSpaceHost() {
                             <p className="text-[0.625rem] text-primary">Requested mic</p>
                           </div>
                         </div>
-                        {isHost && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="h-7 rounded-full px-3 text-[0.6875rem] bg-primary text-primary-foreground"
-                            onClick={() => void promoteSpeaker(member.user_id)}
-                          >
-                            <Check className="h-3 w-3 mr-1" />
-                            Approve
-                          </Button>
+                        {canModerate && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isHost && cohostCount < 2 && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 rounded-full px-2.5 text-[0.625rem]"
+                                onClick={() => void promoteCoHost(member.user_id)}
+                              >
+                                <Crown className="h-3 w-3 mr-1 text-primary" />
+                                Co-Host
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-7 rounded-full px-3 text-[0.6875rem] bg-primary text-primary-foreground"
+                              onClick={() => void promoteSpeaker(member.user_id)}
+                            >
+                              <Check className="h-3 w-3 mr-1" />
+                              Approve
+                            </Button>
+                          </div>
                         )}
                       </div>
                     );
@@ -404,6 +482,7 @@ export function LiveSpaceHost() {
                 <div className="grid grid-cols-4 gap-3">
                   {listeners.map((member) => {
                     const name = member.profile?.full_name || "Investor";
+                    const isSelf = member.user_id === userId;
                     return (
                       <div key={member.id} className="flex flex-col items-center text-center">
                         <Avatar className="h-11 w-11">
@@ -413,8 +492,17 @@ export function LiveSpaceHost() {
                           </AvatarFallback>
                         </Avatar>
                         <p className="mt-1 text-[0.6875rem] font-medium truncate max-w-full">
-                          {member.user_id === userId ? "You" : name}
+                          {isSelf ? "You" : name}
                         </p>
+                        {isHost && !isSelf && cohostCount < 2 && (
+                          <button
+                            type="button"
+                            onClick={() => void promoteCoHost(member.user_id)}
+                            className="mt-0.5 text-[0.5625rem] font-semibold text-primary hover:underline"
+                          >
+                            + Co-Host
+                          </button>
+                        )}
                       </div>
                     );
                   })}
@@ -424,7 +512,7 @@ export function LiveSpaceHost() {
           </div>
 
           {/* Bottom Space Controls */}
-          <footer className="border-t border-border/70 bg-background px-4 py-3">
+          <footer className="border-t border-border/70 bg-background px-4 py-3 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 {QUICK_REACTIONS.map((emoji) => (

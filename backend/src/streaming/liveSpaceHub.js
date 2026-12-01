@@ -9,6 +9,9 @@ const HTTP_PRESENCE_TTL_MS = 18_000;
 const ENDED_TTL_MS = 10 * 60 * 1000;
 const MAX_AUDIO_RING = 40;
 const MAX_EVENT_RING = 50;
+const MAX_COHOSTS = 2;
+const SPEAKER_ROLES = new Set(["host", "cohost", "speaker"]);
+const MODERATOR_ROLES = new Set(["host", "cohost"]);
 
 function isUuid(value) {
   return typeof value === "string" && UUID_RE.test(value);
@@ -145,7 +148,7 @@ export function createLiveSpaceHub({
       });
     }
     list.sort((a, b) => {
-      const rank = (r) => (r === "host" ? 0 : r === "speaker" ? 1 : 2);
+      const rank = (r) => (r === "host" ? 0 : r === "cohost" ? 1 : r === "speaker" ? 2 : 3);
       return rank(a.role) - rank(b.role);
     });
     return list;
@@ -378,7 +381,7 @@ export function createLiveSpaceHub({
     if (!space) return null;
     const participant = space.participants.get(userId);
     if (!participant) return null;
-    if (participant.role !== "host" && participant.role !== "speaker") return null;
+    if (!SPEAKER_ROLES.has(participant.role)) return null;
     participant.micLive = muted === false;
     participant.lastHttpSeen = participant.sockets.size === 0 ? Date.now() : participant.lastHttpSeen;
     broadcastState(space);
@@ -395,26 +398,48 @@ export function createLiveSpaceHub({
     participant.handRaised = nextRaised;
     broadcastState(space);
     if (nextRaised) {
-      const notice = {
-        type: "space_hand_request",
-        roomId,
-        to: space.hostId,
-        userId,
-        profile: participant.profile,
-      };
-      pushSpaceEvent(space, notice);
-      sendToUser(space, space.hostId, notice);
+      // Notify primary host AND all active co-hosts (just like X Spaces)
+      for (const p of space.participants.values()) {
+        if (!MODERATOR_ROLES.has(p.role)) continue;
+        const notice = {
+          type: "space_hand_request",
+          roomId,
+          to: p.userId,
+          userId,
+          profile: participant.profile,
+        };
+        pushSpaceEvent(space, notice);
+        sendToUser(space, p.userId, notice);
+      }
     }
     return { hostId: space.hostId, participants: serializeParticipants(space) };
   }
 
   function handleRole({ userId, roomId, targetUserId, role }) {
     if (!isUuid(roomId) || !isUuid(targetUserId)) return null;
-    if (role !== "speaker" && role !== "listener") return null;
+    if (role !== "cohost" && role !== "speaker" && role !== "listener") return null;
     const space = spaces.get(roomId);
-    if (!space || space.hostId !== userId || targetUserId === space.hostId) return null;
+    if (!space || targetUserId === space.hostId) return null;
+    const caller = space.participants.get(userId);
     const target = space.participants.get(targetUserId);
-    if (!target) return null;
+    if (!caller || !target) return null;
+
+    const isPrimaryHost = userId === space.hostId;
+    const isCoHost = caller.role === "cohost";
+    if (!isPrimaryHost && !isCoHost) return null;
+
+    // Only the primary host can promote/demote Co-Hosts (up to 2 co-hosts, matching X Spaces).
+    if (role === "cohost" || target.role === "cohost") {
+      if (!isPrimaryHost) return null;
+      if (role === "cohost" && target.role !== "cohost") {
+        let currentCohosts = 0;
+        for (const p of space.participants.values()) {
+          if (p.role === "cohost") currentCohosts += 1;
+        }
+        if (currentCohosts >= MAX_COHOSTS) return null;
+      }
+    }
+
     target.role = role;
     target.handRaised = false;
     if (role === "listener") {
@@ -457,7 +482,7 @@ export function createLiveSpaceHub({
     if (!space) return false;
     const sender = space.participants.get(userId);
     if (!sender) return false;
-    if ((sender.role !== "host" && sender.role !== "speaker") || !sender.micLive) return false;
+    if (!SPEAKER_ROLES.has(sender.role) || !sender.micLive) return false;
 
     space.audioSeq += 1;
     const frame = {
@@ -590,7 +615,7 @@ export function createLiveSpaceHub({
     const space = spaces.get(roomId);
     if (!space) return false;
     const participant = space.participants.get(userId);
-    return Boolean(participant && (participant.role === "host" || participant.role === "speaker") && participant.micLive);
+    return Boolean(participant && SPEAKER_ROLES.has(participant.role) && participant.micLive);
   }
 
   function stop() {

@@ -11,6 +11,7 @@ import {
 import { supabase } from "@/integrations/continua/browserClient";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
+import { SPACE_SIGNAL_PREFIX } from "@/components/rooms/RoomChatDialog";
 import {
   SPACE_AUDIO_SAMPLE_RATE,
   downsampleToTargetRate,
@@ -26,11 +27,13 @@ export interface SpaceProfile {
   handle: string | null;
 }
 
+export type SpaceRole = "host" | "cohost" | "speaker" | "listener";
+
 export interface SpaceParticipant {
   id: string;
   room_id: string;
   user_id: string;
-  role: "host" | "speaker" | "listener";
+  role: SpaceRole;
   handRaised: boolean;
   micLive: boolean;
   profile?: SpaceProfile;
@@ -42,7 +45,10 @@ export interface LiveSpaceContextValue {
   connected: boolean;
   participants: SpaceParticipant[];
   isHost: boolean;
+  isCoHost: boolean;
+  canModerate: boolean;
   canSpeak: boolean;
+  cohostCount: number;
   handRaised: boolean;
   micEnabled: boolean;
   micLevel: number;
@@ -55,6 +61,8 @@ export interface LiveSpaceContextValue {
   minimizeSpace: () => void;
   toggleMic: () => Promise<void>;
   toggleHand: () => Promise<void>;
+  promoteCoHost: (targetUserId: string) => Promise<void>;
+  demoteCoHost: (targetUserId: string) => Promise<void>;
   promoteSpeaker: (targetUserId: string) => Promise<void>;
   demoteSpeaker: (targetUserId: string) => Promise<void>;
   sendReaction: (emoji: string) => void;
@@ -78,6 +86,21 @@ interface HttpSyncPayload {
   audioFrames?: Array<{ from: string; sampleRate: number; level: number; data: string }>;
   eventCursor?: number;
   audioCursor?: number;
+}
+
+interface RawMemberRow {
+  id: string;
+  room_id: string;
+  user_id: string;
+  role: string;
+}
+
+interface RawSignalRow {
+  id: string;
+  room_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
 }
 
 const LiveSpaceContext = createContext<LiveSpaceContextValue | null>(null);
@@ -152,11 +175,14 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
   const reconnectAttemptRef = useRef(0);
   const activeRoomRef = useRef<Room | null>(null);
 
-  // HTTP fallback cursors & outgoing audio queue (used automatically whenever WS isn't connected)
+  // HTTP hub fallback & Tier-3 DB resilience (when backend is mid-deploy and /api/v1/spaces returns 404)
   const httpEventCursorRef = useRef(0);
   const httpAudioCursorRef = useRef(0);
   const pendingHttpAudioRef = useRef<OutgoingAudioFrame | null>(null);
   const anySpeakerLiveRef = useRef(false);
+  const dbFallbackModeRef = useRef(false);
+  const dbProfileCacheRef = useRef<Map<string, SpaceProfile>>(new Map());
+  const dbSeenEventIdsRef = useRef<Set<string>>(new Set());
 
   // Microphone capture refs
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -167,7 +193,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
   const audioSeqRef = useRef(0);
   const micEnabledRef = useRef(false);
 
-  // Remote audio playback refs (single persistent AudioContext unlocked on user gesture)
+  // Remote audio playback refs
   const playbackCtxRef = useRef<AudioContext | null>(null);
   const playbackCursorRef = useRef<Map<string, number>>(new Map());
   const speakingTimersRef = useRef<Map<string, number>>(new Map());
@@ -176,12 +202,18 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
   const roomId = activeRoom?.id ?? null;
   const isHost = Boolean(activeRoom && userId && activeRoom.creator_id === userId);
   const selfParticipant = participants.find((p) => p.user_id === userId);
-  const canSpeak = isHost || selfParticipant?.role === "speaker";
+  const isCoHost = Boolean(!isHost && selfParticipant?.role === "cohost");
+  const canModerate = isHost || isCoHost;
+  const canSpeak = isHost || isCoHost || selfParticipant?.role === "speaker";
+  const cohostCount = participants.filter((p) => p.role === "cohost").length;
   const handRaised = Boolean(!canSpeak && selfParticipant?.handRaised);
   const remoteAudioCount = useMemo(
     () =>
       participants.filter(
-        (p) => p.user_id !== userId && (p.role === "host" || p.role === "speaker") && p.micLive,
+        (p) =>
+          p.user_id !== userId &&
+          (p.role === "host" || p.role === "cohost" || p.role === "speaker") &&
+          p.micLive,
       ).length,
     [participants, userId],
   );
@@ -196,6 +228,20 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       return false;
     }
   }, []);
+
+  const postCompactDbSignal = useCallback(
+    async (targetRoomId: string, payload: Record<string, unknown>) => {
+      if (!userId) return;
+      const content = SPACE_SIGNAL_PREFIX + JSON.stringify(payload);
+      if (content.length > 1800) return; // Always respect room_messages_content_length <= 2000
+      await supabase.from("room_messages").insert({
+        room_id: targetRoomId,
+        user_id: userId,
+        content,
+      });
+    },
+    [userId],
+  );
 
   const stopLocalAudio = useCallback(() => {
     micEnabledRef.current = false;
@@ -261,6 +307,8 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
   const teardownSpace = useCallback(() => {
     activeRoomRef.current = null;
     anySpeakerLiveRef.current = false;
+    dbFallbackModeRef.current = false;
+    dbSeenEventIdsRef.current.clear();
     httpEventCursorRef.current = 0;
     httpAudioCursorRef.current = 0;
     stopLocalAudio();
@@ -379,13 +427,14 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("continua:session-cleared", onCleared);
   }, [teardownSpace]);
 
-  // Dual-transport Live Space session: WebSocket primary + instant HTTP hub fallback
+  // 3-Tier Live Space session: WebSocket primary -> HTTP Space Hub -> automatic DB fallback if backend is deploying
   useEffect(() => {
     if (!roomId || !userId || !activeRoom) return;
     activeRoomRef.current = activeRoom;
     let cancelled = false;
-    let httpPollTimer: number | null = null;
-    let httpInFlight = false;
+    let pollTimer: number | null = null;
+    let syncInFlight = false;
+    const creatorId = activeRoom.creator_id;
 
     const handleEndedFromServer = () => {
       teardownSpace();
@@ -400,15 +449,19 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     const applyParticipants = (nextParticipants: SpaceParticipant[]) => {
       setParticipants(nextParticipants);
       anySpeakerLiveRef.current = nextParticipants.some(
-        (p) => (p.role === "host" || p.role === "speaker") && p.micLive,
+        (p) => (p.role === "host" || p.role === "cohost" || p.role === "speaker") && p.micLive,
       );
       const selfNow = nextParticipants.find((p) => p.user_id === userId);
       const stillAllowedToSpeak =
-        userId === activeRoom.creator_id || selfNow?.role === "speaker";
+        userId === creatorId || selfNow?.role === "cohost" || selfNow?.role === "speaker";
       if (!stillAllowedToSpeak && micEnabledRef.current) {
         stopLocalAudio();
         if (!sendSocket({ action: "space_mic", roomId, muted: true })) {
-          void callSpaceHttp(`${roomId}/mic`, { muted: true });
+          if (dbFallbackModeRef.current) {
+            void postCompactDbSignal(roomId, { kind: "mic", muted: true });
+          } else {
+            void callSpaceHttp(`${roomId}/mic`, { muted: true });
+          }
         }
       }
     };
@@ -424,7 +477,12 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (msg.type === "space_role_changed") {
-        if (msg.role === "speaker") {
+        if (msg.role === "cohost") {
+          toast({
+            title: "You're now a Co-Host!",
+            description: "You can speak, approve mic requests, and manage speakers on stage.",
+          });
+        } else if (msg.role === "speaker") {
           toast({
             title: "You're on stage!",
             description: "Tap Unmute below to start speaking.",
@@ -433,7 +491,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
           stopLocalAudio();
           toast({
             title: "Moved to listeners",
-            description: "The host moved you back to the audience.",
+            description: "You were moved back to the audience.",
           });
         }
         return;
@@ -448,58 +506,160 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    const scheduleHttpSync = (delayMs?: number) => {
+    const runDbFallbackSync = async () => {
+      const [roomRes, memberRes, msgRes] = await Promise.all([
+        supabase.from("rooms").select("id, is_live").eq("id", roomId).maybeSingle(),
+        supabase.from("room_members").select("id, room_id, user_id, role").eq("room_id", roomId),
+        supabase
+          .from("room_messages")
+          .select("id, room_id, user_id, content, created_at")
+          .eq("room_id", roomId)
+          .order("created_at", { ascending: false })
+          .limit(60),
+      ]);
       if (cancelled || activeRoomRef.current?.id !== roomId) return;
-      if (httpPollTimer != null) window.clearTimeout(httpPollTimer);
+
+      const roomRow = roomRes.data as { id: string; is_live: boolean } | null;
+      const rows = ((msgRes.data ?? []) as RawSignalRow[]).reverse();
+
+      const roleMap = new Map<string, SpaceRole>();
+      roleMap.set(creatorId, "host");
+      const handSet = new Set<string>();
+      const micSet = new Set<string>();
+      let endedBySignal = false;
+
+      for (const row of rows) {
+        if (typeof row.content !== "string" || !row.content.startsWith(SPACE_SIGNAL_PREFIX)) continue;
+        let env: Record<string, unknown>;
+        try {
+          env = JSON.parse(row.content.slice(SPACE_SIGNAL_PREFIX.length)) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        const actor = row.user_id;
+        const actorRole = roleMap.get(actor) ?? (actor === creatorId ? "host" : "listener");
+        if (env.kind === "end" && actor === creatorId) {
+          endedBySignal = true;
+        } else if (env.kind === "role" && typeof env.target === "string" && typeof env.role === "string") {
+          const targetRole = env.role as SpaceRole;
+          const canChange =
+            actor === creatorId ||
+            (actorRole === "cohost" && (targetRole === "speaker" || targetRole === "listener") && env.target !== creatorId);
+          if (canChange && env.target !== creatorId) {
+            roleMap.set(env.target, targetRole);
+            if (targetRole === "listener") micSet.delete(env.target);
+            else handSet.delete(env.target);
+          }
+        } else if (env.kind === "hand") {
+          if (env.raised) handSet.add(actor);
+          else handSet.delete(actor);
+        } else if (env.kind === "mic") {
+          if (env.muted === false) micSet.add(actor);
+          else micSet.delete(actor);
+        } else if (env.kind === "leave") {
+          handSet.delete(actor);
+          micSet.delete(actor);
+        } else if (env.kind === "react" && typeof env.emoji === "string" && !dbSeenEventIdsRef.current.has(row.id)) {
+          dbSeenEventIdsRef.current.add(row.id);
+          handleSpaceEvent({ type: "space_react", from: actor, emoji: env.emoji });
+        }
+      }
+
+      if ((roomRow && roomRow.is_live === false) || endedBySignal) {
+        handleEndedFromServer();
+        return;
+      }
+
+      const memberRows = (memberRes.data ?? []) as RawMemberRow[];
+      const allIds = [...new Set([...memberRows.map((m) => m.user_id), creatorId, userId])];
+      const missing = allIds.filter((id) => !dbProfileCacheRef.current.has(id));
+      if (missing.length > 0) {
+        const { data: profs } = await supabase
+          .from("profiles_public")
+          .select("user_id, full_name, avatar_url, handle")
+          .in("user_id", missing);
+        ((profs ?? []) as SpaceProfile[]).forEach((p) => dbProfileCacheRef.current.set(p.user_id, p));
+      }
+      if (cancelled || activeRoomRef.current?.id !== roomId) return;
+
+      const memberIds = new Set(memberRows.map((m) => m.user_id));
+      if (!memberIds.has(userId)) memberIds.add(userId);
+      const hydrated: SpaceParticipant[] = [...memberIds].map((uid) => {
+        const role: SpaceRole = uid === creatorId ? "host" : roleMap.get(uid) ?? "listener";
+        return {
+          id: `${roomId}:${uid}`,
+          room_id: roomId,
+          user_id: uid,
+          role,
+          handRaised: role === "listener" && handSet.has(uid),
+          micLive: (role === "host" || role === "cohost" || role === "speaker") && micSet.has(uid),
+          profile: dbProfileCacheRef.current.get(uid),
+        };
+      });
+      hydrated.sort((a, b) => {
+        const rank = (r: SpaceRole) => (r === "host" ? 0 : r === "cohost" ? 1 : r === "speaker" ? 2 : 3);
+        return rank(a.role) - rank(b.role);
+      });
+      setConnected(true);
+      applyParticipants(hydrated);
+    };
+
+    const scheduleSync = (delayMs?: number) => {
+      if (cancelled || activeRoomRef.current?.id !== roomId) return;
+      if (pollTimer != null) window.clearTimeout(pollTimer);
       const delay =
         delayMs ??
-        (micEnabledRef.current || anySpeakerLiveRef.current ? 1050 : 2500);
-      httpPollTimer = window.setTimeout(() => {
-        void runHttpSync();
+        (dbFallbackModeRef.current
+          ? 2500
+          : micEnabledRef.current || anySpeakerLiveRef.current
+            ? 1050
+            : 2500);
+      pollTimer = window.setTimeout(() => {
+        void runSync();
       }, delay);
     };
 
-    const runHttpSync = async () => {
+    const runSync = async () => {
       if (cancelled || activeRoomRef.current?.id !== roomId) return;
-      // When WebSocket is connected and healthy, HTTP polling stays completely idle!
       if (socketReadyRef.current) {
-        scheduleHttpSync(4000);
+        scheduleSync(4000);
         return;
       }
-      if (httpInFlight) {
-        scheduleHttpSync();
+      if (syncInFlight) {
+        scheduleSync();
         return;
       }
-      httpInFlight = true;
+      syncInFlight = true;
       const outgoing = pendingHttpAudioRef.current;
       pendingHttpAudioRef.current = null;
 
       try {
+        if (dbFallbackModeRef.current) {
+          await runDbFallbackSync();
+          return;
+        }
         const res = await callSpaceHttp<HttpSyncPayload>(`${roomId}/sync`, {
           sinceEventSeq: httpEventCursorRef.current,
           sinceAudioSeq: httpAudioCursorRef.current,
           audio: outgoing,
         });
         if (cancelled || activeRoomRef.current?.id !== roomId) return;
+        if (res.status === 404) {
+          dbFallbackModeRef.current = true;
+          await runDbFallbackSync();
+          return;
+        }
         if (res.ok && res.data) {
           if (res.data.ended) {
             handleEndedFromServer();
             return;
           }
           setConnected(true);
-          if (typeof res.data.eventCursor === "number") {
-            httpEventCursorRef.current = res.data.eventCursor;
-          }
-          if (typeof res.data.audioCursor === "number") {
-            httpAudioCursorRef.current = res.data.audioCursor;
-          }
-          if (Array.isArray(res.data.participants)) {
-            applyParticipants(res.data.participants);
-          }
+          if (typeof res.data.eventCursor === "number") httpEventCursorRef.current = res.data.eventCursor;
+          if (typeof res.data.audioCursor === "number") httpAudioCursorRef.current = res.data.audioCursor;
+          if (Array.isArray(res.data.participants)) applyParticipants(res.data.participants);
           if (Array.isArray(res.data.events)) {
-            for (const ev of res.data.events) {
-              handleSpaceEvent(ev);
-            }
+            for (const ev of res.data.events) handleSpaceEvent(ev);
           }
           if (Array.isArray(res.data.audioFrames)) {
             for (const frame of res.data.audioFrames) {
@@ -515,35 +675,40 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
           }
         }
       } finally {
-        httpInFlight = false;
-        scheduleHttpSync();
+        syncInFlight = false;
+        scheduleSync();
       }
     };
 
-    // 1. Immediate HTTP join so participants appear in <250ms even if WebSocket is slow or blocked!
+    // 1. Immediate join via HTTP Space hub (automatically drops to Tier-3 DB sync if Render returns 404 during deploy)
     void (async () => {
       const joined = await callSpaceHttp<HttpSyncPayload>(`${roomId}/join`);
       if (cancelled || activeRoomRef.current?.id !== roomId) return;
+      if (joined.status === 404) {
+        dbFallbackModeRef.current = true;
+        // Ensure valid DB room_members row exists so member_count and compact signals work
+        await supabase.from("room_members").upsert(
+          { room_id: roomId, user_id: userId, role: creatorId === userId ? "host" : "member" },
+          { onConflict: "room_id,user_id", ignoreDuplicates: true },
+        );
+        await runDbFallbackSync();
+        scheduleSync(2500);
+        return;
+      }
       if (joined.ok && joined.data) {
         if (joined.data.ended) {
           handleEndedFromServer();
           return;
         }
         setConnected(true);
-        if (typeof joined.data.eventCursor === "number") {
-          httpEventCursorRef.current = joined.data.eventCursor;
-        }
-        if (typeof joined.data.audioCursor === "number") {
-          httpAudioCursorRef.current = joined.data.audioCursor;
-        }
-        if (Array.isArray(joined.data.participants)) {
-          applyParticipants(joined.data.participants);
-        }
+        if (typeof joined.data.eventCursor === "number") httpEventCursorRef.current = joined.data.eventCursor;
+        if (typeof joined.data.audioCursor === "number") httpAudioCursorRef.current = joined.data.audioCursor;
+        if (Array.isArray(joined.data.participants)) applyParticipants(joined.data.participants);
       }
-      scheduleHttpSync(1200);
+      scheduleSync(1200);
     })();
 
-    // 2. Also open real-time WebSocket /api/v1/events for sub-50ms push & zero-HTTP-poll audio
+    // 2. Open real-time WebSocket /api/v1/events for instant <50ms state & wideband audio
     const connectSpace = async () => {
       if (cancelled || activeRoomRef.current?.id !== roomId) return;
       closeSpaceSocket();
@@ -579,6 +744,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
 
         if (msg.type === "authenticated_user") {
           socketReadyRef.current = true;
+          dbFallbackModeRef.current = false;
           reconnectAttemptRef.current = 0;
           setConnected(true);
           ws.send(JSON.stringify({ action: "space_join", roomId }));
@@ -639,8 +805,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
           window.clearInterval(heartbeatTimerRef.current);
           heartbeatTimerRef.current = null;
         }
-        // Kick HTTP fallback immediately and retry WS gently in background
-        scheduleHttpSync(300);
+        scheduleSync(350);
         if (activeRoomRef.current?.id === roomId && reconnectAttemptRef.current < 4) {
           const delay = Math.min(15_000, 1500 * 2 ** reconnectAttemptRef.current++);
           reconnectTimerRef.current = window.setTimeout(() => {
@@ -656,7 +821,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
-      if (httpPollTimer != null) window.clearTimeout(httpPollTimer);
+      if (pollTimer != null) window.clearTimeout(pollTimer);
       closeSpaceSocket();
     };
   }, [
@@ -665,6 +830,7 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     activeRoom,
     closeSpaceSocket,
     playRemoteAudioChunk,
+    postCompactDbSignal,
     sendSocket,
     stopLocalAudio,
     teardownSpace,
@@ -706,6 +872,20 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     [sendSocket, teardownSpace, unlockAudio, userId],
   );
 
+  const dispatchAction = useCallback(
+    async (wsPayload: Record<string, unknown>, httpPath: string, httpBody: Record<string, unknown>, dbPayload: Record<string, unknown>) => {
+      if (!roomId) return;
+      if (sendSocket(wsPayload)) return;
+      if (!dbFallbackModeRef.current) {
+        const res = await callSpaceHttp(`${roomId}/${httpPath}`, httpBody);
+        if (res.ok) return;
+        if (res.status === 404) dbFallbackModeRef.current = true;
+      }
+      await postCompactDbSignal(roomId, dbPayload);
+    },
+    [roomId, sendSocket, postCompactDbSignal],
+  );
+
   const toggleMic = useCallback(async () => {
     if (!roomId || !userId) return;
     unlockAudio();
@@ -713,16 +893,19 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
     if (!canSpeak) {
       toast({
         title: "You are listening",
-        description: "Tap Request Mic to ask the host to bring you on stage.",
+        description: "Tap Request Mic to ask a host to bring you on stage.",
       });
       return;
     }
 
     if (micEnabledRef.current) {
       stopLocalAudio();
-      if (!sendSocket({ action: "space_mic", roomId, muted: true })) {
-        void callSpaceHttp(`${roomId}/mic`, { muted: true });
-      }
+      await dispatchAction(
+        { action: "space_mic", roomId, muted: true },
+        "mic",
+        { muted: true },
+        { kind: "mic", muted: true },
+      );
       return;
     }
 
@@ -747,13 +930,9 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       localStreamRef.current = stream;
 
       const AudioCtx = getAudioContextCtor();
-      if (!AudioCtx) {
-        throw new Error("Web Audio unavailable");
-      }
+      if (!AudioCtx) throw new Error("Web Audio unavailable");
       const captureCtx = new AudioCtx();
-      if (captureCtx.state === "suspended") {
-        await captureCtx.resume();
-      }
+      if (captureCtx.state === "suspended") await captureCtx.resume();
       captureCtxRef.current = captureCtx;
 
       const source = captureCtx.createMediaStreamSource(stream);
@@ -774,7 +953,6 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
         captureBufferRef.current.push(copy);
         captureSampleCountRef.current += copy.length;
 
-        // Send 250ms chunks over WebSocket, or 850ms chunks when using HTTP fallback
         const chunkSeconds = socketReadyRef.current ? 0.25 : 0.85;
         const targetChunkSamples = Math.round(captureCtx.sampleRate * chunkSeconds);
         if (captureSampleCountRef.current < targetChunkSamples) return;
@@ -831,9 +1009,12 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
 
       micEnabledRef.current = true;
       setMicEnabled(true);
-      if (!sendSocket({ action: "space_mic", roomId, muted: false })) {
-        await callSpaceHttp(`${roomId}/mic`, { muted: false });
-      }
+      await dispatchAction(
+        { action: "space_mic", roomId, muted: false },
+        "mic",
+        { muted: false },
+        { kind: "mic", muted: false },
+      );
     } catch {
       stopLocalAudio();
       toast({
@@ -842,53 +1023,104 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
         variant: "destructive",
       });
     }
-  }, [roomId, userId, canSpeak, unlockAudio, stopLocalAudio, sendSocket, toast]);
+  }, [roomId, userId, canSpeak, unlockAudio, stopLocalAudio, dispatchAction, toast]);
 
   const toggleHand = useCallback(async () => {
     if (!roomId || !userId || canSpeak) return;
     unlockAudio();
     const nextRaised = !handRaised;
-    if (!sendSocket({ action: "space_hand", roomId, raised: nextRaised })) {
-      await callSpaceHttp(`${roomId}/hand`, { raised: nextRaised });
-    }
     setParticipants((prev) =>
       prev.map((p) => (p.user_id === userId ? { ...p, handRaised: nextRaised } : p)),
     );
+    await dispatchAction(
+      { action: "space_hand", roomId, raised: nextRaised },
+      "hand",
+      { raised: nextRaised },
+      { kind: "hand", raised: nextRaised },
+    );
     toast({
       title: nextRaised ? "Mic requested" : "Request cancelled",
-      description: nextRaised ? "The host can now see and approve your request." : undefined,
+      description: nextRaised ? "Hosts can now see and approve your request." : undefined,
     });
-  }, [roomId, userId, canSpeak, handRaised, unlockAudio, sendSocket, toast]);
+  }, [roomId, userId, canSpeak, handRaised, unlockAudio, dispatchAction, toast]);
+
+  const promoteCoHost = useCallback(
+    async (targetUserId: string) => {
+      if (!roomId || !userId || !isHost) return;
+      if (cohostCount >= 2) {
+        toast({ title: "Co-Host limit reached", description: "A Space supports up to 2 Co-Hosts alongside the Host." });
+        return;
+      }
+      setParticipants((prev) =>
+        prev.map((p) =>
+          p.user_id === targetUserId ? { ...p, role: "cohost", handRaised: false } : p,
+        ),
+      );
+      await dispatchAction(
+        { action: "space_role", roomId, targetUserId, role: "cohost" },
+        "role",
+        { targetUserId, role: "cohost" },
+        { kind: "role", target: targetUserId, role: "cohost" },
+      );
+      toast({ title: "Added as Co-Host" });
+    },
+    [roomId, userId, isHost, cohostCount, dispatchAction, toast],
+  );
+
+  const demoteCoHost = useCallback(
+    async (targetUserId: string) => {
+      if (!roomId || !userId || !isHost) return;
+      setParticipants((prev) =>
+        prev.map((p) =>
+          p.user_id === targetUserId ? { ...p, role: "speaker" } : p,
+        ),
+      );
+      await dispatchAction(
+        { action: "space_role", roomId, targetUserId, role: "speaker" },
+        "role",
+        { targetUserId, role: "speaker" },
+        { kind: "role", target: targetUserId, role: "speaker" },
+      );
+      toast({ title: "Co-Host moved to Speaker" });
+    },
+    [roomId, userId, isHost, dispatchAction, toast],
+  );
 
   const promoteSpeaker = useCallback(
     async (targetUserId: string) => {
-      if (!roomId || !userId || !isHost) return;
-      if (!sendSocket({ action: "space_role", roomId, targetUserId, role: "speaker" })) {
-        await callSpaceHttp(`${roomId}/role`, { targetUserId, role: "speaker" });
-      }
+      if (!roomId || !userId || !canModerate) return;
       setParticipants((prev) =>
         prev.map((p) =>
           p.user_id === targetUserId ? { ...p, role: "speaker", handRaised: false } : p,
         ),
       );
+      await dispatchAction(
+        { action: "space_role", roomId, targetUserId, role: "speaker" },
+        "role",
+        { targetUserId, role: "speaker" },
+        { kind: "role", target: targetUserId, role: "speaker" },
+      );
       toast({ title: "Speaker invited to stage" });
     },
-    [roomId, userId, isHost, sendSocket, toast],
+    [roomId, userId, canModerate, dispatchAction, toast],
   );
 
   const demoteSpeaker = useCallback(
     async (targetUserId: string) => {
-      if (!roomId || !userId || !isHost) return;
-      if (!sendSocket({ action: "space_role", roomId, targetUserId, role: "listener" })) {
-        await callSpaceHttp(`${roomId}/role`, { targetUserId, role: "listener" });
-      }
+      if (!roomId || !userId || !canModerate) return;
       setParticipants((prev) =>
         prev.map((p) =>
           p.user_id === targetUserId ? { ...p, role: "listener", micLive: false } : p,
         ),
       );
+      await dispatchAction(
+        { action: "space_role", roomId, targetUserId, role: "listener" },
+        "role",
+        { targetUserId, role: "listener" },
+        { kind: "role", target: targetUserId, role: "listener" },
+      );
     },
-    [roomId, userId, isHost, sendSocket],
+    [roomId, userId, canModerate, dispatchAction],
   );
 
   const sendReaction = useCallback(
@@ -897,11 +1129,14 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       unlockAudio();
       reactionSeqRef.current += 1;
       setFloatingEmoji({ id: `local-${reactionSeqRef.current}`, emoji, who: userId });
-      if (!sendSocket({ action: "space_react", roomId, emoji })) {
-        void callSpaceHttp(`${roomId}/react`, { emoji });
-      }
+      void dispatchAction(
+        { action: "space_react", roomId, emoji },
+        "react",
+        { emoji },
+        { kind: "react", emoji },
+      );
     },
-    [roomId, userId, unlockAudio, sendSocket],
+    [roomId, userId, unlockAudio, dispatchAction],
   );
 
   const leaveSpace = useCallback(async () => {
@@ -911,22 +1146,23 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (micEnabledRef.current) {
-      if (!sendSocket({ action: "space_mic", roomId: currentRoom.id, muted: true })) {
-        void callSpaceHttp(`${currentRoom.id}/mic`, { muted: true });
-      }
+      sendSocket({ action: "space_mic", roomId: currentRoom.id, muted: true });
     }
     if (!sendSocket({ action: "space_leave", roomId: currentRoom.id })) {
-      await callSpaceHttp(`${currentRoom.id}/leave`);
+      void callSpaceHttp(`${currentRoom.id}/leave`);
     }
     teardownSpace();
-    await supabase
-      .from("room_members")
-      .delete()
-      .eq("room_id", currentRoom.id)
-      .eq("user_id", userId);
+    await Promise.all([
+      postCompactDbSignal(currentRoom.id, { kind: "leave" }),
+      supabase
+        .from("room_members")
+        .delete()
+        .eq("room_id", currentRoom.id)
+        .eq("user_id", userId),
+    ]);
     window.dispatchEvent(new Event("continua:rooms-changed"));
     toast({ title: "Left Live Space" });
-  }, [userId, sendSocket, teardownSpace, toast]);
+  }, [userId, sendSocket, teardownSpace, postCompactDbSignal, toast]);
 
   const endSpace = useCallback(async () => {
     const currentRoom = activeRoomRef.current;
@@ -934,28 +1170,23 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       teardownSpace();
       return;
     }
+    // Fire all 4 termination paths simultaneously so every participant exits as fast as possible
     sendSocket({ action: "space_end", roomId: currentRoom.id });
-    const [httpRes, dbRes] = await Promise.all([
+    teardownSpace();
+    window.dispatchEvent(new CustomEvent("continua:room-ended", { detail: { roomId: currentRoom.id } }));
+
+    await Promise.all([
       callSpaceHttp(`${currentRoom.id}/end`),
+      postCompactDbSignal(currentRoom.id, { kind: "end" }),
       supabase
         .from("rooms")
         .update({ is_live: false })
         .eq("id", currentRoom.id)
         .eq("creator_id", userId),
     ]);
-    if (!httpRes.ok && dbRes.error) {
-      toast({
-        title: "Could not end Space",
-        description: "Please check your connection and try again.",
-        variant: "destructive",
-      });
-      return;
-    }
-    teardownSpace();
-    window.dispatchEvent(new CustomEvent("continua:room-ended", { detail: { roomId: currentRoom.id } }));
     window.dispatchEvent(new Event("continua:rooms-changed"));
     toast({ title: "Live Space ended for everyone" });
-  }, [userId, sendSocket, teardownSpace, toast]);
+  }, [userId, sendSocket, teardownSpace, postCompactDbSignal, toast]);
 
   const value = useMemo<LiveSpaceContextValue>(
     () => ({
@@ -964,7 +1195,10 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       connected,
       participants,
       isHost,
+      isCoHost,
+      canModerate,
       canSpeak,
+      cohostCount,
       handRaised,
       micEnabled,
       micLevel,
@@ -980,6 +1214,8 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       minimizeSpace: () => setExpanded(false),
       toggleMic,
       toggleHand,
+      promoteCoHost,
+      demoteCoHost,
       promoteSpeaker,
       demoteSpeaker,
       sendReaction,
@@ -993,7 +1229,10 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       connected,
       participants,
       isHost,
+      isCoHost,
+      canModerate,
       canSpeak,
+      cohostCount,
       handRaised,
       micEnabled,
       micLevel,
@@ -1005,6 +1244,8 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
       unlockAudio,
       toggleMic,
       toggleHand,
+      promoteCoHost,
+      demoteCoHost,
       promoteSpeaker,
       demoteSpeaker,
       sendReaction,

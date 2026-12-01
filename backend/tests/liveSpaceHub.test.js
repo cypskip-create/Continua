@@ -274,4 +274,46 @@ describe("Live Audio Space real-time hub", () => {
     });
     expect(afterEnd.ended).toBe(true);
   });
+
+  it("supports X-Spaces Co-Hosts: primary host promotes co-host, co-host approves mic requests and speaks, co-host leaving keeps Space live", async () => {
+    const THIRD_ID = "33333333-3333-4333-8333-333333333333";
+    const hub = createLiveSpaceHub({
+      readRoomAccess: async ({ roomId, userId }) => ({
+        room: { id: roomId, creator_id: HOST_ID, is_live: true, room_type: "live", is_private: false },
+        profile: { user_id: userId, full_name: userId.slice(0, 4), avatar_url: null, handle: null },
+      }),
+      markRoomEnded: mocks.markRoomEnded,
+      removeRoomMember: mocks.removeRoomMember,
+    });
+
+    await hub.handleJoin({ socket: null, userId: HOST_ID, claims: { sub: HOST_ID }, database: {}, roomId: ROOM_ID });
+    await hub.handleJoin({ socket: null, userId: LISTENER_ID, claims: { sub: LISTENER_ID }, database: {}, roomId: ROOM_ID });
+    await hub.handleJoin({ socket: null, userId: THIRD_ID, claims: { sub: THIRD_ID }, database: {}, roomId: ROOM_ID });
+
+    // Primary host promotes LISTENER_ID to co-host
+    const afterCohost = hub.handleRole({ userId: HOST_ID, roomId: ROOM_ID, targetUserId: LISTENER_ID, role: "cohost" });
+    expect(afterCohost?.participants.find((p) => p.user_id === LISTENER_ID)?.role).toBe("cohost");
+
+    // Third user requests mic -> BOTH host and co-host receive hand request event
+    hub.handleHand({ userId: THIRD_ID, roomId: ROOM_ID, raised: true });
+    const cohostSync = await hub.handleHttpSync({ userId: LISTENER_ID, claims: { sub: LISTENER_ID }, database: {}, roomId: ROOM_ID, sinceEventSeq: 0 });
+    expect(cohostSync.events.some((e) => e.type === "space_hand_request" && e.userId === THIRD_ID)).toBe(true);
+
+    // Co-host approves THIRD_ID as speaker (allowed!), but cannot end the Space (denied!)
+    const approved = hub.handleRole({ userId: LISTENER_ID, roomId: ROOM_ID, targetUserId: THIRD_ID, role: "speaker" });
+    expect(approved?.participants.find((p) => p.user_id === THIRD_ID)?.role).toBe("speaker");
+
+    const cohostEndAttempt = await hub.handleEnd({ userId: LISTENER_ID, claims: { sub: LISTENER_ID }, database: {}, roomId: ROOM_ID });
+    expect(cohostEndAttempt.ended).toBe(false);
+
+    // Co-host can unmute and broadcast audio
+    hub.handleMic({ userId: LISTENER_ID, roomId: ROOM_ID, muted: false });
+    expect(hub.canSendAudio(LISTENER_ID, ROOM_ID)).toBe(true);
+
+    // Co-host leaves -> Space remains live for host and speaker
+    await hub.handleLeave({ socket: null, userId: LISTENER_ID, claims: { sub: LISTENER_ID }, database: {}, roomId: ROOM_ID });
+    const hostCheck = await hub.handleHttpSync({ userId: HOST_ID, claims: { sub: HOST_ID }, database: {}, roomId: ROOM_ID });
+    expect(hostCheck.ended).toBe(false);
+    expect(hostCheck.participants.map((p) => p.user_id)).toContain(THIRD_ID);
+  });
 });
