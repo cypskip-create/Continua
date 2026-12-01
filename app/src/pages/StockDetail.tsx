@@ -484,14 +484,6 @@ export default function StockDetail() {
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" aria-label="Toggle watchlist" onClick={handleWatchlistToggle} className="h-9 w-9 tap-scale">
-              <Heart className={`h-4 w-4 ${isInWatchlist(symbol || '') ? 'fill-primary text-primary' : 'text-muted-foreground'}`} />
-            </Button>
-            <Button variant="ghost" size="icon" aria-label="Price alerts" className="h-9 w-9 tap-scale" onClick={() => setStockAlertOpen(true)}>
-              <AlarmClock className="h-4 w-4 text-muted-foreground" />
-            </Button>
-          </div>
         </div>
       </header>
 
@@ -1090,10 +1082,7 @@ export default function StockDetail() {
                 detail: actionsLoading ? "Loading…" : corporateActions.length > 0 ? `${corporateActions.length} on record` : "None on record yet",
               },
               { id: "documents", icon: FileText, label: "Documents & Filings", detail: "NSE announcements and company reports" },
-              { id: "watchlist", icon: Heart, label: "Watchlist", detail: isInWatchlist(symbol || "") ? "In your watchlist" : "Add to watchlist" },
-              { id: "compare", icon: GitCompare, label: "Compare", detail: "Benchmark against peers" },
               { id: "export", icon: Download, label: "Export", detail: "Download verified OHLCV history as CSV" },
-              { id: "alerts", icon: Bell, label: "Alerts", detail: "Price & event alerts" },
               { id: "discuss", icon: MessageSquare, label: "Discuss on TradersHub", detail: `Start a $${symbol} thread` },
               { id: "hq", icon: Eye, label: "Founded / HQ", detail: `${company.founded} · ${company.headquarters}` },
             ].map(row => (

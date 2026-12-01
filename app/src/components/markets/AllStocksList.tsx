@@ -34,9 +34,12 @@ interface AllStocksListProps {
 
 export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksListProps = {}) {
   const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState("");
-  useEffect(() => { if (search !== undefined) setSearchQuery(search); }, [search]);
-  const [selectedSector, setSelectedSector] = useState(initialSector || "All Sectors");
+  const [searchDraft, setSearchDraft] = useState<{ base: string | undefined; value: string }>({ base: search, value: search ?? "" });
+  const searchQuery = searchDraft.base === search ? searchDraft.value : (search ?? "");
+  const setSearchQuery = (value: string) => setSearchDraft({ base: search, value });
+  const [sectorDraft, setSectorDraft] = useState<{ base: string | undefined; value: string }>({ base: initialSector, value: initialSector || "All Sectors" });
+  const selectedSector = sectorDraft.base === initialSector ? sectorDraft.value : (initialSector || "All Sectors");
+  const setSelectedSector = (value: string) => setSectorDraft({ base: initialSector, value });
   const [sortBy, setSortBy] = useState<"name" | "change" | "price">("name");
   const [pillMode, setPillMode] = useState<"pct" | "abs">("pct");
   const { isInWatchlist, addToWatchlist, removeFromWatchlist, folders, foldersLoading } = useWatchlist();
@@ -44,8 +47,6 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
   const [pickerStock, setPickerStock] = useState<{ symbol: string; name: string } | null>(null);
   const { directory, symbols } = useStockDirectory();
   const sectors = useMemo(() => ["All Sectors", ...Array.from(new Set(directory.map(stock => stock.sector))).sort()], [directory]);
-
-  useEffect(() => { if (initialSector) setSelectedSector(initialSector); }, [initialSector]);
 
   // Live Continua Data Layer quotes — a symbol the Data Layer's current NSE
   // universe doesn't have yet (see docs/api/API.md / instruments endpoint)
@@ -78,7 +79,7 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
   );
 
   const filteredStocks = useMemo(() => {
-    let stocks = baseStocks.filter(stock => {
+    const stocks = baseStocks.filter(stock => {
       const matchesSearch = [stock.symbol,...stock.aliases].join(' ').toLowerCase().includes(searchQuery.toLowerCase()) ||
                            stock.name.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesSector = selectedSector === "All Sectors" || stock.sector === selectedSector;
@@ -99,21 +100,24 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
 
   // Infinite scroll: reveal 20 more each time sentinel enters view
   const PAGE = 20;
-  const [visible, setVisible] = useState(PAGE);
+  const filterKey = `${searchQuery}|${selectedSector}|${sortBy}`;
+  const [visibleState, setVisibleState] = useState<{ key: string; count: number }>({ key: filterKey, count: PAGE });
+  const visible = visibleState.key === filterKey ? visibleState.count : PAGE;
   const sentinelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => { setVisible(PAGE); }, [searchQuery, selectedSector, sortBy]);
 
   useEffect(() => {
     if (!sentinelRef.current) return;
     const io = new IntersectionObserver(entries => {
       if (entries[0]?.isIntersecting) {
-        setVisible(v => Math.min(filteredStocks.length, v + PAGE));
+        setVisibleState(prev => ({
+          key: filterKey,
+          count: Math.min(filteredStocks.length, (prev.key === filterKey ? prev.count : PAGE) + PAGE),
+        }));
       }
     }, { rootMargin: "300px" });
     io.observe(sentinelRef.current);
     return () => io.disconnect();
-  }, [filteredStocks.length]);
+  }, [filteredStocks.length, filterKey]);
 
   const toggleFavorite = async (symbol: string, name: string, e: React.MouseEvent) => {
     e.stopPropagation();

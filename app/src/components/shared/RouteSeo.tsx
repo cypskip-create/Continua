@@ -94,7 +94,7 @@ export const RouteSeo = () => {
   const { pathname } = useLocation();
   const params = useParams();
 
-  const stockMatch = pathname.match(/^\/stock\/([A-Za-z0-9.\-]+)/);
+  const stockMatch = pathname.match(/^\/stock\/([A-Za-z0-9.-]+)/);
   if (stockMatch) {
     const symbol = decodeURIComponent(stockMatch[1]).toUpperCase();
     return (

@@ -363,7 +363,9 @@ export function StockScreener() {
                           JSON.stringify(next),
                         );
                         setSaved(next);
-                      } catch {}
+                      } catch {
+                        /* storage unavailable */
+                      }
                     }}
                   >
                     <X className="h-3 w-3" />

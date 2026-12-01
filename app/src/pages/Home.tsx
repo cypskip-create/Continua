@@ -18,11 +18,9 @@ import { getTimeBasedGreeting } from "@/utils/timeGreeting";
 import { MarketStatusIndicator } from "@/components/shared/MarketStatusIndicator";
 import { useLiveQuotes } from "@/hooks/useLiveQuotes";
 import { QUICK_SYMBOLS } from "@/lib/homeSymbolPools";
-import { useIndices } from "@/hooks/useIndices";
 import { formatPostDate } from "@/lib/formatTimestamp";
 import { UpdatesFeed } from "@/components/home/UpdatesFeed";
 import { PortfolioPulse } from "@/components/home/PortfolioPulse";
-import { MarketIndexStrip } from '@/components/home/MarketIndexStrip';
 
 
 const Eyebrow = ({ children, action, onAction }: { children: React.ReactNode; action?: string; onAction?: () => void }) => (
@@ -74,18 +72,6 @@ export default function Home() {
     .filter((w): w is { symbol: string; name: string; price: number; changePct: number } => w !== null)
     .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))
     .slice(0, 5);
-
-  // Live from the Continua Data Layer (same source Markets uses) — no
-  // hardcoded fallback here, since a stale/static index value on the home
-  // page would silently disagree with the real Markets tab.
-  const { indices: liveIndices } = useIndices();
-  const nseIndices = liveIndices.map(idx => ({
-    name: idx.code,
-    timestamp: idx.timestamp,
-    value: idx.value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    change: idx.changePercent,
-    isUp: idx.change >= 0,
-  }));
 
   const opportunities = [
     { label: "Undervalued",     icon: Coins,      route: "/screener?filter=undervalued" },
@@ -140,15 +126,7 @@ export default function Home() {
 
         {user && <HomePortfolioOverview portfolio={portfolio} quotes={homeQuotes} visible={showBalance} onToggle={() => setShowBalance(value => !value)} />}
 
-        {/* One softly grouped market module; index values remain an open row. */}
-        <div data-surface="soft" className="home-market-module">
-          <Eyebrow action="Markets" onAction={() => navigate('/markets')}>Market Snapshot</Eyebrow>
-          {!nseIndices.length && <p className="py-2 text-xs text-muted-foreground">Published NSE index observations are not available yet.</p>}
-          <MarketIndexStrip indices={nseIndices} onSelect={()=>navigate('/markets')}/>
-        </div>
-
-        {/* QUICK WATCH — directly below Market Snapshot, as the fast path
-            from the index overview into individual live quotes. */}
+        {/* QUICK WATCH — fast path into individual live quotes. */}
         {user && (
           <div>
             <Eyebrow action="Edit" onAction={() => navigate('/watchlist')}>Quick Watch</Eyebrow>

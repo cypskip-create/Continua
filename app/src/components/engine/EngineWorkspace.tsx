@@ -1,7 +1,7 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import {useProfile} from '@/hooks/useProfile';
 import { Link } from 'react-router-dom';
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { RiskIntelligence } from './RiskIntelligence';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
@@ -18,9 +18,9 @@ import { engineReadRetry } from "@/api/engineRetry";
 import { FocusedComparison } from "./FocusedComparison";
 import { ExportResearch, MonitoringReview, PeerResearchMatrix } from "./EngineResearchTools";
 const control =
-  "rounded-lg border border-border bg-background px-3 py-2 text-sm min-w-0";
+  "rounded-lg border border-border/80 bg-muted/30 px-3 py-2 text-sm min-w-0";
 const action =
-  "rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background disabled:opacity-50";
+  "rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50";
 const number = (n: number | null | undefined, suffix = "") =>
   n == null || !Number.isFinite(n)
     ? "Unavailable"
@@ -151,12 +151,11 @@ export function EngineInsights({ data }: { data: EngineBundle }) {
 }
 export function EnginePreferencesPanel() {
   const { settings, query, save } = useEnginePreferences();
-  const [draft, setDraft] = useState<EnginePreferences>(settings);
+  const [draftState, setDraftState] = useState<{ base: EnginePreferences; value: EnginePreferences } | null>(null);
+  const draft = draftState && draftState.base === settings ? draftState.value : settings;
+  const setDraft = (value: EnginePreferences) => setDraftState({ base: settings, value });
   const client = useQueryClient(),
     { user } = useAuth();
-  useEffect(() => {
-    setDraft(settings);
-  }, [settings]);
   const reset = useMutation({
     mutationFn: () => engineWorkspaceApi.visit("KCB", "NSE", true),
     onSuccess: (value) => {

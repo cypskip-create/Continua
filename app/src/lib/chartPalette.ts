@@ -47,6 +47,7 @@ export const fx = {
   positive: "#10b981",
   negative: "#ef4444",
   target: "#f59e0b",          // amber
+  comboLine: "#f59e0b",       // unified amber-gold overlay line on bar+line financial indicator charts
 
   // Score gauges
   strong: "#10b981",

@@ -58,10 +58,22 @@ export function useFollows() {
     let failed=true;
     try {
       await client.cancelQueries({queryKey:key});
-      const result=follow?await supabase.from('user_follows').insert({follower_id:owner,following_id:target}):await supabase.from('user_follows').delete().eq('follower_id',owner).eq('following_id',target);
-      if(result.error)return {error:result.error};
+      const runWrite=()=>follow
+        ? supabase.from('user_follows').upsert({follower_id:owner,following_id:target},{onConflict:'follower_id,following_id',ignoreDuplicates:true})
+        : supabase.from('user_follows').delete().eq('follower_id',owner).eq('following_id',target);
+      let result=await runWrite();
+      // Both upsert(ignoreDuplicates) and delete are idempotent: retry once on transient cold-start/gateway errors.
+      const status=(result.error as {status?:number}|null)?.status;
+      if(result.error&&(status===0||status===502||status===503||status===504)){
+        await new Promise(resolve=>setTimeout(resolve,350));
+        result=await runWrite();
+      }
+      // If a unique-constraint conflict still arrived (e.g. already following in DB), treat follow as succeeded.
+      const code=(result.error as {code?:string}|null)?.code;
+      if(result.error&&!(follow&&(code==='23505'||status===409)))return {error:result.error};
       // Do not resurrect private cache after logout/account switch.
       if(client.getQueryData(key)!==undefined)client.setQueryData<string[]>(key,previous=>follow?[...new Set([...(previous??[]),target])]:(previous??[]).filter(id=>id!==target));
+      void client.invalidateQueries({queryKey:key});
       void client.invalidateQueries({queryKey:['continua','follow-counts']});
       void client.invalidateQueries({queryKey:['continua','follow-list']});
       try{if(typeof BroadcastChannel==='function'){const channel=new BroadcastChannel('continua-follows');try{channel.postMessage({owner});}finally{channel.close();}}}catch{/* A saved write must not appear to fail when optional messaging is unavailable. */}

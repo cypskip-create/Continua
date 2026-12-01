@@ -1,5 +1,5 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ToolHelp } from "@/components/shared/ToolHelp";
 import {
   CartesianGrid,
@@ -38,11 +38,14 @@ export function FundamentalsInsights({
   const [returnMetric, setReturnMetric] = useState<"ROE" | "ROA" | "ROCE">(
     "ROE",
   );
-  const [forecastMetric, setForecastMetric] = useState<
-    "Revenue" | "Net income"
-  >("Revenue");
+  const [forecastChoice, setForecastChoice] = useState<{ symbol: string; value: "Revenue" | "Net income" } | null>(null);
+  const defaultForecastMetric: "Revenue" | "Net income" =
+    !history.some((r) => r.revenue != null) && history.some((r) => r.netIncome != null)
+      ? "Net income"
+      : "Revenue";
+  const forecastMetric = forecastChoice?.symbol === symbol ? forecastChoice.value : defaultForecastMetric;
+  const setForecastMetric = (value: "Revenue" | "Net income") => setForecastChoice({ symbol, value });
   const [growth, setGrowth] = useState(5);
-  useEffect(()=>{if(!history.some(r=>r.revenue!=null)&&history.some(r=>r.netIncome!=null))setForecastMetric('Net income');},[symbol,history.length]);
   const sorted = useMemo(
     () => [...history].sort((a, b) => a.fiscalYear - b.fiscalYear),
     [history],
@@ -251,9 +254,9 @@ export function FundamentalsInsights({
                 <Line
                   dataKey="scenario"
                   name="Scenario"
-                  stroke="#f97316"
+                  stroke="#f59e0b"
                   strokeDasharray="5 4"
-                  strokeWidth={1.5}
+                  strokeWidth={2}
                   dot={false}
                   isAnimationActive={false}
                 />

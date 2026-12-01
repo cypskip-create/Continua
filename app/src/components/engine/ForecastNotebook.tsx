@@ -226,7 +226,8 @@ function QuestionCard({
       void onSaved();
     },
   });
-  const before = Date.parse(f.deadline) > Date.now();
+  const [mountedAt] = useState(() => Date.now());
+  const before = Date.parse(f.deadline) > mountedAt;
   return (
     <article className="space-y-3 rounded-2xl border p-4">
       <div className="flex justify-between gap-3">

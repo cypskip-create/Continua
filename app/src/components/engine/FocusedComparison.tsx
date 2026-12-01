@@ -7,7 +7,7 @@ import { engineReadRetry } from "@/api/engineRetry";
 const metrics = {revenueGrowth:"Revenue growth (%)",earningsGrowth:"Earnings growth (%)",cashConversion:"Operating cash / earnings (×)",debtToEquity:"Debt / equity (×)",currentRatio:"Current ratio (×)",returnOnAssets:"Return on assets (%)"};
 export function FocusedComparison({symbol,exchange}:{symbol:string;exchange:string}) {
   const [peer,setPeer]=useState(symbol==="KCB"?"EQTY":"KCB"),[metric,setMetric]=useState<keyof typeof metrics>("revenueGrowth");
-  const query=useQuery({queryKey:["continua","engine-focused",exchange,symbol,peer],queryFn:()=>Promise.all([engineApi.get(symbol,exchange),engineApi.get(peer,exchange)]),enabled:peer!==symbol&&/^[A-Z0-9.\-]{1,20}$/.test(peer),staleTime:60000,retry:engineReadRetry});
+  const query=useQuery({queryKey:["continua","engine-focused",exchange,symbol,peer],queryFn:()=>Promise.all([engineApi.get(symbol,exchange),engineApi.get(peer,exchange)]),enabled:peer!==symbol&&/^[A-Z0-9.-]{1,20}$/.test(peer),staleTime:60000,retry:engineReadRetry});
   const value=(d:NonNullable<typeof query.data>[number])=>{const n=d.financialAnalysis?.metrics[metric];return n==null?null:metric==="returnOnAssets"?n*100:n;};
   const values=query.data?.map(value);
   const comparable=query.data?.[0].currency===query.data?.[1].currency&&query.data?.[0].financialAnalysis?.period!=null&&query.data?.[0].financialAnalysis?.period===query.data?.[1].financialAnalysis?.period;

@@ -100,26 +100,24 @@ function Journal({
     }
     return empty;
   });
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(() => (entry.updatedAt ? "Saved on this device" : ""));
   const now = new Date();
   const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  useEffect(() => {
+  const update = (changes: Partial<Entry>) => {
+    const next: Entry = {
+      ...entry,
+      ...changes,
+      updatedAt: new Date().toISOString(),
+    };
+    setEntry(next);
     try {
-      localStorage.setItem(storageKey, JSON.stringify(entry));
-      setStatus(entry.updatedAt ? "Saved on this device" : "");
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setStatus("Saved on this device");
     } catch {
       setStatus(
         "Device storage is unavailable. Keep a copy before leaving this page.",
       );
     }
-  }, [storageKey, entry]);
-  const update = (changes: Partial<Entry>) => {
-    setStatus("Saving…");
-    setEntry((current) => ({
-      ...current,
-      ...changes,
-      updatedAt: new Date().toISOString(),
-    }));
   };
   return (
     <section className="space-y-5" aria-label="Research journal">

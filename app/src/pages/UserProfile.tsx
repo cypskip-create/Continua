@@ -81,10 +81,11 @@ function UserProfileContent() {
   const counts=useQuery({queryKey:['continua','follow-counts',user?.id,userId],enabled:!!userId&&accountBlock.state==='clear',staleTime:30_000,gcTime:5*60_000,retry:1,queryFn:()=>readFollowCounts(supabase,userId)});
   const followersCount=counts.data?.followers,followingCount=counts.data?.following;
   const loadFollowCounts=()=>void client.invalidateQueries({queryKey:['continua','follow-counts']});
-  const [activeTab,setActiveTab]=useState(isOwnInitialTab());
-  function isOwnInitialTab(){return user?.id===userId&&profileParams.get('tab')==='bookmarks'?'bookmarks':'posts';}
   const requestedTab=profileParams.get('tab');
-  useEffect(()=>{setActiveTab(user?.id===userId&&requestedTab==='bookmarks'?'bookmarks':'posts');},[user?.id,userId,requestedTab]);
+  const defaultTab=user?.id===userId&&requestedTab==='bookmarks'?'bookmarks':'posts';
+  const [tabOverride,setTabOverride]=useState<{base:string;value:string}|null>(null);
+  const activeTab=tabOverride&&tabOverride.base===defaultTab?tabOverride.value:defaultTab;
+  const setActiveTab=(value:string)=>setTabOverride({base:defaultTab,value});
   const [followersDialogOpen, setFollowersDialogOpen] = useState(false);
   const [dialogTab, setDialogTab] = useState<"followers" | "following">("followers");
   const [editProfileOpen, setEditProfileOpen] = useState(false);
@@ -97,23 +98,6 @@ function UserProfileContent() {
 
   const isOwnProfile = user?.id === userId;
   const userIsFollowing = userId ? isFollowing(userId) : false;
-  const performanceStats = { winRate: 73, avgReturn: 12.4, streak: 5 };
-
-  useEffect(() => {
-    if (userId) {
-      fetchProfile();
-      if(accountBlock.state==='clear'){
-        fetchUserPosts(); fetchUserReposts();
-      }
-    }
-  }, [userId, user?.id,accountBlock.state]);
-
-  useEffect(()=>{
-    if(accountBlock.state!=='clear')return;
-    if(activeTab==='likes')void fetchUserLikes();
-    if(activeTab==='bookmarks'&&user?.id===userId)void fetchBookmarks();
-    if(activeTab==='portfolio')void fetchPublicPortfolio();
-  },[activeTab,userId,user?.id,accountBlock.state]);
 
   // Does the profile being viewed already follow the current user? If so, the
   // follow button should read "Follow back" instead of a plain "Follow", the
@@ -129,7 +113,7 @@ function UserProfileContent() {
         .maybeSingle();
       setFollowsMe(!!data);
     };
-    checkFollowsMe();
+    void checkFollowsMe();
   }, [user, userId]);
 
   const fetchBookmarks = async () => {
@@ -239,6 +223,28 @@ function UserProfileContent() {
     }
   };
 
+  useEffect(() => {
+    if (!userId) return;
+    void Promise.resolve().then(() => {
+      void fetchProfile();
+      if (accountBlock.state === 'clear') {
+        void fetchUserPosts();
+        void fetchUserReposts();
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, user?.id, accountBlock.state]);
+
+  useEffect(() => {
+    if (accountBlock.state !== 'clear') return;
+    void Promise.resolve().then(() => {
+      if (activeTab === 'likes') void fetchUserLikes();
+      if (activeTab === 'bookmarks' && user?.id === userId) void fetchBookmarks();
+      if (activeTab === 'portfolio') void fetchPublicPortfolio();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, userId, user?.id, accountBlock.state]);
+
   const handleFollow = async () => {
     if (!user) { navigate("/auth"); return; }
     if (!userId) return;
@@ -286,7 +292,7 @@ function UserProfileContent() {
   };
   const handlePostShare = async (post: Post) => {
     const url = `${window.location.origin}/traders-hub/post/${post.id}`;
-    const result = await shareLink(url, { title: "AfriFinance TradersHub", text: post.content.slice(0, 120) });
+    const result = await shareLink(url, { title: "Continua TradersHub", text: post.content.slice(0, 120) });
     if (result.method === "clipboard") toast({ title: "Link copied" });
     else if (result.method === "failed") toast({ title: "Couldn't share this post", variant: "destructive" });
   };
@@ -538,7 +544,6 @@ function UserProfileContent() {
                     post={castToPost(pinnedPost)}
                     currentUserId={user?.id}
                     isFollowing={userIsFollowing}
-                    onFollow={() => handleFollow()}
                     onOpen={p => navigate(`/traders-hub/post/${p.id}`)}
                     onComment={p => navigate(`/traders-hub/post/${p.id}`)}
                     onBookmark={handleBookmark}
@@ -556,7 +561,6 @@ function UserProfileContent() {
                   post={castToPost(post)}
                   currentUserId={user?.id}
                   isFollowing={userIsFollowing}
-                  onFollow={() => handleFollow()}
                   onOpen={p => navigate(`/traders-hub/post/${p.id}`)}
                   onComment={p => navigate(`/traders-hub/post/${p.id}`)}
                   onBookmark={handleBookmark}
@@ -712,10 +716,10 @@ function UserProfileContent() {
               <HoldingsList
                 holdings={visibleHoldings.map(h => ({
                   symbol: h.symbol,
-                  name: (h as any).name || h.symbol,
+                  name: h.name || h.symbol,
                   shares: h.shares,
                   avg_cost: h.avg_cost,
-                  sector: (h as any).sector ?? null,
+                  sector: h.sector ?? null,
                 }))}
                 showValues={!maskAmounts}
                 showGains={!maskGains}

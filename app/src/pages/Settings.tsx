@@ -39,6 +39,25 @@ type Section =
   | "account" | "payment" | "display" | "data" | "help" | "legal"
   | "th-privacy" | "th-notifications" | "blocked" | "muted" | "delete-account";
 
+function SettingsSubHeader({
+  title,
+  back = "menu",
+  onBack,
+}: {
+  title: string;
+  back?: Section;
+  onBack: (target: Section) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 mb-4">
+      <Button variant="ghost" size="icon" className="h-8 w-8 -ml-2" onClick={() => onBack(back)}>
+        <ArrowLeft className="h-4 w-4" />
+      </Button>
+      <h3 className="text-base font-bold">{title}</h3>
+    </div>
+  );
+}
+
 export default function Settings() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -52,11 +71,16 @@ export default function Settings() {
   const [newMethodType, setNewMethodType] = useState<"mpesa" | "card">("mpesa");
   const [newMethodValue, setNewMethodValue] = useState("");
   const [addingMethod, setAddingMethod] = useState(false);
-  const [handle, setHandle] = useState(profile?.handle || "");
-  const [checking, setChecking] = useState(false);
-  const [available, setAvailable] = useState<boolean | null>(null);
+  const [handleDraft, setHandleDraft] = useState<{ base: string; value: string } | null>(null);
+  const profileHandle = profile?.handle || "";
+  const handle = handleDraft && handleDraft.base === profileHandle ? handleDraft.value : profileHandle;
+  const setHandle = (value: string) => setHandleDraft({ base: profileHandle, value });
+  const [availabilityCheck, setAvailabilityCheck] = useState<{ handle: string; available: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [portfolioOn, setPortfolioOn] = useState(!!profile?.portfolio_public);
+  const [portfolioDraft, setPortfolioDraft] = useState<{ base: boolean; value: boolean } | null>(null);
+  const profilePortfolioPublic = !!profile?.portfolio_public;
+  const portfolioOn = portfolioDraft && portfolioDraft.base === profilePortfolioPublic ? portfolioDraft.value : profilePortfolioPublic;
+  const setPortfolioOn = (value: boolean) => setPortfolioDraft({ base: profilePortfolioPublic, value });
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -81,11 +105,6 @@ export default function Settings() {
   const [mutedUsers, setMutedUsers] = useState<any[]>([]);
 
   useEffect(() => {
-    setHandle(profile?.handle || "");
-    setPortfolioOn(!!profile?.portfolio_public);
-  }, [profile]);
-
-  useEffect(() => {
     if (!user) return;
     (async () => {
       const { data } = await supabase.from("user_preferences" as any).select("*").eq("user_id", user.id).maybeSingle();
@@ -106,20 +125,32 @@ export default function Settings() {
     })();
   }, [user]);
 
-  useEffect(() => {
-    const v = handle.trim().toLowerCase();
-    if (!v || v === (profile?.handle || "").toLowerCase()) { setAvailable(null); return; }
-    if (!HANDLE_REGEX.test(v)) { setAvailable(false); return; }
-    setChecking(true);
-    const t = setTimeout(async () => {
-      const { data } = await supabase.from("profiles_public").select("user_id").eq("handle", v).maybeSingle();
-      setAvailable(!data || data.user_id === user?.id);
-      setChecking(false);
-    }, 400);
-    return () => clearTimeout(t);
-  }, [handle, profile, user]);
+  const normalizedHandle = handle.trim().toLowerCase();
+  const handleUnchanged = !normalizedHandle || normalizedHandle === profileHandle.toLowerCase();
+  const handleValid = HANDLE_REGEX.test(normalizedHandle);
+  const checking = !handleUnchanged && handleValid && availabilityCheck?.handle !== normalizedHandle;
+  const available: boolean | null = handleUnchanged
+    ? null
+    : !handleValid
+      ? false
+      : availabilityCheck?.handle === normalizedHandle
+        ? availabilityCheck.available
+        : null;
 
-  const handleValid = HANDLE_REGEX.test(handle.trim().toLowerCase());
+  useEffect(() => {
+    if (handleUnchanged || !handleValid) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      const { data } = await supabase.from("profiles_public").select("user_id").eq("handle", normalizedHandle).maybeSingle();
+      if (!cancelled) {
+        setAvailabilityCheck({ handle: normalizedHandle, available: !data || data.user_id === user?.id });
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [normalizedHandle, handleUnchanged, handleValid, user?.id]);
 
   const togglePref = async (key: string, value: any) => {
     const next = { ...prefs, [key]: value };
@@ -252,13 +283,6 @@ export default function Settings() {
     { id: "th-notifications", label: "Notifications", icon: Bell, desc: "Comments, replies & new followers" },
   ];
 
-  const Header = ({ title, back = "menu" as Section }: { title: string; back?: Section }) => (
-    <div className="flex items-center gap-2 mb-4">
-      <Button variant="ghost" size="icon" className="h-8 w-8 -ml-2" onClick={() => setSection(back)}><ArrowLeft className="h-4 w-4" /></Button>
-      <h3 className="text-base font-bold">{title}</h3>
-    </div>
-  );
-
   return (
     <div className="min-h-screen bg-background pb-20">
       <header className="sticky top-0 z-40 bg-card/90 backdrop-blur-xl border-b border-border/60">
@@ -321,7 +345,7 @@ export default function Settings() {
 
         {section === "tradershub" && (
           <div className="space-y-1 pb-4">
-            <Header title="TradersHub" />
+            <SettingsSubHeader onBack={setSection} title="TradersHub" />
             {tradersHubSections.map(s => (
               <button key={s.id} onClick={() => setSection(s.id)} className="flat-section w-full flex items-center gap-3 p-3 rounded-xl hover:bg-muted/50 transition text-left">
                 <div className="h-9 w-9 rounded-lg bg-muted/50 flex items-center justify-center text-muted-foreground"><s.icon className="h-4 w-4" /></div>
@@ -337,7 +361,7 @@ export default function Settings() {
 
         {section === "th-privacy" && (
           <div className="space-y-3 pb-4">
-            <Header title="Privacy & safety" back="tradershub" />
+            <SettingsSubHeader onBack={setSection} title="Privacy & safety" back="tradershub" />
             <PortfolioVisibilityToggles
               value={{
                 portfolioPublic: portfolioOn,
@@ -375,7 +399,7 @@ export default function Settings() {
 
         {section === "th-notifications" && (
           <div className="space-y-3 pb-4">
-            <Header title="Notifications" back="tradershub" />
+            <SettingsSubHeader onBack={setSection} title="Notifications" back="tradershub" />
             <Row icon={<MessageCircle className="h-4 w-4" />} title="Comments & replies" desc="When someone replies to you" checked={prefs.notif_comments} onChange={(v: boolean) => togglePref("notif_comments", v)} />
             <Row icon={<UserPlus className="h-4 w-4" />} title="New followers" desc="When someone follows you" checked={prefs.notif_follows} onChange={(v: boolean) => togglePref("notif_follows", v)} />
           </div>
@@ -383,7 +407,7 @@ export default function Settings() {
 
         {section === "blocked" && (
           <div className="space-y-3 pb-4">
-            <Header title="Blocked accounts" back="th-privacy" />
+            <SettingsSubHeader onBack={setSection} title="Blocked accounts" back="th-privacy" />
             {blockedUsers.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-8">No blocked accounts</p>
             ) : blockedUsers.map((u: any) => (
@@ -397,7 +421,7 @@ export default function Settings() {
 
         {section === "muted" && (
           <div className="space-y-3 pb-4">
-            <Header title="Muted" back="th-privacy" />
+            <SettingsSubHeader onBack={setSection} title="Muted" back="th-privacy" />
             <p className="text-xs font-semibold text-muted-foreground">Muted keywords</p>
             <div className="flex gap-2">
               <Input value={blockedKeyword} onChange={(e) => setBlockedKeyword(e.target.value)} placeholder="Add a word or phrase" className="h-9" />
@@ -426,7 +450,7 @@ export default function Settings() {
 
         {section === "account" && (
           <div className="space-y-4 pb-4">
-            <Header title="Your account" />
+            <SettingsSubHeader onBack={setSection} title="Your account" />
             <AccountSecurity/>
             <div className="space-y-2">
               <Label className="text-xs font-semibold flex items-center gap-1.5"><AtSign className="h-3.5 w-3.5" />Username</Label>
@@ -471,7 +495,7 @@ export default function Settings() {
 
         {section === "display" && (
           <div className="space-y-5 pb-4">
-            <Header title="Display" />
+            <SettingsSubHeader onBack={setSection} title="Display" />
             <div>
               <p className="text-sm font-medium mb-2">Theme</p>
               <ThemeToggle />
@@ -484,7 +508,7 @@ export default function Settings() {
 
         {section === "data" && (
           <div className="space-y-3 pb-4">
-            <Header title="Your data" />
+            <SettingsSubHeader onBack={setSection} title="Your data" />
             <Button variant="outline" className="w-full rounded-full justify-start" onClick={exportData}><Download className="h-4 w-4 mr-2" />Download community data</Button><p className="text-xs text-muted-foreground">Contains your posts, follows and likes. For other data or privacy requests, <a className="text-primary" href={`mailto:${SUPPORT_EMAIL}?subject=Continua%20privacy%20request`}>contact support</a>. Engine notebooks have their own export controls.</p>
             <Button variant="outline" className="w-full rounded-full justify-start text-destructive border-destructive/30 hover:bg-destructive/10" onClick={() => { setDeleteConfirmText(""); setSection("delete-account"); }}>
               <Trash2 className="h-4 w-4 mr-2" />Delete account
@@ -494,7 +518,7 @@ export default function Settings() {
 
         {section === "delete-account" && (
           <div className="space-y-4 pb-4">
-            <Header title="Delete account" back="data" />
+            <SettingsSubHeader onBack={setSection} title="Delete account" back="data" />
             <div className="flex items-start gap-3 p-3.5 rounded-xl bg-destructive/[0.06] border border-destructive/20">
               <ShieldAlert className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
               <p className="text-[0.78125rem] text-destructive leading-relaxed">This permanently deletes your Continua account. There's no undo, and no grace period to recover it afterward.</p>
@@ -546,7 +570,7 @@ export default function Settings() {
 
         {section === "payment" && (
           <div className="space-y-3 pb-4">
-            <Header title="Payment methods" />
+            <SettingsSubHeader onBack={setSection} title="Payment methods" />
             <p className="text-xs text-muted-foreground -mt-1">Saved labels only; these cannot charge or verify a payment method. Actual payments happen on Paystack’s hosted checkout. Never enter a full card/phone number, PIN or CVV here.</p>
             {paymentMethods.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-6">No payment methods yet</p>
@@ -599,7 +623,7 @@ export default function Settings() {
 
         {section === "help" && (
           <div className="space-y-3 pb-4">
-            <Header title="Help & support" />
+            <SettingsSubHeader onBack={setSection} title="Help & support" />
             <Accordion type="single" collapsible className="w-full">
               <AccordionItem value="q1">
                 <AccordionTrigger className="text-sm">Are the prices real-time?</AccordionTrigger>
@@ -630,7 +654,7 @@ export default function Settings() {
 
         {section === "legal" && (
           <div className="space-y-4 pb-4">
-            <Header title="Terms & privacy" />
+            <SettingsSubHeader onBack={setSection} title="Terms & privacy" />
             <div>
               <p className="text-xs font-semibold text-muted-foreground mb-1">TERMS OF SERVICE</p>
               <Link className="text-primary text-sm" to="/terms">Read the current Terms of service →</Link>

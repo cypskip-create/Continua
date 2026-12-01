@@ -30,7 +30,7 @@ export function applyFontScale(scale: string) {
   currentFontScale = value;
   document.documentElement.style.setProperty("--app-font-scale", value);
   document.documentElement.style.fontSize = `${Number((16 * Number(value)).toFixed(2))}px`;
-  try { localStorage.setItem(FONT_SCALE_KEY, value); } catch {}
+  try { localStorage.setItem(FONT_SCALE_KEY, value); } catch { /* storage unavailable */ }
   window.dispatchEvent(new Event(FONT_SCALE_EVENT));
 }
 

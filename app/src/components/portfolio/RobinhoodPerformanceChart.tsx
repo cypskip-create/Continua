@@ -88,6 +88,7 @@ export function RobinhoodPerformanceChart({
   const [hoverValue, setHoverValue] = useState<number | null>(null);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
   const [hoverFraction, setHoverFraction] = useState<number | null>(null);
+  const [hoverX, setHoverX] = useState<number | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
 
   // Recorded snapshots + immediate real-price replay of held companies.
@@ -184,10 +185,13 @@ export function RobinhoodPerformanceChart({
 
   const handlePointer = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const idx = chartScrubIndex(event.clientX, rect.left, rect.width, chartData.length, hideValue ? 0 : 48);
+    const axisInset = hideValue ? 0 : 48;
+    const idx = chartScrubIndex(event.clientX, rect.left, rect.width, chartData.length, axisInset);
     const point = chartData[idx];
     if (!point) return;
-    setHoverFraction(chartData.length > 1 ? idx / (chartData.length - 1) : 0);
+    const fraction = chartData.length > 1 ? idx / (chartData.length - 1) : 0;
+    setHoverFraction(fraction);
+    setHoverX(axisInset + Math.max(0, rect.width - axisInset) * fraction);
     setHoverValue(previous => { if (previous !== point.value) haptic(6); return point.value; });
     setHoverDate(point.date);
   }, [chartData, hideValue]);
@@ -196,6 +200,7 @@ export function RobinhoodPerformanceChart({
     setHoverValue(null);
     setHoverDate(null);
     setHoverFraction(null);
+    setHoverX(null);
   }, []);
 
   const formatHero = (v: number) => {
@@ -258,7 +263,7 @@ export function RobinhoodPerformanceChart({
         onPointerCancel={handleLeave}
         onPointerLeave={event => {if(!event.currentTarget.hasPointerCapture(event.pointerId))handleLeave();}}
       >
-        {hoverFraction !== null && <div aria-hidden="true" className="pointer-events-none absolute top-1 bottom-8 z-10 w-px bg-muted-foreground/50" style={{left: (hideValue ? 0 : 48) + (Math.max(0,(plotRef.current?.clientWidth ?? 0)-(hideValue ? 0 : 48))*hoverFraction)}}/>}
+        {hoverX !== null && <div aria-hidden="true" className="pointer-events-none absolute top-1 bottom-8 z-10 w-px bg-muted-foreground/50" style={{left: hoverX}}/>}
         {chartData.length===1?<SingleObservation date={new Date(chartData[0].timestamp).toISOString().slice(0,10)} valueLabel={formatHero(chartData[0].value)}/>: chartData.length >= 2 ? (
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart

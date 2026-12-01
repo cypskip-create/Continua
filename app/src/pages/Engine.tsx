@@ -251,17 +251,22 @@ export default function Engine() {
         data-sticky-header
         className="sticky top-0 z-30 border-b border-border/70 bg-background/95 backdrop-blur-xl"
       >
-        <div className="flex items-center gap-3 px-4 py-3">
+        <div className="flex items-center gap-2.5 px-4 py-2.5">
           <button
+            type="button"
             aria-label="Back"
             onClick={() => navigateBack(navigate, "/")}
-            className="p-2"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted/60 transition-colors"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <Zap className="h-5 w-5 text-primary" />
-          <h1 className="text-lg font-semibold">Continua Engine</h1>
-          <span className="ml-auto text-xs text-muted-foreground">{fullEngine ? 'Premium Plus' : paid?'Premium':'Free'}</span>
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <Zap className="h-4 w-4" />
+          </span>
+          <h1 className="text-base font-bold tracking-tight">Continua Engine</h1>
+          <span className="ml-auto rounded-full bg-primary/12 px-2.5 py-0.5 text-[0.65rem] font-semibold text-primary">
+            {fullEngine ? "Premium Plus" : paid ? "Premium" : "Free"}
+          </span>
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4">
@@ -336,10 +341,10 @@ export default function Engine() {
         ) : (
           <>
             {!fullEngine && <p className="py-4 text-sm text-muted-foreground">Premium includes all company research and the Evidence ledger. Premium Plus adds technical analysis, scenario labs, peer comparisons and personal workspace tools.</p>}
-            <section className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 py-3.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Stock · {exchangeMeta.code}
+            <section className="space-y-2.5 border-b border-border/70 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <span>{exchangeMeta.code}</span>
                   <select
                     aria-label="Engine stock"
                     value={symbol}
@@ -348,7 +353,7 @@ export default function Engine() {
                       next.set("symbol", event.target.value);
                       setParams(next);
                     }}
-                    className="ml-2.5 max-w-52 rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-semibold text-foreground"
+                    className="max-w-44 rounded-lg border border-border/80 bg-muted/35 px-2.5 py-1 text-xs font-bold text-foreground"
                   >
                     {[
                       ...new Set([
@@ -362,38 +367,39 @@ export default function Engine() {
                     ))}
                   </select>
                 </label>
-                <div className="hidden md:flex items-center gap-1" aria-label="Quick NSE tickers">
-                  {QUICK_NSE_TICKERS.map((tk) => (
-                    <button
-                      key={tk}
-                      type="button"
-                      onClick={() => {
-                        const next = new URLSearchParams(params);
-                        next.set("symbol", tk);
-                        setParams(next);
-                      }}
-                      className={`rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors ${
-                        symbol === tk
-                          ? "bg-primary/15 text-primary"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                      }`}
-                    >
-                      {tk}
-                    </button>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  aria-label="Refresh Engine analysis"
+                  onClick={() => void refreshAnalysis()}
+                  disabled={refreshing || query.isFetching}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-muted/50 px-3 py-1.5 text-xs font-semibold hover:bg-primary/15 hover:text-primary transition-colors"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${refreshing || query.isFetching ? "animate-spin text-primary" : ""}`}
+                  />
+                  <span>Refresh</span>
+                </button>
               </div>
-              <button
-                aria-label="Refresh Engine analysis"
-                onClick={() => void refreshAnalysis()}
-                disabled={refreshing || query.isFetching}
-                className="inline-flex items-center gap-1.5 rounded-full bg-muted/50 px-3 py-1.5 text-xs font-medium hover:bg-primary/15 hover:text-primary"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${refreshing || query.isFetching ? "animate-spin text-primary" : ""}`}
-                />
-                <span className="hidden sm:inline">Refresh</span>
-              </button>
+              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5" aria-label="Quick NSE tickers">
+                {QUICK_NSE_TICKERS.map((tk) => (
+                  <button
+                    key={tk}
+                    type="button"
+                    onClick={() => {
+                      const next = new URLSearchParams(params);
+                      next.set("symbol", tk);
+                      setParams(next);
+                    }}
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors ${
+                      symbol === tk
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted/45 text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {tk}
+                  </button>
+                ))}
+              </div>
             </section>
             <nav
               data-sticky-nav
@@ -401,26 +407,28 @@ export default function Engine() {
               className="sticky z-20 -mx-4 border-b border-border/70 bg-background/95 px-4 backdrop-blur-xl"
               aria-label="Engine navigation"
             >
-              <div className="flex gap-6" aria-label="Engine sections">
+              <div className="flex gap-5 overflow-x-auto scrollbar-hide" aria-label="Engine sections">
                 {groups.map((item) => (
                   <button
                     key={item.name}
+                    type="button"
                     aria-pressed={group.name === item.name}
                     onClick={() => setTool(rememberedTools.current[item.name] ?? item.tools[0])}
-                    className={`min-h-11 border-b-2 text-sm font-semibold ${group.name === item.name ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}
+                    className={`min-h-10 shrink-0 whitespace-nowrap border-b-2 text-xs font-bold tracking-tight transition-colors ${group.name === item.name ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
                   >
                     {item.name}
                   </button>
                 ))}
               </div>
               <div
-                className="engine-tool-tabs flex gap-1 overflow-x-auto py-3 scrollbar-hide"
+                className="engine-tool-tabs flex gap-1.5 overflow-x-auto py-2.5 scrollbar-hide"
                 role="tablist"
                 aria-label="Engine tools"
               >
                 {group.tools.map((item) => (
                   <button
                     key={item}
+                    type="button"
                     role="tab"
                     aria-label={`${item}${!fullEngine && !premiumEngineTools.includes(item) ? ' · Plus' : ''}`}
                     aria-selected={tool === item}
@@ -435,10 +443,10 @@ export default function Engine() {
                       setTool(item);
                       event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
                     }}
-                    className={`min-h-10 shrink-0 rounded-full px-4 text-sm ${tool === item ? "bg-foreground font-semibold text-background" : "text-muted-foreground hover:bg-muted"}`}
+                    className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors ${tool === item ? "bg-primary text-primary-foreground shadow-sm" : "bg-muted/45 text-muted-foreground hover:bg-muted hover:text-foreground"}`}
                   >
                     {item}
-                    {!fullEngine && !premiumEngineTools.includes(item) && <span className="ml-2 text-xs">· Plus</span>}
+                    {!fullEngine && !premiumEngineTools.includes(item) && <span className="ml-1.5 text-[0.65rem] opacity-80">· Plus</span>}
                   </button>
                 ))}
               </div>

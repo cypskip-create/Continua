@@ -2,9 +2,26 @@ import { RollingNumber } from "@/components/shared/RollingNumber";
 import { PriceAlertsManager } from "@/components/alerts/PriceAlertsManager";
 import { useState, useMemo, useEffect } from "react";
 import {
-  Bell, Heart, MessageCircle, Repeat2, UserPlus, TrendingUp, TrendingDown,
-  Trash2, Settings as SettingsIcon, ChevronRight, ArrowLeft, Newspaper,
-  DollarSign, Users, Zap, Eye, Target, MoreHorizontal, CheckCheck, AtSign,
+  Bell,
+  Heart,
+  MessageCircle,
+  Repeat2,
+  UserPlus,
+  Trash2,
+  Settings as SettingsIcon,
+  ChevronRight,
+  ArrowLeft,
+  Newspaper,
+  DollarSign,
+  Users,
+  Zap,
+  Eye,
+  Target,
+  MoreHorizontal,
+  CheckCheck,
+  AtSign,
+  RefreshCw,
+  type LucideIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -16,35 +33,44 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { navigateBack } from "@/lib/navigation";
 import { useToast } from "@/hooks/use-toast";
-import { useNotifications, AppNotification } from "@/hooks/useNotifications";
+import {
+  useNotifications,
+  AppNotification,
+  isBrowserNotificationOptedIn,
+  setBrowserNotificationOptIn,
+} from "@/hooks/useNotifications";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/continua/browserClient";
 import { getInitials } from "@/lib/handle";
 
-const featureMeta: Record<string, { label: string; icon: any; color: string; bg: string }> = {
+const featureMeta: Record<string, { label: string; icon: LucideIcon; color: string; bg: string }> = {
   tradershub: { label: "TradersHub", icon: MessageCircle, color: "text-primary", bg: "bg-primary/10" },
-  social:     { label: "Social",     icon: Users,         color: "text-accent",  bg: "bg-accent/10" },
+  social:     { label: "Social",     icon: Users,         color: "text-primary", bg: "bg-primary/10" },
   alerts:     { label: "Price Alerts", icon: Target,      color: "text-bull",    bg: "bg-bull/10" },
   news:       { label: "News",       icon: Newspaper,     color: "text-primary", bg: "bg-primary/10" },
   portfolio:  { label: "Portfolio",  icon: DollarSign,    color: "text-bull",    bg: "bg-bull/10" },
-  system:     { label: "System",     icon: Zap,           color: "text-accent",  bg: "bg-accent/10" },
+  system:     { label: "System",     icon: Zap,           color: "text-primary", bg: "bg-primary/10" },
 };
 
-// Types that render with the actor's avatar + a small type badge, X/Instagram
-// style -- these all have a real person behind them (someone liked, followed,
-// replied...). Everything else renders as an icon-tile "system" card instead.
-const ACTOR_BADGE: Record<string, { icon: any; className: string }> = {
-  like:    { icon: Heart,        className: "bg-rose-500 text-white" },
+const ACTOR_BADGE: Record<string, { icon: LucideIcon; className: string }> = {
+  like:    { icon: Heart,         className: "bg-rose-500 text-white" },
   comment: { icon: MessageCircle, className: "bg-primary text-primary-foreground" },
   reply:   { icon: MessageCircle, className: "bg-primary text-primary-foreground" },
-  repost:  { icon: Repeat2,      className: "bg-bull text-white" },
-  follow:  { icon: UserPlus,     className: "bg-primary text-primary-foreground" },
-  mention: { icon: AtSign,       className: "bg-accent text-accent-foreground" },
+  repost:  { icon: Repeat2,       className: "bg-bull text-white" },
+  follow:  { icon: UserPlus,      className: "bg-primary text-primary-foreground" },
+  mention: { icon: AtSign,        className: "bg-primary text-primary-foreground" },
 };
 
-const typeIcon: Record<string, any> = {
-  like: Heart, comment: MessageCircle, reply: MessageCircle, repost: Repeat2,
-  follow: UserPlus, mention: MessageCircle, alert: Target, news: Newspaper, system: Zap,
+const typeIcon: Record<string, LucideIcon> = {
+  like: Heart,
+  comment: MessageCircle,
+  reply: MessageCircle,
+  repost: Repeat2,
+  follow: UserPlus,
+  mention: MessageCircle,
+  alert: Target,
+  news: Newspaper,
+  system: Zap,
 };
 
 const filters = [
@@ -60,7 +86,7 @@ const filters = [
 const NOTIF_PREF_ROWS = [
   { key: "notif_comments", label: "Comments & replies", desc: "When someone replies to you or your comment" },
   { key: "notif_follows", label: "New followers", desc: "When someone follows you" },
-];
+] as const;
 
 function formatTime(date: string) {
   const s = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
@@ -70,9 +96,6 @@ function formatTime(date: string) {
   return `${Math.floor(s / 86400)}d`;
 }
 
-/** Groups notifications the way a real inbox does -- Today / Yesterday / This
- *  week / Earlier -- rather than by feature (the filter chips already slice
- *  by feature, so grouping by the same thing again was redundant). */
 function dateBucket(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
@@ -90,45 +113,113 @@ export default function Notifications() {
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
   const { user } = useAuth();
-  const { notifications, loading, unreadCount, markAsRead, markAllAsRead, remove, clearAll } = useNotifications();
-  const [activeFilter, setActiveFilter] = useState(() => searchParams.get("tab") === "alerts" ? "alerts" : "all");
+  const { notifications, loading, unreadCount, markAsRead, markAllAsRead, remove, clearAll, refetch } = useNotifications();
+  const [activeFilter, setActiveFilter] = useState(() => (searchParams.get("tab") === "alerts" ? "alerts" : "all"));
   const [showSettings, setShowSettings] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [prefs, setPrefs] = useState<Record<string, boolean>>({
-    notif_comments: true, notif_follows: true,
+    notif_comments: true,
+    notif_follows: true,
   });
+  const [browserPushEnabled, setBrowserPushEnabled] = useState(() =>
+    isBrowserNotificationOptedIn() &&
+    typeof Notification !== "undefined" &&
+    Notification.permission === "granted",
+  );
 
   useEffect(() => {
     if (!user) return;
+    let active = true;
     (async () => {
-      const { data } = await supabase.from("user_preferences" as any).select("*").eq("user_id", user.id).maybeSingle();
-      if (data) setPrefs(p => ({ ...p, ...(data as any) }));
+      const { data } = await supabase
+        .from("user_preferences")
+        .select("notif_comments, notif_follows")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (active && data) {
+        const row = data as { notif_comments?: boolean | null; notif_follows?: boolean | null };
+        setPrefs((p) => ({
+          ...p,
+          ...(typeof row.notif_comments === "boolean" ? { notif_comments: row.notif_comments } : {}),
+          ...(typeof row.notif_follows === "boolean" ? { notif_follows: row.notif_follows } : {}),
+        }));
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   const togglePref = async (key: string, value: boolean) => {
-    setPrefs(p => ({ ...p, [key]: value }));
+    setPrefs((p) => ({ ...p, [key]: value }));
     if (!user) return;
-    await supabase.from("user_preferences" as any).upsert({ user_id: user.id, [key]: value }, { onConflict: "user_id" } as any);
+    const { error } = await supabase
+      .from("user_preferences")
+      .upsert({ user_id: user.id, [key]: value }, { onConflict: "user_id" });
+    if (error) {
+      setPrefs((p) => ({ ...p, [key]: !value }));
+      toast({ title: "Could not save notification preference", variant: "destructive" });
+    }
+  };
+
+  const toggleBrowserPush = async (enabled: boolean) => {
+    if (!enabled) {
+      setBrowserNotificationOptIn(false);
+      setBrowserPushEnabled(false);
+      toast({ title: "Device notifications paused" });
+      return;
+    }
+    if (typeof Notification === "undefined") {
+      toast({ title: "Not supported in this browser", description: "In-app notifications remain active." });
+      return;
+    }
+    const permission =
+      Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+    if (permission === "granted") {
+      setBrowserNotificationOptIn(true);
+      setBrowserPushEnabled(true);
+      toast({ title: "Device notifications enabled" });
+    } else {
+      setBrowserNotificationOptIn(false);
+      setBrowserPushEnabled(false);
+      toast({
+        title: "Notification permission blocked",
+        description: "Allow notifications in your browser settings to receive device alerts.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const filtered = useMemo(() => {
     if (activeFilter === "all") return notifications;
-    if (activeFilter === "mentions") return notifications.filter(n => n.type === "mention");
-    return notifications.filter(n => n.feature === activeFilter);
+    if (activeFilter === "mentions") return notifications.filter((n) => n.type === "mention");
+    return notifications.filter((n) => n.feature === activeFilter);
   }, [notifications, activeFilter]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, AppNotification[]>();
-    filtered.forEach(n => {
+    filtered.forEach((n) => {
       const key = dateBucket(n.created_at);
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(n);
     });
-    return BUCKET_ORDER.filter(b => map.has(b)).map(b => [b, map.get(b)!] as const);
+    return BUCKET_ORDER.filter((b) => map.has(b)).map((b) => [b, map.get(b)!] as const);
   }, [filtered]);
 
   const handleClick = (n: AppNotification) => {
-    if (!n.read) markAsRead(n.id);
+    if (!n.read) void markAsRead(n.id);
     if (n.action_url) navigate(n.action_url);
   };
 
@@ -138,7 +229,9 @@ export default function Notifications() {
         <div>
           <Bell className="h-12 w-12 mx-auto mb-3 text-muted-foreground/40" />
           <h2 className="font-bold mb-1">Sign in to view notifications</h2>
-          <Button className="mt-4 btn-primary" onClick={() => navigate('/auth')}>Sign in</Button>
+          <Button className="mt-4 btn-primary" onClick={() => navigate("/auth")}>
+            Sign in
+          </Button>
         </div>
       </div>
     );
@@ -154,24 +247,50 @@ export default function Notifications() {
             </Button>
             <h1 className="text-base font-bold flex items-center gap-2">
               Notifications
-              {unreadCount > 0 && <Badge className="h-5 min-w-5 text-[0.625rem] bg-primary rounded-full"><RollingNumber value={unreadCount} /></Badge>}
+              {unreadCount > 0 && (
+                <Badge className="h-5 min-w-5 text-[0.625rem] bg-primary rounded-full">
+                  <RollingNumber value={unreadCount} />
+                </Badge>
+              )}
             </h1>
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" onClick={() => setShowSettings(true)} className="h-9 w-9 rounded-full">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Refresh notifications"
+              onClick={() => void handleRefresh()}
+              className="h-9 w-9 rounded-full"
+            >
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label="Notification settings" onClick={() => setShowSettings(true)} className="h-9 w-9 rounded-full">
               <SettingsIcon className="h-4 w-4" />
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full">
+                <Button variant="ghost" size="icon" aria-label="More options" className="h-9 w-9 rounded-full">
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem disabled={unreadCount === 0} onClick={() => { markAllAsRead(); toast({ title: "All marked as read" }); }}>
+                <DropdownMenuItem
+                  disabled={unreadCount === 0}
+                  onClick={() => {
+                    void markAllAsRead();
+                    toast({ title: "All marked as read" });
+                  }}
+                >
                   <CheckCheck className="h-3.5 w-3.5 mr-2" />Mark all as read
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={notifications.length === 0} className="text-destructive" onClick={() => { clearAll(); toast({ title: "Cleared" }); }}>
+                <DropdownMenuItem
+                  disabled={notifications.length === 0}
+                  className="text-destructive"
+                  onClick={() => {
+                    void clearAll();
+                    toast({ title: "Cleared" });
+                  }}
+                >
                   <Trash2 className="h-3.5 w-3.5 mr-2" />Clear all
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -179,14 +298,17 @@ export default function Notifications() {
           </div>
         </div>
 
-        <div className="flex overflow-x-auto scrollbar-hide px-4 gap-1.5 pb-3">
-          {filters.map(f => (
+        <div className="flex overflow-x-auto scrollbar-hide px-4 gap-1.5">
+          {filters.map((f) => (
             <button
               key={f.id}
+              type="button"
               onClick={() => setActiveFilter(f.id)}
               data-small-target
-              className={`py-3 px-3.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
-                activeFilter === f.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:bg-muted'
+              className={`py-2.5 px-3 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors ${
+                activeFilter === f.id
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
               {f.label}
@@ -196,7 +318,12 @@ export default function Notifications() {
       </header>
 
       <div className="pb-4">
-        {activeFilter === "alerts" && <section className="px-4 py-4 border-b"><PriceAlertsManager /><h2 className="text-sm font-semibold mt-4">Alert activity</h2></section>}
+        {activeFilter === "alerts" && (
+          <section className="px-4 py-4 border-b">
+            <PriceAlertsManager />
+            <h2 className="text-sm font-semibold mt-4">Alert activity</h2>
+          </section>
+        )}
         {loading ? (
           <div className="flex justify-center py-16">
             <div className="animate-spin rounded-full h-7 w-7 border-2 border-primary/30 border-t-primary" />
@@ -207,7 +334,9 @@ export default function Notifications() {
               <Bell className="h-7 w-7 text-muted-foreground/50" />
             </div>
             <h3 className="font-semibold text-[0.9375rem] mb-1">All caught up</h3>
-            <p className="text-[0.8125rem] text-muted-foreground">Nothing here {activeFilter !== "all" ? `in ${filters.find(f => f.id === activeFilter)?.label}` : "right now"}.</p>
+            <p className="text-[0.8125rem] text-muted-foreground">
+              Nothing here {activeFilter !== "all" ? `in ${filters.find((f) => f.id === activeFilter)?.label}` : "right now"}.
+            </p>
           </div>
         ) : (
           <div>
@@ -217,7 +346,7 @@ export default function Notifications() {
                   <h2 className="text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{bucket}</h2>
                 </div>
                 <div>
-                  {items.map(n => {
+                  {items.map((n) => {
                     const meta = featureMeta[n.feature] || featureMeta.system;
                     const badge = ACTOR_BADGE[n.type];
                     const hasActor = !!n.actor && !!badge;
@@ -228,7 +357,7 @@ export default function Notifications() {
                         key={n.id}
                         onClick={() => handleClick(n)}
                         className={`relative flex items-start gap-3 py-3 pl-4 pr-2 border-b border-border/40 transition-colors cursor-pointer hover:bg-muted/25 ${
-                          !n.read ? 'bg-primary/[0.04]' : ''
+                          !n.read ? "bg-primary/[0.04]" : ""
                         }`}
                       >
                         {!n.read && <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-primary" />}
@@ -237,7 +366,9 @@ export default function Notifications() {
                           <div className="relative shrink-0">
                             <Avatar className="h-10 w-10">
                               <AvatarImage src={n.actor?.avatar_url || ""} className="object-cover" />
-                              <AvatarFallback className="text-[0.6875rem] font-bold bg-primary/10 text-primary">{getInitials(n.actor?.full_name || n.actor?.handle)}</AvatarFallback>
+                              <AvatarFallback className="text-[0.6875rem] font-bold bg-primary/10 text-primary">
+                                {getInitials(n.actor?.full_name || n.actor?.handle)}
+                              </AvatarFallback>
                             </Avatar>
                             <span className={`absolute -bottom-0.5 -right-0.5 h-4.5 w-4.5 rounded-full flex items-center justify-center ring-2 ring-background ${badge.className}`}>
                               <badge.icon className="h-2.5 w-2.5" fill={n.type === "like" ? "currentColor" : "none"} />
@@ -267,17 +398,23 @@ export default function Notifications() {
 
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label="Notification options" className="h-7 w-7 shrink-0 mt-0.5" onClick={e => e.stopPropagation()}>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Notification options"
+                              className="h-7 w-7 shrink-0 mt-0.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <MoreHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
                             </Button>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" onClick={e => e.stopPropagation()}>
+                          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
                             {!n.read && (
-                              <DropdownMenuItem onClick={() => markAsRead(n.id)}>
+                              <DropdownMenuItem onClick={() => void markAsRead(n.id)}>
                                 <Eye className="h-3.5 w-3.5 mr-2" />Mark as read
                               </DropdownMenuItem>
                             )}
-                            <DropdownMenuItem className="text-destructive" onClick={() => remove(n.id)}>
+                            <DropdownMenuItem className="text-destructive" onClick={() => void remove(n.id)}>
                               <Trash2 className="h-3.5 w-3.5 mr-2" />Delete
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -295,19 +432,34 @@ export default function Notifications() {
       <Sheet open={showSettings} onOpenChange={setShowSettings}>
         <SheetContent side="bottom" className="rounded-t-3xl max-h-[80vh] overflow-y-auto">
           <SheetHeader className="text-left">
-            <SheetTitle className="text-base flex items-center gap-2"><SettingsIcon className="h-4 w-4 text-primary" />Notification settings</SheetTitle>
+            <SheetTitle className="text-base flex items-center gap-2">
+              <SettingsIcon className="h-4 w-4 text-primary" />
+              Notification settings
+            </SheetTitle>
           </SheetHeader>
 
-          <div className="mt-2">
+          <div className="mt-3 border-b border-border/50 pb-3">
+            <div className="flex items-center justify-between py-2">
+              <div className="min-w-0 pr-3">
+                <div className="text-sm font-semibold">Device notifications</div>
+                <div className="text-[0.6875rem] text-muted-foreground">
+                  Show system alerts when new followers, replies, or price triggers arrive
+                </div>
+              </div>
+              <Switch checked={browserPushEnabled} onCheckedChange={(c) => void toggleBrowserPush(c)} />
+            </div>
+          </div>
+
+          <div className="mt-3">
             <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground mb-1">TradersHub</p>
             <div className="divide-y divide-border/40">
-              {NOTIF_PREF_ROWS.map(row => (
+              {NOTIF_PREF_ROWS.map((row) => (
                 <div key={row.key} className="flex items-center justify-between py-3.5">
                   <div className="min-w-0 pr-3">
                     <div className="text-sm font-medium">{row.label}</div>
                     <div className="text-[0.6875rem] text-muted-foreground">{row.desc}</div>
                   </div>
-                  <Switch checked={prefs[row.key]} onCheckedChange={c => togglePref(row.key, c)} />
+                  <Switch checked={prefs[row.key]} onCheckedChange={(c) => void togglePref(row.key, c)} />
                 </div>
               ))}
             </div>
@@ -317,12 +469,14 @@ export default function Notifications() {
             <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground mb-1">Always on</p>
             <div className="divide-y divide-border/40">
               {[
-                { icon: Target, label: "Price alerts", desc: "You'll get these because you set the alert yourself" },
+                { icon: Target, label: "Price alerts", desc: "Triggered when a target price or indicator crosses" },
                 { icon: DollarSign, label: "Portfolio activity", desc: "Trades and dividend events on holdings you track" },
                 { icon: Newspaper, label: "News", desc: "Headlines on stocks in your portfolio or watchlist" },
-              ].map(row => (
+              ].map((row) => (
                 <div key={row.label} className="flex items-center gap-3 py-3">
-                  <div className="h-8 w-8 rounded-lg bg-muted/50 flex items-center justify-center shrink-0"><row.icon className="h-3.5 w-3.5 text-muted-foreground" /></div>
+                  <div className="h-8 w-8 rounded-lg bg-muted/50 flex items-center justify-center shrink-0">
+                    <row.icon className="h-3.5 w-3.5 text-muted-foreground" />
+                  </div>
                   <div className="min-w-0">
                     <div className="text-sm font-medium">{row.label}</div>
                     <div className="text-[0.6875rem] text-muted-foreground">{row.desc}</div>
@@ -330,7 +484,6 @@ export default function Notifications() {
                 </div>
               ))}
             </div>
-            <p className="text-[0.6875rem] text-muted-foreground mt-2">These aren't things to mute individually — remove a price alert or a stock from your watchlist/portfolio to stop getting them.</p>
           </div>
         </SheetContent>
       </Sheet>

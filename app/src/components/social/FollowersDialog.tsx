@@ -35,17 +35,9 @@ export function FollowersDialog({
   const [following, setFollowing] = useState<FollowUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error,setError]=useState(false);
-  const [activeTab, setActiveTab] = useState(initialTab);
-
-  useEffect(() => {
-    if (open) {
-      loadData();
-    }
-  }, [open, userId]);
-
-  useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
+  const [tabState, setTabState] = useState<{ base: "followers" | "following"; value: "followers" | "following" }>({ base: initialTab, value: initialTab });
+  const activeTab = tabState.base === initialTab ? tabState.value : initialTab;
+  const setActiveTab = (value: "followers" | "following") => setTabState({ base: initialTab, value });
 
   const loadData = async () => {
     setLoading(true);setError(false);
@@ -58,6 +50,12 @@ export function FollowersDialog({
     setFollowing(followingData);
     }catch{setError(true);}finally{setLoading(false);}
   };
+
+  useEffect(() => {
+    if (!open) return;
+    void Promise.resolve().then(() => loadData());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, userId]);
 
   const handleToggleFollow = async (targetUserId: string) => {
     if(busyId)return;setBusyId(targetUserId);

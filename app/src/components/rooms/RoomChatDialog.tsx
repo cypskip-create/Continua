@@ -1,16 +1,34 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
-import { useState, useEffect, useRef } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Send, X, Users, Radio, MessageSquare, Loader2 } from "lucide-react";
-import { supabase,OWNED_IDENTITY_ENABLED,subscribeOwnedSnapshots } from "@/integrations/continua/browserClient";
+import { Send, X, Users, MessageSquare, Loader2, RefreshCw } from "lucide-react";
+import { supabase, subscribeOwnedSnapshots } from "@/integrations/continua/browserClient";
 import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
 import type { Room } from "@/hooks/useRooms";
 
-interface Message { id: string; user_id: string; content: string; created_at: string; author?: { full_name: string | null; avatar_url: string | null } }
+export const SPACE_SIGNAL_PREFIX = "__space_signal__:";
+
+interface RawRoomMessage {
+  id: string;
+  room_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+}
+
+interface AuthorProfile {
+  user_id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+}
+
+interface Message extends RawRoomMessage {
+  author?: AuthorProfile;
+}
 
 interface Props {
   open: boolean;
@@ -18,119 +36,290 @@ interface Props {
   room: Room | null;
 }
 
+function formatMessageTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export function RoomChatDialog({ open, onOpenChange, room }: Props) {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [messages, setMessages] = useState<Message[]>([]);
+  const [loadedRoomId, setLoadedRoomId] = useState<string | null>(null);
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
-  const [loadError,setLoadError]=useState('');
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [loadError, setLoadError] = useState("");
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const authorCacheRef = useRef<Map<string, AuthorProfile>>(new Map());
+  const roomId = room?.id ?? null;
+  const loading = Boolean(open && roomId && loadedRoomId !== roomId);
+
+  const scrollToBottom = useCallback((smooth = false) => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  }, []);
+
+  const hydrateRows = useCallback(async (rows: RawRoomMessage[]): Promise<Message[]> => {
+    const visible = rows.filter(
+      (r) => typeof r.content === "string" && !r.content.startsWith(SPACE_SIGNAL_PREFIX),
+    );
+    const missingIds = [
+      ...new Set(visible.map((r) => r.user_id).filter((id) => !authorCacheRef.current.has(id))),
+    ];
+    if (missingIds.length > 0) {
+      const { data } = await supabase
+        .from("profiles_public")
+        .select("user_id, full_name, avatar_url")
+        .in("user_id", missingIds);
+      const profiles = (data ?? []) as AuthorProfile[];
+      profiles.forEach((p) => authorCacheRef.current.set(p.user_id, p));
+    }
+    return visible
+      .map((row) => ({ ...row, author: authorCacheRef.current.get(row.user_id) }))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  }, []);
+
+  const fetchMessages = useCallback(
+    async (targetRoomId: string) => {
+      try {
+        const { data, error } = await supabase
+          .from("room_messages")
+          .select("*")
+          .eq("room_id", targetRoomId)
+          .order("created_at", { ascending: true })
+          .limit(100);
+        if (error) throw error;
+        const hydrated = await hydrateRows((data ?? []) as RawRoomMessage[]);
+        setMessages((prev) => {
+          const grew = hydrated.length > prev.length;
+          if (grew) setTimeout(() => scrollToBottom(prev.length > 0), 40);
+          return hydrated;
+        });
+        setLoadError("");
+      } catch {
+        setLoadError("Could not load messages. Tap retry to refresh.");
+      } finally {
+        setLoadedRoomId(targetRoomId);
+      }
+    },
+    [hydrateRows, scrollToBottom],
+  );
 
   useEffect(() => {
-    if (!open || !room) return;
-    let active=true,snapshotRevision=0;
-    setMessages([]);setLoadError('');
-    setLoading(true);
-    if(OWNED_IDENTITY_ENABLED){
-      const channel=subscribeOwnedSnapshots(`room-${room.id}`,{table:'room_messages',filter:`room_id=eq.${room.id}`},async({rows})=>{
-        const revision=++snapshotRevision;
-        if(rows.some(row=>row.room_id!==room.id)){if(active)setLoadError('Messages could not be verified. Reopen this room.');return;}
-        const ids=[...new Set(rows.map(row=>row.user_id))];
-        const {data:profiles}=ids.length?await supabase.from('profiles_public').select('user_id,full_name,avatar_url').in('user_id',ids):{data:[]};
-        if(!active||revision!==snapshotRevision)return;
-        const authors=new Map((profiles??[]).map(profile=>[profile.user_id,profile]));
-        setMessages(rows.map(row=>({...row,author:authors.get(row.user_id)})).sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)));
-        setLoading(false);setLoadError('');
-        setTimeout(()=>{if(active)scrollRef.current?.scrollTo({top:scrollRef.current.scrollHeight});},50);
-      },status=>{if(active&&status==='CHANNEL_ERROR'){setLoading(false);setLoadError('Live messages disconnected. Reconnecting…');}});
-      return()=>{active=false;snapshotRevision++;void supabase.removeChannel(channel);};
-    }
-    (async () => {
-      const { data } = await supabase.from("room_messages" as any).select("*").eq("room_id", room.id).order("created_at", { ascending: true }).limit(100);
-      const msgs = (data as any[]) || [];
-      const uids = [...new Set(msgs.map((m: any) => m.user_id))];
-      let pmap = new Map<string, any>();
-      if (uids.length) {
-        const { data: profs } = await supabase.from("profiles_public").select("user_id, full_name, avatar_url").in("user_id", uids);
-        pmap = new Map((profs || []).map((p: any) => [p.user_id, p]));
-      }
-      if(!active)return;
-      setMessages(msgs.map((m: any) => ({ ...m, author: pmap.get(m.user_id) })));
-      setLoading(false);
-      setTimeout(() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }), 50);
-    })().catch(()=>{if(active){setLoading(false);setLoadError('Messages could not load. Reopen this room to retry.');}});
+    if (!open || !roomId) return;
+    let active = true;
+    let snapshotRevision = 0;
 
-    // realtime
-    const channel = supabase
-      .channel(`room-${room.id}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "room_messages", filter: `room_id=eq.${room.id}` }, async (payload: any) => {
-        const m = payload.new as any;
-        const { data: prof } = await supabase.from("profiles_public").select("full_name, avatar_url").eq("user_id", m.user_id).maybeSingle();
-        if(!active)return;
-        setMessages(prev => [...prev, { ...m, author: prof || undefined }]);
-        setTimeout(() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }), 50);
-      })
-      .subscribe();
-    return () => {active=false;supabase.removeChannel(channel); };
-  }, [open, room]);
+    // 1. Always fetch immediately via REST so messages load reliably even if
+    // the private WebSocket proxy is slow or temporarily disconnected.
+    void Promise.resolve().then(() => {
+      if (active) return fetchMessages(roomId);
+    });
+
+    // 2. Also listen to push snapshots when the WebSocket is connected.
+    let channel: unknown = null;
+    try {
+      channel = subscribeOwnedSnapshots(
+        `room-${roomId}`,
+        { table: "room_messages", filter: `room_id=eq.${roomId}` },
+        async ({ rows }) => {
+          const revision = ++snapshotRevision;
+          const typedRows = rows as RawRoomMessage[];
+          if (typedRows.some((row) => row.room_id !== roomId)) return;
+          const hydrated = await hydrateRows(typedRows);
+          if (!active || revision !== snapshotRevision) return;
+          setMessages((prev) => {
+            if (hydrated.length > prev.length) {
+              setTimeout(() => scrollToBottom(prev.length > 0), 40);
+            }
+            return hydrated;
+          });
+          setLoadedRoomId(roomId);
+          setLoadError("");
+        },
+        () => {
+          // Do not overwrite working HTTP chat with a fatal disconnect banner;
+          // the HTTP sync timer below keeps messages arriving smoothly.
+        },
+      );
+    } catch {
+      /* HTTP polling fallback handles updates seamlessly */
+    }
+
+    // 3. Lightweight HTTP reconciliation while dialog is open (3.5s cadence).
+    const pollId = window.setInterval(() => {
+      if (active && document.visibilityState === "visible") {
+        void fetchMessages(roomId);
+      }
+    }, 3500);
+
+    return () => {
+      active = false;
+      snapshotRevision++;
+      window.clearInterval(pollId);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [open, roomId, fetchMessages, hydrateRows, scrollToBottom]);
 
   const send = async () => {
-    if (!input.trim() || !user || !room) return;
+    const text = input.trim();
+    if (!text || !user || !roomId || sending) return;
     setSending(true);
-    const { error } = await supabase.from("room_messages" as any).insert({ room_id: room.id, user_id: user.id, content: input.trim() });
-    setSending(false);
-    if (!error) setInput("");
+    try {
+      const { data, error } = await supabase
+        .from("room_messages")
+        .insert({ room_id: roomId, user_id: user.id, content: text })
+        .select()
+        .single();
+      if (error) {
+        toast({
+          title: "Message not sent",
+          description: "Please make sure you joined this room and try again.",
+          variant: "destructive",
+        });
+        return;
+      }
+      setInput("");
+      if (data) {
+        const [hydrated] = await hydrateRows([data as RawRoomMessage]);
+        if (hydrated) {
+          setMessages((prev) =>
+            prev.some((m) => m.id === hydrated.id) ? prev : [...prev, hydrated],
+          );
+          setTimeout(() => scrollToBottom(true), 40);
+        }
+      } else {
+        void fetchMessages(roomId);
+      }
+    } finally {
+      setSending(false);
+    }
   };
 
   if (!room) return null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg p-0 h-[85dvh] flex flex-col rounded-2xl overflow-hidden">
-        <header className="flex items-center justify-between p-3 border-b border-border bg-card/80">
+      <DialogContent hideClose className="max-w-lg p-0 h-[85dvh] flex flex-col rounded-2xl overflow-hidden gap-0">
+        <header className="flex items-center justify-between px-4 py-3 border-b border-border/70 bg-background">
           <div className="flex items-center gap-3 min-w-0">
-            <div className={`h-9 w-9 rounded-xl flex items-center justify-center ${room.room_type === "live" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
-              {room.room_type === "live" ? <Radio className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+            <div className="h-9 w-9 rounded-full flex items-center justify-center bg-primary/12 text-primary shrink-0">
+              <MessageSquare className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-bold truncate flex items-center gap-1.5">{room.name}{room.is_live && <span className="text-[0.625rem] bg-destructive text-destructive-foreground px-1.5 py-0.5 rounded font-bold">LIVE</span>}</div>
-              <div className="text-[0.6875rem] text-muted-foreground flex items-center gap-1"><Users className="h-3 w-3" /><RollingNumber value={room.member_count} /> members</div>
+              <DialogTitle className="text-sm font-bold truncate">{room.name}</DialogTitle>
+              <div className="text-[0.6875rem] text-muted-foreground flex items-center gap-1.5">
+                <Users className="h-3 w-3" />
+                <RollingNumber value={room.member_count} /> members
+                <span>·</span>
+                <span>{room.category}</span>
+              </div>
             </div>
           </div>
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => onOpenChange(false)}><X className="h-4 w-4" /></Button>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Refresh messages"
+              className="h-8 w-8 rounded-full"
+              onClick={() => roomId && void fetchMessages(roomId)}
+            >
+              <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Close room"
+              className="h-8 w-8 rounded-full"
+              onClick={() => onOpenChange(false)}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
         </header>
 
-        <ScrollArea className="flex-1" ref={scrollRef as any}>
-          {loadError&&<p role="status" className="px-3 pt-3 text-sm text-muted-foreground">{loadError}</p>}
-          <div className="p-3 space-y-2.5">
-            {loading ? (
-              <div className="text-center text-sm text-muted-foreground py-8"><Loader2 className="h-5 w-5 animate-spin mx-auto" /></div>
-            ) : messages.length === 0 ? (
-              <div className="text-center text-sm text-muted-foreground py-8">Be the first to start the conversation</div>
-            ) : (
-              messages.map(m => {
-                const own = m.user_id === user?.id;
-                return (
-                  <div key={m.id} className={`flex gap-2 ${own ? "flex-row-reverse" : ""}`}>
-                    <Avatar className="h-7 w-7 shrink-0">
-                      <AvatarImage src={m.author?.avatar_url || ""} />
-                      <AvatarFallback className="text-[0.625rem]">{(m.author?.full_name || "U").slice(0, 1).toUpperCase()}</AvatarFallback>
-                    </Avatar>
-                    <div className={`max-w-[75%] ${own ? "items-end" : "items-start"} flex flex-col`}>
-                      <div className="text-[0.625rem] text-muted-foreground px-1">{m.author?.full_name || "User"}</div>
-                      <div className={`px-3 py-2 rounded-2xl text-sm ${own ? "bg-primary text-primary-foreground rounded-br-sm" : "bg-muted rounded-bl-sm"}`}>{m.content}</div>
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 overflow-y-auto px-4 py-3 space-y-3"
+        >
+          {loadError && (
+            <div role="status" className="flex items-center justify-between text-xs text-muted-foreground border-b border-border/50 pb-2">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                className="font-semibold text-primary underline"
+                onClick={() => roomId && void fetchMessages(roomId)}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {loading && messages.length === 0 ? (
+            <div className="text-center text-sm text-muted-foreground py-12">
+              <Loader2 className="h-5 w-5 animate-spin mx-auto text-primary" />
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="text-center text-xs text-muted-foreground py-12">
+              No messages yet — start the discussion below.
+            </div>
+          ) : (
+            messages.map((m) => {
+              const own = m.user_id === user?.id;
+              return (
+                <div key={m.id} className={`flex gap-2.5 ${own ? "flex-row-reverse" : ""}`}>
+                  <Avatar className="h-7 w-7 shrink-0 mt-0.5">
+                    <AvatarImage src={m.author?.avatar_url || ""} />
+                    <AvatarFallback className="text-[0.625rem] font-semibold bg-primary/10 text-primary">
+                      {(m.author?.full_name || "U").slice(0, 1).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className={`max-w-[78%] ${own ? "items-end" : "items-start"} flex flex-col`}>
+                    <div className="flex items-center gap-1.5 text-[0.625rem] text-muted-foreground px-1 mb-0.5">
+                      <span className="font-medium">{own ? "You" : m.author?.full_name || "Investor"}</span>
+                      <span>·</span>
+                      <span className="tabular-nums">{formatMessageTime(m.created_at)}</span>
+                    </div>
+                    <div
+                      className={`px-3 py-2 rounded-2xl text-[0.8125rem] leading-snug break-words ${
+                        own
+                          ? "bg-primary text-primary-foreground rounded-br-sm"
+                          : "bg-muted/70 text-foreground rounded-bl-sm"
+                      }`}
+                    >
+                      {m.content}
                     </div>
                   </div>
-                );
-              })
-            )}
-          </div>
-        </ScrollArea>
+                </div>
+              );
+            })
+          )}
+        </div>
 
-        <div className="p-3 border-t border-border bg-card/60 flex gap-2">
-          <Input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder={user ? "Send a message..." : "Sign in to chat"} disabled={!user || sending} className="rounded-full bg-muted/50 border-0" />
-          <Button size="icon" className="h-10 w-10 rounded-full shrink-0" onClick={send} disabled={!user || sending || !input.trim()}>
+        <div className="p-3 border-t border-border/70 bg-background flex items-center gap-2">
+          <Input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+            placeholder={user ? "Write a message…" : "Sign in to chat"}
+            disabled={!user || sending}
+            className="rounded-full bg-muted/50 border-0 text-sm"
+          />
+          <Button
+            type="button"
+            size="icon"
+            aria-label="Send message"
+            className="h-9 w-9 rounded-full shrink-0 bg-primary text-primary-foreground"
+            onClick={() => void send()}
+            disabled={!user || sending || !input.trim()}
+          >
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
         </div>

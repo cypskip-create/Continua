@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { usePageRefresh } from './usePageRefresh';
+import { usePageRefresh } from "./usePageRefresh";
 import { supabase } from "@/integrations/continua/browserClient";
 import { useAuth } from "./useAuth";
 
@@ -21,6 +21,16 @@ export interface Room {
   is_member?: boolean;
 }
 
+export interface CreateRoomInput {
+  name: string;
+  description?: string;
+  category?: string;
+  room_type?: "text" | "live" | "scheduled";
+  is_private?: boolean;
+  scheduled_at?: string | null;
+  topic?: string;
+}
+
 let __roomsCache: Room[] | null = null;
 
 export function useRooms() {
@@ -28,36 +38,47 @@ export function useRooms() {
   const [rooms, setRooms] = useState<Room[]>(__roomsCache || []);
   const [loading, setLoading] = useState(!__roomsCache);
 
-  const fetch = useCallback(async () => {
-    if (!__roomsCache) setLoading(true);
+  const loadRooms = useCallback(async () => {
     const [{ data: roomData }, memberRes] = await Promise.all([
-      supabase.from("rooms" as any).select("*").order("created_at", { ascending: false }).limit(100),
+      supabase
+        .from("rooms")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(100),
       user
-        ? supabase.from("room_members" as any).select("room_id").eq("user_id", user.id)
-        : Promise.resolve({ data: [] as any[] }),
+        ? supabase.from("room_members").select("room_id").eq("user_id", user.id)
+        : Promise.resolve({ data: [] as { room_id: string }[] }),
     ]);
-    const memberSet = new Set((memberRes.data as any[] || []).map((m: any) => m.room_id));
-    const enriched = ((roomData as any[]) || []).map((r: any) => ({ ...r, is_member: memberSet.has(r.id) })) as Room[];
+    const memberRows = (memberRes.data ?? []) as { room_id: string }[];
+    const memberSet = new Set(memberRows.map((m) => m.room_id));
+    const rawRooms = (roomData ?? []) as Room[];
+    const enriched = rawRooms.map((r) => ({
+      ...r,
+      is_member: memberSet.has(r.id),
+    }));
     setRooms(enriched);
     __roomsCache = enriched;
     setLoading(false);
   }, [user]);
 
-  usePageRefresh(fetch);
-  useEffect(() => { fetch(); }, [fetch]);
+  usePageRefresh(loadRooms);
 
-  const createRoom = async (input: {
-    name: string;
-    description?: string;
-    category?: string;
-    room_type?: "text" | "live" | "scheduled";
-    is_private?: boolean;
-    scheduled_at?: string | null;
-    topic?: string;
-  }) => {
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve()
+      .then(() => loadRooms())
+      .catch(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadRooms]);
+
+  const createRoom = async (input: CreateRoomInput) => {
     if (!user) return { error: { message: "Sign in required" } };
     const { data, error } = await supabase
-      .from("rooms" as any)
+      .from("rooms")
       .insert({
         creator_id: user.id,
         name: input.name,
@@ -68,33 +89,86 @@ export function useRooms() {
         scheduled_at: input.scheduled_at || null,
         topic: input.topic || null,
         is_live: input.room_type === "live",
-      } as any)
+      })
       .select()
       .single();
     if (error) return { error };
-    // creator auto-joins as host
-    await supabase.from("room_members" as any).insert({ room_id: (data as any).id, user_id: user.id, role: "host" });
-    await fetch();
-    return { data };
+    const created = data as Room;
+    await supabase
+      .from("room_members")
+      .upsert(
+        { room_id: created.id, user_id: user.id, role: "host" },
+        { onConflict: "room_id,user_id", ignoreDuplicates: true },
+      );
+    await loadRooms();
+    return { data: { ...created, is_member: true } as Room };
   };
 
-  const joinRoom = async (roomId: string) => {
+  const joinRoom = async (roomId: string, role: "member" | "listener" = "member") => {
     if (!user) return { error: { message: "Sign in required" } };
-    const { error } = await supabase.from("room_members" as any).insert({ room_id: roomId, user_id: user.id });
+    const { error } = await supabase
+      .from("room_members")
+      .upsert(
+        { room_id: roomId, user_id: user.id, role },
+        { onConflict: "room_id,user_id", ignoreDuplicates: true },
+      );
     if (!error) {
-      setRooms(prev => prev.map(r => r.id === roomId ? { ...r, is_member: true, member_count: r.member_count + 1 } : r));
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.id === roomId
+            ? {
+                ...r,
+                is_member: true,
+                member_count: r.is_member ? r.member_count : r.member_count + 1,
+              }
+            : r,
+        ),
+      );
     }
     return { error };
   };
 
   const leaveRoom = async (roomId: string) => {
     if (!user) return { error: { message: "Sign in required" } };
-    const { error } = await supabase.from("room_members" as any).delete().eq("room_id", roomId).eq("user_id", user.id);
+    const { error } = await supabase
+      .from("room_members")
+      .delete()
+      .eq("room_id", roomId)
+      .eq("user_id", user.id);
     if (!error) {
-      setRooms(prev => prev.map(r => r.id === roomId ? { ...r, is_member: false, member_count: Math.max(0, r.member_count - 1) } : r));
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.id === roomId
+            ? { ...r, is_member: false, member_count: Math.max(0, r.member_count - 1) }
+            : r,
+        ),
+      );
     }
     return { error };
   };
 
-  return { rooms, loading, refetch: fetch, createRoom, joinRoom, leaveRoom };
+  const endLiveRoom = async (roomId: string) => {
+    if (!user) return { error: { message: "Sign in required" } };
+    const { error } = await supabase
+      .from("rooms")
+      .update({ is_live: false })
+      .eq("id", roomId)
+      .eq("creator_id", user.id);
+    if (!error) {
+      setRooms((prev) =>
+        prev.map((r) => (r.id === roomId ? { ...r, is_live: false } : r)),
+      );
+    }
+    return { error };
+  };
+
+  return {
+    rooms,
+    loading,
+    refetch: loadRooms,
+    createRoom,
+    joinRoom,
+    leaveRoom,
+    endLiveRoom,
+  };
 }
