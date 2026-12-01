@@ -269,10 +269,8 @@ export function LiveSpaceProvider({ children }: { children: ReactNode }) {
             if (playbackCtxRef.current?.state === "running") setAudioBlocked(false);
           })
           .catch(() => setAudioBlocked(true));
-        if (ctx.state !== "running") {
-          setAudioBlocked(true);
-          return;
-        }
+        setAudioBlocked(true);
+        return;
       }
 
       try {

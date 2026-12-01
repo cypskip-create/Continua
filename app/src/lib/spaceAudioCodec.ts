@@ -93,10 +93,10 @@ export function encodeMuLawBase64(samples: Float32Array): { base64: string; leve
  * Decodes an 8-bit µ-law base64 payload back into mono Float32Array samples
  * suitable for Web Audio `AudioBuffer.copyToChannel`.
  */
-export function decodeMuLawBase64(base64: string): Float32Array {
-  if (!base64) return new Float32Array(0);
+export function decodeMuLawBase64(base64: string): Float32Array<ArrayBuffer> {
+  if (!base64) return new Float32Array(new ArrayBuffer(0));
   const bytes = base64ToBytes(base64);
-  const samples = new Float32Array(bytes.length);
+  const samples = new Float32Array(new ArrayBuffer(bytes.length * 4));
   for (let i = 0; i < bytes.length; i++) {
     samples[i] = DECODE_LUT[bytes[i]];
   }
