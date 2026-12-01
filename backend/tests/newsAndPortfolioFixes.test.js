@@ -1,4 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+vi.mock("../src/monitoring/logger.js", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+vi.mock("../src/storage/repositories/newsRepository.js", () => ({ newsRepository: { upsertRaw: vi.fn() } }));
 import { parseRssXml, KENYAN_FINANCIAL_RSS_FEEDS } from "../src/ingestion/collectors/rssNewsCollector.js";
 import { syncRecordedPortfolioSnapshots } from "../src/data/portfolioHistory.js";
 import { publishEngineSnapshot, readEngineSnapshot } from "../src/storage/engineR2Store.js";

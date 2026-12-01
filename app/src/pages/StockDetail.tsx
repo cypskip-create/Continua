@@ -81,6 +81,10 @@ const TIMEFRAME_LABELS: Record<string, string> = {
 
 import {usePublisherResearch} from '@/hooks/usePublisherResearch';
 
+const Eyebrow = ({ children }: { children: React.ReactNode }) => (
+  <p className="section-eyebrow mb-2">{children}</p>
+);
+
 export default function StockDetail() {
   const stickyRoot = useStickyHeights();
   const { exchangeMeta } = useExchange();
@@ -115,8 +119,20 @@ export default function StockDetail() {
   const [fsImmersive, setFsImmersive] = useState(false);
   const [showAlertsDialog, setShowAlertsDialog] = useState(false);
   const [stockAlertOpen, setStockAlertOpen] = useState(false);
-  const [hoverPrice, setHoverPrice] = useState<number | null>(null);
-  const [hoverDate, setHoverDate] = useState<string | null>(null);
+  const upperSymbol = (symbol || "").toUpperCase();
+  const hoverKey = `${upperSymbol}:${selectedTimeframe}:${chartType}`;
+  const [hoverState, setHoverState] = useState<{
+    key: string;
+    price: number | null;
+    date: string | null;
+    changePercent: number | null;
+    isUp: boolean | null;
+  } | null>(null);
+  const activeHover = hoverState?.key === hoverKey ? hoverState : null;
+  const hoverPrice = activeHover?.price ?? null;
+  const hoverDate = activeHover?.date ?? null;
+  const hoverChangePercent = activeHover?.changePercent ?? null;
+  const hoverIsUp = activeHover?.isUp ?? null;
   const [section, setSection] = useState<SubSection>("overview");
   const [analysisTab, setAnalysisTab] = useState<"trend" | "flow" | "cost" | "notes">("trend");
   const [statsExpanded, setStatsExpanded] = useState(false);
@@ -126,8 +142,6 @@ export default function StockDetail() {
 
   const myHolding = portfolio.find(p => p.symbol.toUpperCase() === (symbol || "").toUpperCase());
 
-  const upperSymbol = (symbol || "").toUpperCase();
-  useEffect(() => {setHoverPrice(null); setHoverDate(null); setHoverChangePercent(null); setHoverIsUp(null);}, [upperSymbol, selectedTimeframe, chartType]);
   const { metadata } = useStockDirectory();
 
   // Live Continua Data Layer quote for this symbol, when it's in the
@@ -206,17 +220,23 @@ export default function StockDetail() {
     setWatchlistDialogOpen(true);
   };
 
-  // Hover state for period change calculations
-  const [hoverChangePercent, setHoverChangePercent] = useState<number | null>(null);
-  const [hoverIsUp, setHoverIsUp] = useState<boolean | null>(null);
-
   // Enhanced hover handler that also captures change % relative to period start
-  const handleChartHover = useCallback((price: number | null, date: string | null, changePercent?: number | null, isUp?: boolean | null) => {
-    setHoverPrice(price);
-    setHoverDate(date);
-    setHoverChangePercent(changePercent ?? null);
-    setHoverIsUp(isUp ?? null);
-  }, []);
+  const handleChartHover = useCallback(
+    (price: number | null, date: string | null, changePercent?: number | null, isUp?: boolean | null) => {
+      if (price === null && date === null) {
+        setHoverState(null);
+        return;
+      }
+      setHoverState({
+        key: hoverKey,
+        price,
+        date,
+        changePercent: changePercent ?? null,
+        isUp: isUp ?? null,
+      });
+    },
+    [hoverKey],
+  );
 
   // Pencil tool: opens the Drawing Tools sheet; picking a tool there sets
   // `fsActiveDrawTool`, which StockPriceChart reads to start collecting taps
@@ -228,21 +248,17 @@ export default function StockDetail() {
   const fsToggleHideDrawings = useCallback(() => setFsDrawingsHidden((v) => !v), []);
 
   // Leaving fullscreen resets its toolbar toggles, so reopening it always
-  // starts from the same clean state rather than remembering, say, an
-  // immersive/hidden header from last time. (StockPriceChart unmounts along
-  // with this view, so its drawings are already gone — this just keeps the
-  // toolbar's own state in sync.)
-  useEffect(() => {
-    if (!fullscreen) {
-      setFsActiveDrawTool(null);
-      setFsHasDrawings(false);
-      setFsDrawingsHidden(false);
-      setFsShowGrid(false);
-      setFsCrosshairPinned(false);
-      setFsImmersive(false);
-      setDrawToolsSheetOpen(false);
-    }
-  }, [fullscreen]);
+  // starts from the same clean state rather than remembering an immersive header.
+  const closeFullscreen = useCallback(() => {
+    setFullscreen(false);
+    setFsActiveDrawTool(null);
+    setFsHasDrawings(false);
+    setFsDrawingsHidden(false);
+    setFsShowGrid(false);
+    setFsCrosshairPinned(false);
+    setFsImmersive(false);
+    setDrawToolsSheetOpen(false);
+  }, []);
 
   // dividendYield from the Data Layer's ratios engine is a raw fraction
   // (e.g. 0.0493), not a percentage — see backend/src/services/research/ratiosEngine.ts.
@@ -345,19 +361,11 @@ export default function StockDetail() {
   const { news: stockNews } = useSecurityNews(upperSymbol || undefined);
 
   // Section refs — sticky sub-nav scrolls to them
-  const refs = {
-    overview: useRef<HTMLDivElement>(null),
-    analysis: useRef<HTMLDivElement>(null),
-    fundamentals: useRef<HTMLDivElement>(null),
-    news: useRef<HTMLDivElement>(null),
-    community: useRef<HTMLDivElement>(null),
-    more: useRef<HTMLDivElement>(null),
-  };
-  const scrollTo = (id: SubSection) => {
+  const sectionNodesRef = useRef<Partial<Record<SubSection, HTMLElement | null>>>({});
+  const scrollTo = useCallback((id: SubSection) => {
     setSection(id);
-    if (id === "analysis") setAnalysisMounted(true);
-    refs[id].current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+    sectionNodesRef.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
 
   // Scroll spy
   useEffect(() => {
@@ -368,15 +376,15 @@ export default function StockDetail() {
           const id = (visible[0].target as HTMLElement).dataset.section as SubSection;
           if (id) {
             setSection(id);
-            if (id === "analysis") setAnalysisMounted(true);
           }
         }
       },
       { rootMargin: "-140px 0px -60% 0px", threshold: [0, 0.25, 0.5, 1] }
     );
-    Object.values(refs).forEach(r => r.current && observer.observe(r.current));
+    Object.values(sectionNodesRef.current).forEach((el) => {
+      if (el) observer.observe(el);
+    });
     return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Whether the hero price (above the chart) is still on screen. The sticky
@@ -421,10 +429,6 @@ export default function StockDetail() {
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
-
-  const Eyebrow = ({ children }: { children: React.ReactNode }) => (
-    <p className="section-eyebrow mb-2">{children}</p>
-  );
 
   return (
     <div ref={stickyRoot} className="page-canvas min-h-screen bg-background pb-28">
@@ -731,7 +735,7 @@ export default function StockDetail() {
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <Button variant="ghost" size="icon" aria-label="Exit fullscreen" className="h-9 w-9 rounded-full text-muted-foreground" onClick={() => setFullscreen(false)}>
+                <Button variant="ghost" size="icon" aria-label="Exit fullscreen" className="h-9 w-9 rounded-full text-muted-foreground" onClick={closeFullscreen}>
                   <Minimize2 className="h-4 w-4" />
                 </Button>
               </div>
@@ -862,7 +866,7 @@ export default function StockDetail() {
       {/* SECTIONS — canvas-first, hairline separated */}
       <div className="px-4 pt-5 pb-6 space-y-10">
         {/* OVERVIEW */}
-        <section ref={refs.overview} data-section="overview" className="space-y-5 scroll-mt-32">
+        <section ref={(el) => { sectionNodesRef.current.overview = el; }} data-section="overview" className="space-y-5 scroll-mt-32">
           {myHolding && (
             <div>
               <Eyebrow>Your Position</Eyebrow>
@@ -940,7 +944,7 @@ export default function StockDetail() {
         </section>
 
         {/* MARKET POSITION OVERVIEW (Trend & Technical Sentiment · Money Flow · Cost & Liquidity · Notes) */}
-        <section ref={refs.analysis} data-section="analysis" className="space-y-3 border-t border-border/50 pt-5 scroll-mt-32">
+        <section ref={(el) => { sectionNodesRef.current.analysis = el; }} data-section="analysis" className="space-y-3 border-t border-border/50 pt-5 scroll-mt-32">
           <div className="flex items-center justify-between gap-2">
             <Eyebrow>Market Position Overview</Eyebrow>
             <button
@@ -1048,7 +1052,7 @@ export default function StockDetail() {
           {analysisTab === "notes" && <StockNotesCard symbol={upperSymbol} />}
         </section>
 
-        <section ref={refs.fundamentals} data-section="fundamentals" className="space-y-4 scroll-mt-32">
+        <section ref={(el) => { sectionNodesRef.current.fundamentals = el; }} data-section="fundamentals" className="space-y-4 scroll-mt-32">
           <Eyebrow>Fundamentals</Eyebrow>
           {financialsError ? <p role="status" className="text-xs text-muted-foreground">Refresh unavailable. Previously loaded statements, if any, remain visible.</p> : refreshingFinancials && financialsCheckedAt>0 ? <p role="status" className="text-xs text-muted-foreground">Showing saved statements. Checking for updates…</p> : null}
           <FundamentalsGate key={upperSymbol} symbol={exchangeMeta.code === "NSE" ? upperSymbol : `${exchangeMeta.code}:${upperSymbol}`}>
@@ -1057,7 +1061,7 @@ export default function StockDetail() {
         </section>
 
         {/* NEWS */}
-        <section ref={refs.news} data-section="news" className="space-y-4 scroll-mt-32">
+        <section ref={(el) => { sectionNodesRef.current.news = el; }} data-section="news" className="space-y-4 scroll-mt-32">
           <Eyebrow>News about {symbol}</Eyebrow>
           <NewsEventsTab
             symbol={symbol || ""} name={stock.name} sector={stock.sector}
@@ -1067,78 +1071,103 @@ export default function StockDetail() {
         </section>
 
         {/* COMMUNITY */}
-        <section ref={refs.community} data-section="community" className="space-y-4 scroll-mt-32">
+        <section ref={(el) => { sectionNodesRef.current.community = el; }} data-section="community" className="space-y-4 scroll-mt-32">
           <Eyebrow>Community</Eyebrow>
           <CommunityTab symbol={symbol || ""} />
         </section>
 
         {/* MORE */}
-        <section ref={refs.more} data-section="more" className="space-y-3 scroll-mt-32">
+        <section ref={(el) => { sectionNodesRef.current.more = el; }} data-section="more" className="space-y-3 scroll-mt-32">
           <Eyebrow>More</Eyebrow>
           <div className="border-t border-border/60">
             {[
+              { id: "profile", icon: Building2, label: "Company Profile", detail: company.description },
+              { id: "management", icon: Users2, label: "Management", detail: `CEO · ${company.ceo}` },
               {
-                icon: Building2, label: "Company Profile", detail: company.description,
-                action: () => setInfoSheet({ title: "Company Profile", body: <p className="text-sm leading-relaxed">{company.description}</p> }),
-              },
-              {
-                icon: Users2, label: "Management", detail: `CEO · ${company.ceo}`,
-                action: () => setInfoSheet({
-                  title: "Management",
-                  body: (
-                    <div className="text-sm space-y-1">
-                      <p><span className="text-muted-foreground">CEO:</span> {company.ceo}</p>
-                      <p><span className="text-muted-foreground">Employees:</span> {company.employees}</p>
-                      <p className="text-[0.6875rem] text-muted-foreground pt-2">Additional leadership details are not available yet.</p>
-                    </div>
-                  ),
-                }),
-              },
-              {
-                icon: Briefcase, label: "Corporate Actions",
+                id: "actions",
+                icon: Briefcase,
+                label: "Corporate Actions",
                 detail: actionsLoading ? "Loading…" : corporateActions.length > 0 ? `${corporateActions.length} on record` : "None on record yet",
-                action: () => setInfoSheet({
-                  title: "Corporate Actions",
-                  body: corporateActions.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No dividends, splits, or other corporate actions on record for {symbol} yet.</p>
-                  ) : (
-                    <div className="space-y-2.5 max-h-[50vh] overflow-y-auto">
-                      {corporateActions.map(a => (
-                        <div key={a.id} className="flex items-center justify-between border-b border-border/40 pb-2 last:border-0">
-                          <div>
-                            <p className="text-xs font-semibold capitalize">{a.type.replace(/_/g, " ")}</p>
-                            <p className="text-[0.6875rem] text-muted-foreground">{a.exDate ? `Ex-date ${new Date(a.exDate).toLocaleDateString()}` : new Date(a.announcedAt).toLocaleDateString()}</p>
-                          </div>
-                          <Badge variant="outline" className="text-[0.625rem] capitalize">{a.status}</Badge>
-                        </div>
-                      ))}
-                    </div>
-                  ),
-                }),
               },
-              { icon: FileText, label: "Documents & Filings", detail: "NSE announcements and company reports", action: () => scrollTo("news") },
-              { icon: Heart, label: "Watchlist", detail: isInWatchlist(symbol || "") ? "In your watchlist" : "Add to watchlist", action: handleWatchlistToggle },
-              { icon: GitCompare, label: "Compare", detail: "Benchmark against peers", action: () => navigate(`/compare?stock=${symbol}`) },
-              { icon: Download, label: "Export", detail: "Download verified OHLCV history as CSV", action: exportHistoricalCsv },
-              { icon: Bell, label: "Alerts", detail: "Price & event alerts", action: () => setShowAlertsDialog(true) },
-              { icon: MessageSquare, label: "Discuss on TradersHub", detail: `Start a $${symbol} thread`, action: () => navigate(`/traders-hub?compose=true&ticker=${symbol}`) },
-              {
-                icon: Eye, label: "Founded / HQ", detail: `${company.founded} · ${company.headquarters}`,
-                action: () => setInfoSheet({
-                  title: "Founded / HQ",
-                  body: (
-                    <div className="text-sm space-y-1">
-                      <p><span className="text-muted-foreground">Founded:</span> {company.founded}</p>
-                      <p><span className="text-muted-foreground">Headquarters:</span> {company.headquarters}</p>
-                    </div>
-                  ),
-                }),
-              },
+              { id: "documents", icon: FileText, label: "Documents & Filings", detail: "NSE announcements and company reports" },
+              { id: "watchlist", icon: Heart, label: "Watchlist", detail: isInWatchlist(symbol || "") ? "In your watchlist" : "Add to watchlist" },
+              { id: "compare", icon: GitCompare, label: "Compare", detail: "Benchmark against peers" },
+              { id: "export", icon: Download, label: "Export", detail: "Download verified OHLCV history as CSV" },
+              { id: "alerts", icon: Bell, label: "Alerts", detail: "Price & event alerts" },
+              { id: "discuss", icon: MessageSquare, label: "Discuss on TradersHub", detail: `Start a $${symbol} thread` },
+              { id: "hq", icon: Eye, label: "Founded / HQ", detail: `${company.founded} · ${company.headquarters}` },
             ].map(row => (
               <button
-                key={row.label}
+                key={row.id}
                 data-small-target
-                onClick={row.action}
+                onClick={() => {
+                  switch (row.id) {
+                    case "profile":
+                      setInfoSheet({ title: "Company Profile", body: <p className="text-sm leading-relaxed">{company.description}</p> });
+                      break;
+                    case "management":
+                      setInfoSheet({
+                        title: "Management",
+                        body: (
+                          <div className="text-sm space-y-1">
+                            <p><span className="text-muted-foreground">CEO:</span> {company.ceo}</p>
+                            <p><span className="text-muted-foreground">Employees:</span> {company.employees}</p>
+                            <p className="text-[0.6875rem] text-muted-foreground pt-2">Additional leadership details are not available yet.</p>
+                          </div>
+                        ),
+                      });
+                      break;
+                    case "actions":
+                      setInfoSheet({
+                        title: "Corporate Actions",
+                        body: corporateActions.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">No dividends, splits, or other corporate actions on record for {symbol} yet.</p>
+                        ) : (
+                          <div className="space-y-2.5 max-h-[50vh] overflow-y-auto">
+                            {corporateActions.map(a => (
+                              <div key={a.id} className="flex items-center justify-between border-b border-border/40 pb-2 last:border-0">
+                                <div>
+                                  <p className="text-xs font-semibold capitalize">{a.type.replace(/_/g, " ")}</p>
+                                  <p className="text-[0.6875rem] text-muted-foreground">{a.exDate ? `Ex-date ${new Date(a.exDate).toLocaleDateString()}` : new Date(a.announcedAt).toLocaleDateString()}</p>
+                                </div>
+                                <Badge variant="outline" className="text-[0.625rem] capitalize">{a.status}</Badge>
+                              </div>
+                            ))}
+                          </div>
+                        ),
+                      });
+                      break;
+                    case "documents":
+                      scrollTo("news");
+                      break;
+                    case "watchlist":
+                      void handleWatchlistToggle();
+                      break;
+                    case "compare":
+                      navigate(`/compare?stock=${symbol}`);
+                      break;
+                    case "export":
+                      exportHistoricalCsv();
+                      break;
+                    case "alerts":
+                      setShowAlertsDialog(true);
+                      break;
+                    case "discuss":
+                      navigate(`/traders-hub?compose=true&ticker=${symbol}`);
+                      break;
+                    case "hq":
+                      setInfoSheet({
+                        title: "Founded / HQ",
+                        body: (
+                          <div className="text-sm space-y-1">
+                            <p><span className="text-muted-foreground">Founded:</span> {company.founded}</p>
+                            <p><span className="text-muted-foreground">Headquarters:</span> {company.headquarters}</p>
+                          </div>
+                        ),
+                      });
+                      break;
+                  }
+                }}
                 className="w-full flex items-center justify-between py-3 border-b border-border/40 text-left hover:bg-muted/30 -mx-4 px-4 transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -326,20 +326,27 @@ export function MoomooMarketMonitorDesk({
 export function StockNotesCard({ symbol }: { symbol: string }) {
   const [notesMap, setNotesMap] = useState<Record<string, StockNote>>(() => loadNotes());
   const existing = notesMap[symbol];
-  const [sentiment, setSentiment] = useState<"bullish" | "neutral" | "bearish">(
-    existing?.sentiment ?? "neutral",
-  );
-  const [targetPrice, setTargetPrice] = useState(existing?.targetPrice ?? "");
-  const [text, setText] = useState(existing?.text ?? "");
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [draft, setDraft] = useState<{
+    symbol: string;
+    sentiment: "bullish" | "neutral" | "bearish";
+    targetPrice: string;
+    text: string;
+    saved: boolean;
+  } | null>(null);
 
-  useEffect(() => {
-    const current = notesMap[symbol];
-    setSentiment(current?.sentiment ?? "neutral");
-    setTargetPrice(current?.targetPrice ?? "");
-    setText(current?.text ?? "");
-    setSavedNotice(false);
-  }, [symbol, notesMap]);
+  const activeDraft =
+    draft && draft.symbol === symbol
+      ? draft
+      : {
+          symbol,
+          sentiment: existing?.sentiment ?? ("neutral" as const),
+          targetPrice: existing?.targetPrice ?? "",
+          text: existing?.text ?? "",
+          saved: false,
+        };
+  const { sentiment, targetPrice, text, saved: savedNotice } = activeDraft;
+  const updateDraft = (patch: Partial<Omit<NonNullable<typeof draft>, "symbol">>) =>
+    setDraft({ ...activeDraft, ...patch, symbol });
 
   const persist = (next: Record<string, StockNote>) => {
     setNotesMap(next);
@@ -362,16 +369,14 @@ export function StockNotesCard({ symbol }: { symbol: string }) {
       },
     };
     persist(next);
-    setSavedNotice(true);
+    updateDraft({ saved: true });
   };
 
   const handleDelete = () => {
     const next = { ...notesMap };
     delete next[symbol];
     persist(next);
-    setText("");
-    setTargetPrice("");
-    setSentiment("neutral");
+    setDraft({ symbol, sentiment: "neutral", targetPrice: "", text: "", saved: false });
   };
 
   return (
@@ -403,7 +408,7 @@ export function StockNotesCard({ symbol }: { symbol: string }) {
           <button
             key={tag}
             type="button"
-            onClick={() => setSentiment(tag)}
+            onClick={() => updateDraft({ sentiment: tag, saved: false })}
             className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${
               sentiment === tag
                 ? tag === "bullish"
@@ -423,7 +428,7 @@ export function StockNotesCard({ symbol }: { symbol: string }) {
             type="number"
             step="any"
             value={targetPrice}
-            onChange={(e) => setTargetPrice(e.target.value)}
+            onChange={(e) => updateDraft({ targetPrice: e.target.value, saved: false })}
             placeholder="e.g. 42.50"
             className="h-8 w-24 rounded-lg border border-border bg-background px-2 text-xs text-foreground tabular-nums"
           />
@@ -433,10 +438,7 @@ export function StockNotesCard({ symbol }: { symbol: string }) {
       <textarea
         rows={3}
         value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setSavedNotice(false);
-        }}
+        onChange={(e) => updateDraft({ text: e.target.value, saved: false })}
         placeholder={`Record catalysts, entry zone, or dividend thesis for ${symbol}…`}
         className="w-full rounded-lg border border-border bg-muted/20 p-3 text-xs leading-relaxed text-foreground focus:border-primary focus:outline-none"
       />

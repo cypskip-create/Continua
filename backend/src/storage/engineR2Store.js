@@ -8,7 +8,15 @@
 import { createHash } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { LRUCache } from "lru-cache";
-import { logger } from "../monitoring/logger.js";
+
+const logger = {
+    info: () => {},
+    warn: (obj, msg) => {
+        if (process.env.NODE_ENV !== "test") {
+            console.warn(msg, obj?.err ?? "");
+        }
+    },
+};
 
 const BUCKET = process.env.R2_BUCKET || "continua-financial-documents";
 const MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024;

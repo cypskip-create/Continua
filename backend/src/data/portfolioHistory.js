@@ -1,6 +1,5 @@
 import {marketDate,validDateOnly} from '../domain/marketDate.js';
 import {DataRequestError,executeDataRequest} from './browserData.js';
-import {logger} from '../monitoring/logger.js';
 
 const snapshotSyncCooldown = new Map();
 const SNAPSHOT_SYNC_TTL_MS = 2 * 60_000;
@@ -145,9 +144,8 @@ export async function syncRecordedPortfolioSnapshots(database, claims, now = new
   }
   await client.query('COMMIT');
   snapshotSyncCooldown.set(owner, Date.now());
- } catch (err) {
+ } catch {
   if (client) await client.query('ROLLBACK').catch(() => {});
-  logger.warn({ err: err instanceof Error ? err.message : String(err) }, 'Recorded portfolio snapshot sync skipped');
  } finally {
   client?.release();
  }
