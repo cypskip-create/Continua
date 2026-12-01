@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { usePageRefresh } from "./usePageRefresh";
 import { supabase } from "@/integrations/continua/browserClient";
 import { useAuth } from "./useAuth";
+import { useProfile } from "./useProfile";
 
 export interface Room {
   id: string;
@@ -35,8 +36,13 @@ let __roomsCache: Room[] | null = null;
 
 export function useRooms() {
   const { user } = useAuth();
+  const { profile } = useProfile();
   const [rooms, setRooms] = useState<Room[]>(__roomsCache || []);
   const [loading, setLoading] = useState(!__roomsCache);
+
+  const canCreateRoom =
+    profile?.subscription_plan === "premium" ||
+    profile?.subscription_plan === "premium_plus";
 
   const loadRooms = useCallback(async () => {
     const [{ data: roomData }, memberRes] = await Promise.all([
@@ -70,13 +76,31 @@ export function useRooms() {
       .catch(() => {
         if (active) setLoading(false);
       });
+    const onChanged = () => {
+      if (active) void loadRooms();
+    };
+    window.addEventListener("continua:rooms-changed", onChanged);
+    const pollId = window.setInterval(() => {
+      if (active && document.visibilityState === "visible") {
+        void loadRooms();
+      }
+    }, 15_000);
     return () => {
       active = false;
+      window.removeEventListener("continua:rooms-changed", onChanged);
+      window.clearInterval(pollId);
     };
   }, [loadRooms]);
 
   const createRoom = async (input: CreateRoomInput) => {
     if (!user) return { error: { message: "Sign in required" } };
+    if (!canCreateRoom) {
+      return {
+        error: {
+          message: "Creating rooms and Live Audio Spaces requires a Premium or Premium Plus plan.",
+        },
+      };
+    }
     const { data, error } = await supabase
       .from("rooms")
       .insert({
@@ -165,6 +189,7 @@ export function useRooms() {
   return {
     rooms,
     loading,
+    canCreateRoom,
     refetch: loadRooms,
     createRoom,
     joinRoom,

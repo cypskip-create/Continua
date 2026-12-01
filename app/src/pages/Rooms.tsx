@@ -5,14 +5,32 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
-import { Search, Plus, Radio, Calendar, MessageSquare, Users, Lock, Loader2, Mic } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Search,
+  Plus,
+  Radio,
+  Calendar,
+  MessageSquare,
+  Users,
+  Lock,
+  Loader2,
+  Mic,
+  Crown,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useNavigate } from "react-router-dom";
-import { useRooms, type Room } from "@/hooks/useRooms";
+import { useRooms, type Room, type CreateRoomInput } from "@/hooks/useRooms";
 import { CreateRoomDialog } from "@/components/rooms/CreateRoomDialog";
 import { RoomChatDialog } from "@/components/rooms/RoomChatDialog";
-import { LiveAudioSpaceDialog } from "@/components/rooms/LiveAudioSpaceDialog";
+import { useLiveSpace } from "@/contexts/LiveSpaceContext";
 
 const CATEGORIES = ["All", "General", "Markets", "Banking", "Telecom", "Energy", "Premium", "Beginners", "Strategy"];
 
@@ -20,11 +38,13 @@ export default function Rooms() {
   const { toast } = useToast();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { rooms, loading, createRoom, joinRoom, leaveRoom, endLiveRoom } = useRooms();
+  const { rooms, loading, canCreateRoom, createRoom, joinRoom, leaveRoom } = useRooms();
+  const { activeRoom, joinSpace } = useLiveSpace();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [createOpen, setCreateOpen] = useState(false);
-  const [openRoom, setOpenRoom] = useState<Room | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [openTextRoom, setOpenTextRoom] = useState<Room | null>(null);
 
   const liveRooms = useMemo(
     () =>
@@ -53,6 +73,26 @@ export default function Rooms() {
     return matchesSearch && matchesCat;
   });
 
+  const handleOpenCreate = () => {
+    if (!user) {
+      navigate("/auth");
+      return;
+    }
+    if (!canCreateRoom) {
+      setUpgradeOpen(true);
+      return;
+    }
+    setCreateOpen(true);
+  };
+
+  const handleCreateRoom = async (input: CreateRoomInput) => {
+    const res = await createRoom(input);
+    if (!res.error && res.data && res.data.room_type === "live") {
+      await joinSpace(res.data);
+    }
+    return res;
+  };
+
   const handleJoin = async (room: Room) => {
     if (!user) {
       navigate("/auth");
@@ -62,27 +102,26 @@ export default function Rooms() {
       toast({ title: "Private room", description: "You need an invite", variant: "destructive" });
       return;
     }
-    if (room.is_member) {
-      setOpenRoom(room);
+    if (room.room_type === "live") {
+      await joinSpace(room);
       return;
     }
-    const { error } = await joinRoom(room.id, room.room_type === "live" ? "listener" : "member");
+    if (room.is_member) {
+      setOpenTextRoom(room);
+      return;
+    }
+    const { error } = await joinRoom(room.id, "member");
     if (error) {
       toast({ title: "Could not join room", description: "Please try again.", variant: "destructive" });
       return;
     }
-    toast({ title: room.room_type === "live" ? `Joined ${room.name} Space` : `Joined ${room.name}` });
-    setOpenRoom({ ...room, is_member: true });
+    toast({ title: `Joined ${room.name}` });
+    setOpenTextRoom({ ...room, is_member: true });
   };
 
   const handleLeave = async (room: Room) => {
     const { error } = await leaveRoom(room.id);
     if (!error) toast({ title: "Left room" });
-  };
-
-  const handleEndSpace = async (room: Room) => {
-    const { error } = await endLiveRoom(room.id);
-    if (!error) toast({ title: "Live Space ended" });
   };
 
   return (
@@ -104,9 +143,9 @@ export default function Rooms() {
             type="button"
             size="sm"
             className="h-9 rounded-full px-3.5 text-xs font-semibold shrink-0"
-            onClick={() => setCreateOpen(true)}
+            onClick={handleOpenCreate}
           >
-            <Plus className="h-3.5 w-3.5 mr-1" />
+            {canCreateRoom ? <Plus className="h-3.5 w-3.5 mr-1" /> : <Crown className="h-3.5 w-3.5 mr-1" />}
             New
           </Button>
         </div>
@@ -122,11 +161,13 @@ export default function Rooms() {
             </div>
             <h3 className="text-base font-bold mb-1">Start a Live Space or Text Room</h3>
             <p className="text-xs text-muted-foreground mb-4">
-              Host live voice discussions on Kenyan stocks or create a persistent text community.
+              {canCreateRoom
+                ? "Host live voice discussions on Kenyan stocks or create a persistent text community."
+                : "Join public rooms and Live Audio Spaces for free, or upgrade to Premium to host your own."}
             </p>
-            <Button className="rounded-full" size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-4 w-4 mr-1.5" />
-              Create Room
+            <Button className="rounded-full" size="sm" onClick={handleOpenCreate}>
+              {canCreateRoom ? <Plus className="h-4 w-4 mr-1.5" /> : <Crown className="h-4 w-4 mr-1.5" />}
+              {canCreateRoom ? "Create Room" : "Upgrade to Host"}
             </Button>
           </div>
         ) : (
@@ -141,6 +182,7 @@ export default function Rooms() {
                     <RoomRow
                       key={r.id}
                       room={r}
+                      isActiveSpace={activeRoom?.id === r.id}
                       onJoin={() => void handleJoin(r)}
                       onLeave={() => void handleLeave(r)}
                     />
@@ -217,6 +259,7 @@ export default function Rooms() {
                     <RoomRow
                       key={r.id}
                       room={r}
+                      isActiveSpace={false}
                       onJoin={() => void handleJoin(r)}
                       onLeave={() => void handleLeave(r)}
                     />
@@ -228,23 +271,51 @@ export default function Rooms() {
         )}
       </div>
 
-      <CreateRoomDialog open={createOpen} onOpenChange={setCreateOpen} onCreate={createRoom} />
+      <CreateRoomDialog open={createOpen} onOpenChange={setCreateOpen} onCreate={handleCreateRoom} />
 
-      {openRoom?.room_type === "live" ? (
-        <LiveAudioSpaceDialog
-          open={!!openRoom}
-          onOpenChange={(o) => !o && setOpenRoom(null)}
-          room={openRoom}
-          onLeave={(r) => void handleLeave(r)}
-          onEndSpace={(r) => void handleEndSpace(r)}
-        />
-      ) : (
-        <RoomChatDialog
-          open={!!openRoom}
-          onOpenChange={(o) => !o && setOpenRoom(null)}
-          room={openRoom}
-        />
-      )}
+      <RoomChatDialog
+        open={!!openTextRoom}
+        onOpenChange={(o) => !o && setOpenTextRoom(null)}
+        room={openTextRoom}
+      />
+
+      {/* Premium / Premium Plus Hosting Gate Dialog */}
+      <Dialog open={upgradeOpen} onOpenChange={setUpgradeOpen}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary mb-2">
+              <Crown className="h-5 w-5" />
+            </div>
+            <DialogTitle className="text-base">Host Rooms &amp; Live Spaces</DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              Creating Text Rooms and hosting Live Audio Spaces is available on{" "}
+              <strong className="text-foreground">Premium</strong> and{" "}
+              <strong className="text-foreground">Premium Plus</strong> plans. You can still join
+              any public room or listen to Live Spaces for free.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1 rounded-full text-xs"
+              onClick={() => setUpgradeOpen(false)}
+            >
+              Not now
+            </Button>
+            <Button
+              type="button"
+              className="flex-1 rounded-full text-xs font-semibold"
+              onClick={() => {
+                setUpgradeOpen(false);
+                navigate("/upgrade");
+              }}
+            >
+              Upgrade plan
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -273,10 +344,12 @@ function Section({
 
 function RoomRow({
   room,
+  isActiveSpace,
   onJoin,
   onLeave,
 }: {
   room: Room;
+  isActiveSpace: boolean;
   onJoin: () => void;
   onLeave: () => void;
 }) {
@@ -329,18 +402,14 @@ function RoomRow({
       <Button
         type="button"
         size="sm"
-        variant={room.is_member ? "outline" : "default"}
+        variant={isActiveSpace || room.is_member ? "outline" : "default"}
         className="rounded-full h-8 px-3.5 text-xs font-semibold shrink-0"
         onClick={(e) => {
           e.stopPropagation();
-          if (room.is_member) {
-            onJoin();
-          } else {
-            onJoin();
-          }
+          onJoin();
         }}
       >
-        {isLiveSpace ? "Listen" : room.is_member ? "Open" : "Join"}
+        {isActiveSpace ? "Listening" : isLiveSpace ? "Listen" : room.is_member ? "Open" : "Join"}
       </Button>
       {room.is_member && !isLiveSpace && (
         <button
