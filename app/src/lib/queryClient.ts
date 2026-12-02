@@ -2,7 +2,11 @@ import { QueryClient, dehydrate, hydrate } from '@tanstack/react-query';
 import { freshCacheTime, isPublishedQuery, RESEARCH_CACHE_KEY } from './researchCache';
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: {
-  gcTime: 24 * 60 * 60_000, refetchOnReconnect: true,
+  staleTime: 30_000,
+  gcTime: 24 * 60 * 60_000,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: true,
+  retry: 1,
 } } });
 
 // Hydrate synchronously before rendering: stale data remains visible while

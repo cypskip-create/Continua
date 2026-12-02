@@ -16,6 +16,22 @@ export function requestLogger(req, res, next) {
     const context={requestId,route:category,dependencies:{}};
     const temperature=process.uptime()<60?'startup':'warm';
     res.setHeader('X-Request-ID', requestId);
+    const writeHead = res.writeHead;
+    res.writeHead = function (...args) {
+        if (!res.headersSent) {
+            const totalMs = Math.max(0, Math.round((performance.now() - start) * 10) / 10);
+            const parts = [`total;dur=${totalMs}`];
+            for (const [dep, stats] of Object.entries(context.dependencies)) {
+                const dur = Number(stats?.ms ?? stats?.totalMs);
+                if (Number.isFinite(dur) && dur >= 0 && /^[a-z0-9_-]{1,24}$/i.test(dep)) {
+                    parts.push(`${dep};dur=${Math.round(dur * 10) / 10}`);
+                }
+            }
+            const existing = res.getHeader('Server-Timing');
+            res.setHeader('Server-Timing', existing ? `${existing}, ${parts.join(', ')}` : parts.join(', '));
+        }
+        return writeHead.apply(this, args);
+    };
     let bytes = 0;
     const write = res.write, end = res.end;
     const size = (chunk, encoding) => chunk == null || typeof chunk === 'function' ? 0 : typeof chunk === 'string' ? Buffer.byteLength(chunk, typeof encoding === 'string' ? encoding : undefined) : chunk.byteLength ?? 0;
@@ -28,8 +44,13 @@ export function requestLogger(req, res, next) {
         const method=['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'].includes(req.method)?req.method:'OTHER';
         const requestBytes=Number(req.headers?.['content-length'])||0;
         metrics.record(`request:${category}:${method}:${temperature}`,ms,{failed:status>=500,timeout:status===504||(status>=500&&Object.values(context.dependencies).some(value=>value.timeouts>0)),requestBytes,responseBytes:bytes});
-        logger.info({requestId,method,route:category,status,ms,responseBytes:bytes,declaredRequestBytes:requestBytes,
-            temperature,revision:releaseInfo().revision,dependencies:context.dependencies},'request');
+        const payload = {requestId,method,route:category,status,ms,responseBytes:bytes,declaredRequestBytes:requestBytes,
+            temperature,revision:releaseInfo().revision,dependencies:context.dependencies};
+        if (ms >= 1000) {
+            logger.warn({...payload, slowRequest: true}, 'slow_request');
+        } else {
+            logger.info(payload, 'request');
+        }
     };
     res.once('finish',finish);res.once('close',finish);
     requestContext.run(context,next);

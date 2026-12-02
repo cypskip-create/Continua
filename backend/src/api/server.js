@@ -21,6 +21,7 @@ import { apiRouter } from "./routes/index.js";
 import { healthRoutes } from "./routes/health.routes.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { requestLogger } from "./middleware/requestLogger.js";
+import { responseCompression } from "./middleware/compression.js";
 import { apiKeyAuth } from "./middleware/apiKeyAuth.js";
 import { requireAdminKey } from "./middleware/requireAdminKey.js";
 import { adminFinancialsRoutes } from "./routes/admin.routes.js";
@@ -64,6 +65,7 @@ export function createServer() {
     // number of hops so per-client rate limits use the actual visitor address.
     app.set("trust proxy", env.NODE_ENV === "production" ? env.TRUST_PROXY_HOPS : 0);
     app.use(requestLogger);
+    app.use(responseCompression());
     app.use(helmet());
     app.use(migrationFreeze(env.MIGRATION_WRITE_FREEZE));
     app.use(cors(corsOptions));

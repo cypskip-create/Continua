@@ -156,10 +156,10 @@ export default function News() {
               </Card>
             ) : (
               filteredNews("bookmarks").map((article) => (
-                <Card key={article.id} className="soft-card overflow-hidden cursor-pointer" onClick={() => { setSelectedArticle(article); setDetailDialogOpen(true); }}>
+                <Card key={article.id} className="cv-card-news soft-card overflow-hidden cursor-pointer" onClick={() => { setSelectedArticle(article); setDetailDialogOpen(true); }}>
                   <div className="flex">
                     <div className="relative w-28 shrink-0">
-                      <img src={article.imageUrl} alt="" className="w-full h-full object-cover min-h-[110px] rounded-l-2xl" />
+                      <img src={article.imageUrl} alt="" width={112} height={110} loading="lazy" decoding="async" className="w-full h-full object-cover min-h-[110px] rounded-l-2xl" />
                     </div>
                     <div className="flex-1 p-3 flex flex-col justify-between min-w-0">
                       <div>
@@ -216,7 +216,7 @@ export default function News() {
               onClick={() => { setSelectedArticle(breakingNews); setDetailDialogOpen(true); }}
             >
               <div className="relative">
-                <img src={breakingNews.imageUrl} alt={breakingNews.title} className="w-full h-44 object-cover rounded-t-2xl" />
+                <img src={breakingNews.imageUrl} alt={breakingNews.title} width={800} height={352} fetchPriority="high" decoding="async" className="w-full h-44 object-cover rounded-t-2xl" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent rounded-t-2xl" />
                 <div className="absolute top-3 left-3 flex gap-2">
                   <Badge className="bg-destructive text-destructive-foreground text-[0.625rem] px-2.5 py-0.5 rounded-full">BREAKING</Badge>
@@ -290,7 +290,7 @@ export default function News() {
                 {newsItems.slice(0, 4).map(article => (
                   <Card key={`md-${article.id}`} className="soft-card overflow-hidden cursor-pointer shrink-0 w-44"
                         onClick={() => { setSelectedArticle(article); setDetailDialogOpen(true); }}>
-                    <img src={article.imageUrl} alt="" className="w-full h-20 object-cover" />
+                    <img src={article.imageUrl} alt="" width={176} height={80} loading="lazy" decoding="async" className="w-full h-20 object-cover" />
                     <div className="p-2">
                       <p className="text-[0.625rem] text-primary font-semibold">{article.source}</p>
                       <h4 className="text-[0.6875rem] font-bold leading-snug line-clamp-2 mt-0.5">{article.title}</h4>
@@ -340,10 +340,10 @@ export default function News() {
                     </Card>
                   ) : (
                     filteredNews(tab.id).map((article) => (
-                      <Card key={article.id} className="soft-card overflow-hidden cursor-pointer" onClick={() => { setSelectedArticle(article); setDetailDialogOpen(true); }}>
+                      <Card key={article.id} className="cv-card-news soft-card overflow-hidden cursor-pointer" onClick={() => { setSelectedArticle(article); setDetailDialogOpen(true); }}>
                         <div className="flex">
                           <div className="relative w-28 shrink-0">
-                            <img src={article.imageUrl} alt="" className="w-full h-full object-cover min-h-[110px] rounded-l-2xl" />
+                            <img src={article.imageUrl} alt="" width={112} height={110} loading="lazy" decoding="async" className="w-full h-full object-cover min-h-[110px] rounded-l-2xl" />
                             {article.hasVideo && (
                               <div className="absolute inset-0 flex items-center justify-center bg-black/30 rounded-l-2xl">
                                 <div className="w-8 h-8 rounded-full bg-white/90 flex items-center justify-center">

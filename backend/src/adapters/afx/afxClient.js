@@ -32,7 +32,7 @@ async function loadRobotsRules() {
     if (robotsDisallowedPaths)
         return robotsDisallowedPaths;
     try {
-        const res = await fetch(`${BASE_URL}/robots.txt`, { headers: { "User-Agent": USER_AGENT } });
+        const res = await fetch(`${BASE_URL}/robots.txt`, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(10_000) });
         if (!res.ok) {
             robotsDisallowedPaths = [];
             return robotsDisallowedPaths;

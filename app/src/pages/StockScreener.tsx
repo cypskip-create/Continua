@@ -1,5 +1,6 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useMemo, useState } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Download, Save, SlidersHorizontal, X } from "lucide-react";
@@ -101,43 +102,47 @@ export function StockScreener() {
       };
     });
   }, [quotes, research.data, directory]);
-  const result = rows
-    .filter((r) => {
-      if (filters.sector !== "All" && r.sector !== filters.sector) return false;
-      if (!`${r.symbol} ${r.aliases.join(' ')} ${r.name}`.toLowerCase().includes(search.toLowerCase()))
-        return false;
-      const bounds: [keyof Filters, number | null, boolean, number][] = [
-        ["minPrice", r.price, true, 1],
-        ["maxPrice", r.price, false, 1],
-        ["minChange", r.change, true, 1],
-        ["maxChange", r.change, false, 1],
-        ["minYield", r.yield, true, 1],
-        ["maxPe", r.pe, false, 1],
-        ["minCap", r.cap, true, 1e9],
-        ["minVolume", r.volume, true, 1],
-        ["minRoe", r.roe, true, 1],
-        ["minMargin", r.margin, true, 1],
-        ["maxDebt", r.debt, false, 1],
-        ["maxPb", r.pb, false, 1],
-      ];
-      return bounds.every(
-        ([key, value, min, scale]) =>
-          filters[key] === "" ||
-          (Number.isFinite(Number(filters[key])) &&
-            value != null &&
-            (key !== "maxPe" || value > 0) &&
-            (min
-              ? value >= Number(filters[key]) * scale
-              : value <= Number(filters[key]) * scale)),
-      );
-    })
-    .sort((a, b) => {
-      const av = a[sort as "change"],
-        bv = b[sort as "change"];
-      if (av == null) return bv == null ? 0 : 1;
-      if (bv == null) return -1;
-      return (av - bv) * (ascending ? 1 : -1);
-    });
+  const debouncedSearch = useDebouncedValue(search, 250);
+  const result = useMemo(() => {
+    const q = debouncedSearch.trim().toLowerCase();
+    return rows
+      .filter((r) => {
+        if (filters.sector !== "All" && r.sector !== filters.sector) return false;
+        if (q && !`${r.symbol} ${r.aliases.join(' ')} ${r.name}`.toLowerCase().includes(q))
+          return false;
+        const bounds: [keyof Filters, number | null, boolean, number][] = [
+          ["minPrice", r.price, true, 1],
+          ["maxPrice", r.price, false, 1],
+          ["minChange", r.change, true, 1],
+          ["maxChange", r.change, false, 1],
+          ["minYield", r.yield, true, 1],
+          ["maxPe", r.pe, false, 1],
+          ["minCap", r.cap, true, 1e9],
+          ["minVolume", r.volume, true, 1],
+          ["minRoe", r.roe, true, 1],
+          ["minMargin", r.margin, true, 1],
+          ["maxDebt", r.debt, false, 1],
+          ["maxPb", r.pb, false, 1],
+        ];
+        return bounds.every(
+          ([key, value, min, scale]) =>
+            filters[key] === "" ||
+            (Number.isFinite(Number(filters[key])) &&
+              value != null &&
+              (key !== "maxPe" || value > 0) &&
+              (min
+                ? value >= Number(filters[key]) * scale
+                : value <= Number(filters[key]) * scale)),
+        );
+      })
+      .sort((a, b) => {
+        const av = a[sort as "change"],
+          bv = b[sort as "change"];
+        if (av == null) return bv == null ? 0 : 1;
+        if (bv == null) return -1;
+        return (av - bv) * (ascending ? 1 : -1);
+      });
+  }, [rows, filters, debouncedSearch, sort, ascending]);
   const change = (key: keyof Filters, value: string) =>
     setFilters((f) => ({ ...f, [key]: value }));
   const number = (value: number | null) =>

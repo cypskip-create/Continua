@@ -119,7 +119,7 @@ export function useNotifications() {
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase
         .from('notifications')
-        .select('*')
+        .select('id, user_id, actor_id, type, feature, title, message, action_url, entity_id, entity_type, read, created_at')
         .eq('user_id', ownerId!)
         .order('created_at', { ascending: false })
         .limit(100)
@@ -163,18 +163,19 @@ export function useNotifications() {
 
   const fetch = () => result.refetch();
 
-  // Update every mounted inbox/badge together, only after persistence succeeds.
+  // Optimistically update every mounted inbox/badge immediately and roll back on failure.
   const persist = async (
     request: PromiseLike<{ error: unknown }>,
     update: (rows: AppNotification[]) => AppNotification[],
   ) => {
+    const previous = client.getQueryData<AppNotification[]>(key);
+    await client.cancelQueries({ queryKey: key });
+    client.setQueryData<AppNotification[]>(key, (rows) => update(rows ?? []));
     try {
       const { error } = await request;
       if (error) throw error;
-      await client.cancelQueries({ queryKey: key });
-      client.setQueryData<AppNotification[]>(key, (rows) => update(rows ?? []));
-      void client.invalidateQueries({ queryKey: key });
     } catch {
+      client.setQueryData<AppNotification[]>(key, previous);
       toast.error("Couldn't update notifications. Please try again.");
     }
   };

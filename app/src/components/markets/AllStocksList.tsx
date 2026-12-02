@@ -1,5 +1,6 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useState, useMemo, useEffect, useRef } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -78,10 +79,13 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
     [onlySymbols, allStocks]
   );
 
+  const debouncedSearch = useDebouncedValue(searchQuery, 200);
+
   const filteredStocks = useMemo(() => {
+    const query = debouncedSearch.trim().toLowerCase();
     const stocks = baseStocks.filter(stock => {
-      const matchesSearch = [stock.symbol,...stock.aliases].join(' ').toLowerCase().includes(searchQuery.toLowerCase()) ||
-                           stock.name.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSearch = !query || [stock.symbol,...stock.aliases].join(' ').toLowerCase().includes(query) ||
+                           stock.name.toLowerCase().includes(query);
       const matchesSector = selectedSector === "All Sectors" || stock.sector === selectedSector;
       return matchesSearch && matchesSector;
     });
@@ -96,7 +100,7 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
           return a.symbol.localeCompare(b.symbol);
       }
     });
-  }, [baseStocks, searchQuery, selectedSector, sortBy]);
+  }, [baseStocks, debouncedSearch, selectedSector, sortBy]);
 
   // Infinite scroll: reveal 20 more each time sentinel enters view
   const PAGE = 20;
@@ -208,7 +212,7 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
             key={stock.symbol}
             onClick={() => navigate(`/stock/${stock.symbol}`)}
             data-small-target
-            className="flex items-center gap-3 py-3 border-b border-border/40 last:border-0 cursor-pointer active:bg-muted/30 transition-colors"
+            className="cv-row-stock flex items-center gap-3 py-3 border-b border-border/40 last:border-0 cursor-pointer active:bg-muted/30 transition-colors"
           >
             <button
               onClick={(e) => toggleFavorite(stock.symbol, stock.name, e)}

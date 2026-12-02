@@ -14,9 +14,13 @@ import { researchService } from "./researchService.js";
 import { trailingDividendPerShare } from "./dividendMetrics.js";
 import { analyzeFinancials } from "./engineAnalytics.js";
 import { portfolioAnalysis, performance, } from "./enginePortfolio.js";
-async function loadPortfolioPositions(userId, exchange) {
-    const holdings = (await query("SELECT symbol,sum(shares)::float8 AS shares,max(sector) AS sector,sum(shares*avg_cost)::float8 AS cost FROM public.portfolios WHERE user_id=$1 GROUP BY symbol ORDER BY symbol", [userId])).rows;
-    const instruments = await securitiesRepository.listInstruments(exchange), known = new Map(instruments.map((i) => [i.symbol, i]));
+async function loadPortfolioPositions(userId, exchange, prefetchedInstruments) {
+    const [holdingsRes, instruments] = await Promise.all([
+        query("SELECT symbol,sum(shares)::float8 AS shares,max(sector) AS sector,sum(shares*avg_cost)::float8 AS cost FROM public.portfolios WHERE user_id=$1 GROUP BY symbol ORDER BY symbol", [userId]),
+        prefetchedInstruments ? Promise.resolve(prefetchedInstruments) : securitiesRepository.listInstruments(exchange),
+    ]);
+    const holdings = holdingsRes.rows;
+    const known = new Map(instruments.map((i) => [i.symbol, i]));
     // One quote read, not one concurrent database connection per holding.
     // Keep failures visible rather than silently turning an outage into zero coverage.
     const quotes = await pricesRepository.getQuotesBatch(holdings.flatMap(h => {
@@ -85,8 +89,8 @@ export async function getPortfolioOverview(userId, exchange) {
     };
 }
 export async function getPortfolioResearch(userId, exchange) {
-    const positions = await loadPortfolioPositions(userId, exchange);
     const instruments = await securitiesRepository.listInstruments(exchange), known = new Map(instruments.map((i) => [i.symbol, i]));
+    const positions = await loadPortfolioPositions(userId, exchange, instruments);
     const analysis = portfolioAnalysis(positions);
     const currency = positions.find((p) => p.price != null)?.currency ?? null;
     let persistenceAvailable = true;
@@ -131,12 +135,18 @@ export async function getPortfolioResearch(userId, exchange) {
             analysis.totalValue,
             JSON.stringify(positions),
         ]), null);
-    const snapshots = (await optionalStorage(() => query(`SELECT s.session_date::text AS date,s.total_value::float8 AS value,
+    const emptyRows = { rows: [], command: "SELECT", rowCount: 0, oid: 0, fields: [] };
+    const [snapshotsRes, flowsRes, periodFlowsRes] = await Promise.all([
+        optionalStorage(() => query(`SELECT s.session_date::text AS date,s.total_value::float8 AS value,
     COALESCE((SELECT sum(amount) FROM public.engine_cash_flows f WHERE f.user_id=s.user_id AND f.exchange=s.exchange AND f.session_date>s.session_date-interval '1 day' AND f.session_date<=s.session_date),0)::float8 AS flow
-    FROM market.engine_portfolio_snapshots s WHERE user_id=$1 AND exchange=$2 ORDER BY session_date`, [userId, exchange]), { rows: [], command: "SELECT", rowCount: 0, oid: 0, fields: [] })).rows;
-    const flows = (await optionalStorage(() => query("SELECT id,session_date::text AS date,amount::float8 AS amount,note FROM public.engine_cash_flows WHERE user_id=$1 AND exchange=$2 ORDER BY session_date DESC LIMIT 100", [userId, exchange]), { rows: [], command: "SELECT", rowCount: 0, oid: 0, fields: [] })).rows;
+    FROM market.engine_portfolio_snapshots s WHERE user_id=$1 AND exchange=$2 ORDER BY session_date`, [userId, exchange]), emptyRows),
+        optionalStorage(() => query("SELECT id,session_date::text AS date,amount::float8 AS amount,note FROM public.engine_cash_flows WHERE user_id=$1 AND exchange=$2 ORDER BY session_date DESC LIMIT 100", [userId, exchange]), emptyRows),
+        optionalStorage(() => query("SELECT session_date::text AS date,sum(amount)::float8 AS amount FROM public.engine_cash_flows WHERE user_id=$1 AND exchange=$2 GROUP BY session_date", [userId, exchange]), emptyRows),
+    ]);
+    const snapshots = snapshotsRes.rows;
+    const flows = flowsRes.rows;
     // Aggregate flows across gaps between actual valuation snapshots.
-    const periodFlows = (await optionalStorage(() => query("SELECT session_date::text AS date,sum(amount)::float8 AS amount FROM public.engine_cash_flows WHERE user_id=$1 AND exchange=$2 GROUP BY session_date", [userId, exchange]), { rows: [], command: "SELECT", rowCount: 0, oid: 0, fields: [] })).rows;
+    const periodFlows = periodFlowsRes.rows;
     snapshots.forEach((s, index) => {
         if (index > 0)
             s.flow = periodFlows

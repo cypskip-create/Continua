@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/continua/browserClient';
 import { useAuth } from './useAuth';
@@ -101,14 +101,15 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   },[rawProfile?.subscription_expires_at,fetchProfile]);
   usePageRefresh(fetchProfile);
 
-  const updateProfile = async (updates: Partial<Profile>) => {
-    if (!user) return { error: 'Not signed in' };
+  const userId = user?.id;
+  const updateProfile = useCallback(async (updates: Partial<Profile>) => {
+    if (!userId) return { error: 'Not signed in' };
 
     try {
       const { data, error } = await supabase
         .from('profiles')
-        .update(updates as any)
-        .eq('user_id', user.id)
+        .update(updates as Record<string, unknown>)
+        .eq('user_id', userId)
         .select('id, user_id, full_name, avatar_url, banner_url, bio, handle, portfolio_public, portfolio_hide_amounts, portfolio_hide_gains, portfolio_top_holdings_only, portfolio_followers_only, followers_count, following_count, subscription_plan, subscription_expires_at, tradershub_onboarded, interests, trading_experience, created_at, updated_at')
         .single();
 
@@ -118,21 +119,21 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       }
 
       const next = data as unknown as Profile;
-      client.setQueryData(key,next);
+      client.setQueryData(['continua','profile',userId], next);
       return { data: next };
     } catch (error) {
       console.error('Error updating profile:', error);
       return { error };
     }
-  };
+  }, [userId, client]);
 
-  const value: ProfileContextType = {
+  const value: ProfileContextType = useMemo(() => ({
     profile,
     loading,
     error: result.error,
     updateProfile,
     refetch: fetchProfile,
-  };
+  }), [profile, loading, result.error, updateProfile, fetchProfile]);
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;
 }

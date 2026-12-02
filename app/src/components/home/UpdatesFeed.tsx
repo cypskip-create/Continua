@@ -186,7 +186,7 @@ export function UpdatesFeed({ followedSymbols, limit = 12, compact = false }: Up
               className={compact ? 'border-b border-border/60 cursor-pointer' : 'flat-section rounded-xl bg-muted/20 hover:bg-muted/30 transition-colors cursor-pointer overflow-hidden'}
             >
               {hasImage && (
-                <img src={e.newsItem!.imageUrl!} alt="" className="w-full h-32 object-cover" />
+                <img src={e.newsItem!.imageUrl!} alt="" width={640} height={256} loading="lazy" decoding="async" className="w-full h-32 object-cover" />
               )}
               <div className="p-3">
                 <div className="flex items-center gap-2 mb-1.5">

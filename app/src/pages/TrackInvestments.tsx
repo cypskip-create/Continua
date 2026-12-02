@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { refreshPageData } from "@/lib/pageRefresh";
 import { usePageState } from "@/hooks/usePageState";
 import { Button } from "@/components/ui/button";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { AddInvestmentDialog } from "@/components/portfolio/AddInvestmentDialog";
 import { RobinhoodPerformanceChart } from "@/components/portfolio/RobinhoodPerformanceChart";
 import { EngineLaunchButton } from "@/components/shared/EngineLaunchButton";
@@ -385,10 +386,17 @@ export default function TrackInvestments() {
         </div>
       </nav>
       {loading && portfolio.length === 0 && (
-        <div className="px-4 py-2 border-b border-border/60 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="h-3 w-3 animate-spin rounded-full border border-primary/30 border-t-primary" />{" "}
-          Loading your holdings…
-        </div>
+        <SkeletonRegion label="Loading your holdings" className="px-4 py-3 border-b border-border/60 space-y-2.5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center justify-between gap-3">
+              <div className="space-y-1.5 flex-1">
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-3 w-36" />
+              </div>
+              <Skeleton className="h-4 w-16" />
+            </div>
+          ))}
+        </SkeletonRegion>
       )}
 
       <div className="desk-content px-4 pt-4 space-y-4">

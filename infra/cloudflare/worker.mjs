@@ -1,4 +1,4 @@
-import {browserErrorReport} from './telemetry.mjs';
+import {browserErrorReport,browserVitalsReport} from './telemetry.mjs';
 import {ownedIdentity} from './identity.mjs';
 import {scheduledMaintenance} from './maintenance.mjs';
 import {privateEvents} from './private-events.mjs';
@@ -52,6 +52,7 @@ const worker={scheduled:scheduledMaintenance,async fetch(request,env,ctx){
  if(env.MIGRATION_WRITE_FREEZE==='true'&&new URL(request.url).pathname.startsWith('/api/'))return new Response(JSON.stringify({error:'Continua is completing a database migration. Please retry shortly.',code:'MIGRATION_MAINTENANCE'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'no-store','Retry-After':'60',...security}});
  const url=new URL(request.url),id=request.headers.get('X-Request-ID');
  const telemetry=await browserErrorReport(request,env);if(telemetry)return telemetry;
+ const vitals=await browserVitalsReport(request,env);if(vitals)return vitals;
  const eventsResponse=await privateEvents(request,env);if(eventsResponse)return eventsResponse;
  const identityResponse=await ownedIdentity(request,env);if(identityResponse)return identityResponse;
  if(url.pathname.startsWith('/api/session/'))return reply({error:'Legacy identity route unavailable'},410);
@@ -64,6 +65,8 @@ const worker={scheduled:scheduledMaintenance,async fetch(request,env,ctx){
   headers.set('Content-Security-Policy-Report-Only',reportPolicy);
   // Auth and checkout HTML must never be retained as a user-specific document.
   if(url.pathname==='/release.json'||/^\/(?:checkout|auth)(?:\/|$)/.test(url.pathname))headers.set('Cache-Control','no-store');
+  else if(url.pathname.startsWith('/assets/'))headers.set('Cache-Control','public, max-age=31536000, immutable');
+  else if(/^text\/html(?:;|$)/i.test(headers.get('Content-Type')??'')||!url.pathname.includes('.'))headers.set('Cache-Control','no-cache, must-revalidate');
   return new Response(asset.body,{status:asset.status,headers});
  }
  if(!['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS'].includes(request.method))return reply({error:'Method not allowed'},405);

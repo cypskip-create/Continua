@@ -64,7 +64,13 @@ describe("Recorded Portfolio Snapshot Sync", () => {
                     return { rows: [] };
                 }
                 if (sql.includes("INSERT INTO public.portfolio_snapshots")) {
-                    inserted.push(params);
+                    if (sql.includes("unnest") && Array.isArray(params?.[0])) {
+                        for (let i = 0; i < params[0].length; i++) {
+                            inserted.push(params.map((col) => col[i]));
+                        }
+                    } else {
+                        inserted.push(params);
+                    }
                 }
                 return { rows: [] };
             },

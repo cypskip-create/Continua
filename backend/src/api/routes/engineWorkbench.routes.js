@@ -3,7 +3,7 @@ import {getPortfolioScorecard} from '../../services/research/portfolioScorecard.
 import {institutionalRoutes} from './institutional.routes.js';
 import { Router } from "express";
 import {rateLimit,ipKeyGenerator} from 'express-rate-limit';
-import {BoundedMemoryRateStore} from '../middleware/sharedRateStore.js';
+import {protectionStore} from '../middleware/sharedRateStore.js';
 import {rateLimitClientIP} from '../middleware/edgeClientIdentity.js';
 import { investmentEvidence, calculateInvestment } from '../../services/research/investmentResearch.js';
 import { z } from "zod";
@@ -26,7 +26,7 @@ import { earningsSensitivity, EarningsSensitivitySchema } from '../../services/r
 import { annualRatioAt } from '../../services/technical/valuationHistory.js';
 import { runHealthCheck } from '../../monitoring/healthCheck.js';
 export const engineWorkbenchRoutes = Router();
-engineWorkbenchRoutes.use('/engine',rateLimit({windowMs:60000,limit:120,standardHeaders:false,legacyHeaders:false,store:new BoundedMemoryRateStore(),keyGenerator:(req,res)=>res.locals.engineIdentityVerified===true?`user:${res.locals.engineUserId}`:ipKeyGenerator(rateLimitClientIP(req,res))}));
+engineWorkbenchRoutes.use('/engine',rateLimit({windowMs:60000,limit:120,standardHeaders:false,legacyHeaders:false,store:protectionStore('engine'),keyGenerator:(req,res)=>res.locals.engineIdentityVerified===true?`user:${res.locals.engineUserId}`:ipKeyGenerator(rateLimitClientIP(req,res))}));
 engineWorkbenchRoutes.use(institutionalRoutes);
 engineWorkbenchRoutes.post('/engine/labs/intelligence', requirePremiumPlus, asyncHandler(async (req,res) => {
     const owned = await getPortfolioResearch(String(res.locals.engineUserId), 'NSE');
@@ -89,10 +89,14 @@ engineWorkbenchRoutes.get('/engine/investment/simulations', requirePremiumPlus, 
     res.json({data:(await query('SELECT id,name,kind,snapshot_id,created_at FROM market.investment_simulations WHERE user_id=$1 ORDER BY created_at DESC LIMIT 25',[user(res)])).rows});
 }));
 engineWorkbenchRoutes.get('/engine/investment/coverage', requirePremiumPlus, handle(async(_req,res)=>{
-    const securities=(await query('SELECT payload FROM market.investment_coverage_rows() payload')).rows.map(r=>r.payload);
-    const sources=(await query(`SELECT s.id,s.enabled,s.redistribution_allowed AS "redistributionAllowed",max(a.retrieved_at) AS "lastRetrieved",
+    const [secRes, srcRes] = await Promise.all([
+        query('SELECT payload FROM market.investment_coverage_rows() payload'),
+        query(`SELECT s.id,s.enabled,s.redistribution_allowed AS "redistributionAllowed",max(a.retrieved_at) AS "lastRetrieved",
       (SELECT count(*)::int FROM scraping.dead_letters d WHERE d.source_id=s.id) AS "recordedFailures"
-      FROM scraping.sources s LEFT JOIN scraping.raw_artifacts a ON a.source_id=s.id GROUP BY s.id ORDER BY s.id`)).rows;
+      FROM scraping.sources s LEFT JOIN scraping.raw_artifacts a ON a.source_id=s.id GROUP BY s.id ORDER BY s.id`),
+    ]);
+    const securities = secRes.rows.map(r=>r.payload);
+    const sources = srcRes.rows;
     res.setHeader('Cache-Control','no-store');res.json({data:{securities,sources,checkedAt:new Date().toISOString(),methodology:'All registered NSE securities, including suspended and delisted names. Counts are stored coverage, not a declaration of complete corporate actions or historical universe. Unobserved fiscal years use known listing dates; unknown listing dates do not produce invented gaps. Publication dates and mapped publisher observations remain distinct.'}});
 }));
 engineWorkbenchRoutes.get('/engine/investment/event-preferences', requirePremiumPlus, handle(async(_req,res)=>{
@@ -147,9 +151,11 @@ engineWorkbenchRoutes.get('/engine/financial-versions', requireSubscriber, handl
     res.json({ data: { versions: rows.rows, methodology: 'Canonical changes recorded from deployment onward. Recorded time is not the original filing/publication date. This audit preserves prior values but does not identify or approve issuer restatements; conflicting documents still require review.' } });
 }));
 engineWorkbenchRoutes.get('/engine/pipeline-health', requirePremiumPlus, handle(async (_req, res) => {
-    const health = await runHealthCheck();
-    const validations = await query(`SELECT outcome,count(*)::int AS count,max(validated_at) AS latest FROM
-  (SELECT DISTINCT ON(extraction_id) outcome,validated_at FROM market.document_validations ORDER BY extraction_id,validated_at DESC,validator_version DESC) latest GROUP BY outcome`);
+    const [health, validations] = await Promise.all([
+        runHealthCheck(),
+        query(`SELECT outcome,count(*)::int AS count,max(validated_at) AS latest FROM
+  (SELECT DISTINCT ON(extraction_id) outcome,validated_at FROM market.document_validations ORDER BY extraction_id,validated_at DESC,validator_version DESC) latest GROUP BY outcome`),
+    ]);
     res.json({ data: { checkedAt: health.timestamp, status: health.status, checks: Object.entries(health.checks).map(([name, v]) => ({ name, ok: v.ok })), validations: validations.rows, limits: ['Counts describe recorded validation outcomes, not complete issuer/year coverage.', 'Unsupported OCR and conflicts remain in review; confidence alone cannot approve publication.', 'Always-on hosting and paid AI are disabled by user choice; free-instance sleep remains possible.'], methodology: 'Operational health is separate from financial evidence quality. No private errors, credentials or user activity are returned.' } });
 }));
 engineWorkbenchRoutes.post('/engine/labs/earnings-sensitivity', requirePremiumPlus, handle(async (req, res) => {
@@ -207,20 +213,31 @@ engineWorkbenchRoutes.get("/engine/monitoring/activity", requireSubscriber, hand
 engineWorkbenchRoutes.get("/engine/usage", requirePremiumPlus, handle(async (_req, res) => { res.json({ data: { ...await engineRepository.aiUsage(user(res)), monthlyApplicationCap: env.ENGINE_AI_MONTHLY_BUDGET_USD, dailyUserLimit: env.ENGINE_AI_USER_DAILY_LIMIT, model: "gpt-5.4-mini", configured: !!env.OPENAI_API_KEY } }); }));
 engineWorkbenchRoutes.post("/engine/assistant", requirePremiumPlus, handle(async (req, res) => {
     const body = parse(z.object({ question: z.string().trim().min(3).max(2000), symbols: z.array(symbolSchema).min(1).max(3), exchange: exchangeSchema, scope: z.enum(["company", "portfolio"]).default("company") }), req.body);
-    const preferences = await engineRepository.preferences(user(res));
     const evidence = [];
+    let preferences;
     if (body.scope === "portfolio") {
-        const portfolio = await getPortfolioResearch(user(res), body.exchange);
+        let portfolio;
+        [preferences, portfolio] = await Promise.all([
+            engineRepository.preferences(user(res)),
+            getPortfolioResearch(user(res), body.exchange),
+        ]);
         evidence.push({ id: "portfolio", ownerId:user(res), title: "Your portfolio research", asOf: new Date().toISOString(), url: null, facts: { positions: portfolio.positions, sectors: portfolio.sectors, warnings: portfolio.warnings, performance: portfolio.performance, correlations: portfolio.correlations, risk: portfolio.risk, dividends: portfolio.dividends, researchBriefing: portfolio.researchBriefing, coverage: portfolio.coverage, methodology: portfolio.methodology } });
     }
-    else
-        for (const symbol of [...new Set(body.symbols)]) {
-            const data = await getEngineBundle(symbol, body.exchange);
+    else {
+        const uniqueSymbols = [...new Set(body.symbols)];
+        const [prefs, bundles] = await Promise.all([
+            engineRepository.preferences(user(res)),
+            Promise.all(uniqueSymbols.map(symbol => getEngineBundle(symbol, body.exchange))),
+        ]);
+        preferences = prefs;
+        for (let i = 0; i < uniqueSymbols.length; i++) {
+            const symbol = uniqueSymbols[i], data = bundles[i];
             const filingUrl = data.diagnostics.trends.at(-1)?.sourceUrls.find(url => /^https:\/\//i.test(url)) ?? null;
             evidence.push({ id: symbol + ":company", title: data.companyName + " financial analysis", asOf: data.quality.filedAt, url: filingUrl, facts: { briefing: data.briefing, quality: data.quality, financial: data.financialAnalysis, diagnostics: data.diagnostics, valuation: data.valuation?.models, scenarios: data.scenarios, missing: data.unavailable } });
             evidence.push({ id: symbol + ":technical", title: symbol + " dated technical observations", asOf: data.quote?.timestamp ?? null, url: null, facts: data.synthesis });
             for (const n of data.news.slice(0, 4))
                 evidence.push({ id: symbol + ":news:" + n.id, title: n.headline, asOf: n.publishedAt, url: /^https?:\/\//i.test(n.url) ? n.url : null, facts: { summary: n.summary, methodology: n.methodology } });
         }
+    }
     res.json({ data: await askEngine(user(res), body.question, evidence, preferences) });
 }));

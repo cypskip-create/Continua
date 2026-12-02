@@ -31,12 +31,12 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/earnings/:symbol` | Public project API key; public market/research data | [corporateActions.routes.js:13](../../backend/src/api/routes/corporateActions.routes.js#L13) |
 | GET | `/earnings/recent` | Public project API key; public market/research data | [corporateActions.routes.js:12](../../backend/src/api/routes/corporateActions.routes.js#L12) |
 | GET | `/engine/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:36](../../backend/src/api/routes/engine.routes.js#L36) |
-| POST | `/engine/assistant` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:208](../../backend/src/api/routes/engineWorkbench.routes.js#L208) |
+| POST | `/engine/assistant` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:214](../../backend/src/api/routes/engineWorkbench.routes.js#L214) |
 | GET | `/engine/basic/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:26](../../backend/src/api/routes/engine.routes.js#L26) |
-| POST | `/engine/cash-flows` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:187](../../backend/src/api/routes/engineWorkbench.routes.js#L187) |
-| DELETE | `/engine/cash-flows/:id` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:192](../../backend/src/api/routes/engineWorkbench.routes.js#L192) |
+| POST | `/engine/cash-flows` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:193](../../backend/src/api/routes/engineWorkbench.routes.js#L193) |
+| DELETE | `/engine/cash-flows/:id` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:198](../../backend/src/api/routes/engineWorkbench.routes.js#L198) |
 | GET | `/engine/f10/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:10](../../backend/src/api/routes/engine.routes.js#L10) |
-| GET | `/engine/financial-versions` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:144](../../backend/src/api/routes/engineWorkbench.routes.js#L144) |
+| GET | `/engine/financial-versions` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:148](../../backend/src/api/routes/engineWorkbench.routes.js#L148) |
 | POST | `/engine/institutional/calculate` | Verified owner; fresh Premium or Plus | [institutional.routes.js:45](../../backend/src/api/routes/institutional.routes.js#L45) |
 | POST | `/engine/institutional/company/:symbol` | Verified owner; fresh Premium or Plus | [institutional.routes.js:40](../../backend/src/api/routes/institutional.routes.js#L40) |
 | POST | `/engine/institutional/graph` | Verified owner; fresh Premium Plus | [institutional.routes.js:59](../../backend/src/api/routes/institutional.routes.js#L59) |
@@ -48,43 +48,43 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/engine/institutional/snapshots` | Verified owner; fresh Premium or Plus | [institutional.routes.js:65](../../backend/src/api/routes/institutional.routes.js#L65) |
 | POST | `/engine/institutional/snapshots` | Verified owner; fresh Premium or Plus | [institutional.routes.js:66](../../backend/src/api/routes/institutional.routes.js#L66) |
 | GET / DELETE | `/engine/institutional/snapshots/:hash` | Verified owner; fresh Premium or Plus; dynamic method loop | [institutional.routes.js:78](../../backend/src/api/routes/institutional.routes.js#L78) |
-| POST | `/engine/interests` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:181](../../backend/src/api/routes/engineWorkbench.routes.js#L181) |
+| POST | `/engine/interests` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:187](../../backend/src/api/routes/engineWorkbench.routes.js#L187) |
 | POST | `/engine/investment/calculate` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:73](../../backend/src/api/routes/engineWorkbench.routes.js#L73) |
 | GET | `/engine/investment/coverage` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:91](../../backend/src/api/routes/engineWorkbench.routes.js#L91) |
-| GET | `/engine/investment/event-preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:98](../../backend/src/api/routes/engineWorkbench.routes.js#L98) |
-| POST | `/engine/investment/event-preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:101](../../backend/src/api/routes/engineWorkbench.routes.js#L101) |
+| GET | `/engine/investment/event-preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:102](../../backend/src/api/routes/engineWorkbench.routes.js#L102) |
+| POST | `/engine/investment/event-preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:105](../../backend/src/api/routes/engineWorkbench.routes.js#L105) |
 | GET | `/engine/investment/evidence` | Verified owner; any plan | [engineWorkbench.routes.js:53](../../backend/src/api/routes/engineWorkbench.routes.js#L53) |
 | POST | `/engine/investment/optimize-owned` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:79](../../backend/src/api/routes/engineWorkbench.routes.js#L79) |
 | GET | `/engine/investment/simulations` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:87](../../backend/src/api/routes/engineWorkbench.routes.js#L87) |
-| POST | `/engine/investment/simulations` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:108](../../backend/src/api/routes/engineWorkbench.routes.js#L108) |
-| DELETE | `/engine/investment/simulations/:id` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:120](../../backend/src/api/routes/engineWorkbench.routes.js#L120) |
-| GET | `/engine/investment/simulations/:id` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:115](../../backend/src/api/routes/engineWorkbench.routes.js#L115) |
-| POST | `/engine/labs/advanced` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:125](../../backend/src/api/routes/engineWorkbench.routes.js#L125) |
-| POST | `/engine/labs/bond` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:177](../../backend/src/api/routes/engineWorkbench.routes.js#L177) |
-| POST | `/engine/labs/earnings-sensitivity` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:155](../../backend/src/api/routes/engineWorkbench.routes.js#L155) |
-| POST | `/engine/labs/futures` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:178](../../backend/src/api/routes/engineWorkbench.routes.js#L178) |
-| GET | `/engine/labs/history-inputs` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:134](../../backend/src/api/routes/engineWorkbench.routes.js#L134) |
+| POST | `/engine/investment/simulations` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:112](../../backend/src/api/routes/engineWorkbench.routes.js#L112) |
+| DELETE | `/engine/investment/simulations/:id` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:124](../../backend/src/api/routes/engineWorkbench.routes.js#L124) |
+| GET | `/engine/investment/simulations/:id` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:119](../../backend/src/api/routes/engineWorkbench.routes.js#L119) |
+| POST | `/engine/labs/advanced` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:129](../../backend/src/api/routes/engineWorkbench.routes.js#L129) |
+| POST | `/engine/labs/bond` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:183](../../backend/src/api/routes/engineWorkbench.routes.js#L183) |
+| POST | `/engine/labs/earnings-sensitivity` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:161](../../backend/src/api/routes/engineWorkbench.routes.js#L161) |
+| POST | `/engine/labs/futures` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:184](../../backend/src/api/routes/engineWorkbench.routes.js#L184) |
+| GET | `/engine/labs/history-inputs` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:138](../../backend/src/api/routes/engineWorkbench.routes.js#L138) |
 | POST | `/engine/labs/intelligence` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:31](../../backend/src/api/routes/engineWorkbench.routes.js#L31) |
-| POST | `/engine/labs/stress` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:166](../../backend/src/api/routes/engineWorkbench.routes.js#L166) |
-| GET | `/engine/monitoring` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:195](../../backend/src/api/routes/engineWorkbench.routes.js#L195) |
-| POST | `/engine/monitoring` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:196](../../backend/src/api/routes/engineWorkbench.routes.js#L196) |
-| DELETE | `/engine/monitoring/:id` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:204](../../backend/src/api/routes/engineWorkbench.routes.js#L204) |
-| GET | `/engine/monitoring/activity` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:206](../../backend/src/api/routes/engineWorkbench.routes.js#L206) |
-| POST | `/engine/monitoring/check` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:205](../../backend/src/api/routes/engineWorkbench.routes.js#L205) |
+| POST | `/engine/labs/stress` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:172](../../backend/src/api/routes/engineWorkbench.routes.js#L172) |
+| GET | `/engine/monitoring` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:201](../../backend/src/api/routes/engineWorkbench.routes.js#L201) |
+| POST | `/engine/monitoring` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:202](../../backend/src/api/routes/engineWorkbench.routes.js#L202) |
+| DELETE | `/engine/monitoring/:id` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:210](../../backend/src/api/routes/engineWorkbench.routes.js#L210) |
+| GET | `/engine/monitoring/activity` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:212](../../backend/src/api/routes/engineWorkbench.routes.js#L212) |
+| POST | `/engine/monitoring/check` | Verified owner; fresh Premium or Plus | [engineWorkbench.routes.js:211](../../backend/src/api/routes/engineWorkbench.routes.js#L211) |
 | GET | `/engine/notebook` | Mounted verified owner; fresh Premium Plus | [engineNotebook.routes.js:16](../../backend/src/api/routes/engineNotebook.routes.js#L16) |
 | POST | `/engine/notebook` | Mounted verified owner; fresh Premium Plus | [engineNotebook.routes.js:22](../../backend/src/api/routes/engineNotebook.routes.js#L22) |
 | POST | `/engine/notebook/:id/:action` | Mounted verified owner; fresh Premium Plus | [engineNotebook.routes.js:52](../../backend/src/api/routes/engineNotebook.routes.js#L52) |
-| GET | `/engine/peers` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:194](../../backend/src/api/routes/engineWorkbench.routes.js#L194) |
-| GET | `/engine/pipeline-health` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:149](../../backend/src/api/routes/engineWorkbench.routes.js#L149) |
-| GET | `/engine/portfolio` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:185](../../backend/src/api/routes/engineWorkbench.routes.js#L185) |
-| GET | `/engine/portfolio/overview` | Verified owner; any plan | [engineWorkbench.routes.js:186](../../backend/src/api/routes/engineWorkbench.routes.js#L186) |
-| GET | `/engine/portfolio/scorecard` | Verified owner; any plan | [engineWorkbench.routes.js:193](../../backend/src/api/routes/engineWorkbench.routes.js#L193) |
-| GET | `/engine/preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:179](../../backend/src/api/routes/engineWorkbench.routes.js#L179) |
-| POST | `/engine/preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:180](../../backend/src/api/routes/engineWorkbench.routes.js#L180) |
-| GET | `/engine/recommendations` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:143](../../backend/src/api/routes/engineWorkbench.routes.js#L143) |
+| GET | `/engine/peers` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:200](../../backend/src/api/routes/engineWorkbench.routes.js#L200) |
+| GET | `/engine/pipeline-health` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:153](../../backend/src/api/routes/engineWorkbench.routes.js#L153) |
+| GET | `/engine/portfolio` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:191](../../backend/src/api/routes/engineWorkbench.routes.js#L191) |
+| GET | `/engine/portfolio/overview` | Verified owner; any plan | [engineWorkbench.routes.js:192](../../backend/src/api/routes/engineWorkbench.routes.js#L192) |
+| GET | `/engine/portfolio/scorecard` | Verified owner; any plan | [engineWorkbench.routes.js:199](../../backend/src/api/routes/engineWorkbench.routes.js#L199) |
+| GET | `/engine/preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:185](../../backend/src/api/routes/engineWorkbench.routes.js#L185) |
+| POST | `/engine/preferences` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:186](../../backend/src/api/routes/engineWorkbench.routes.js#L186) |
+| GET | `/engine/recommendations` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:147](../../backend/src/api/routes/engineWorkbench.routes.js#L147) |
 | GET | `/engine/research-access/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:23](../../backend/src/api/routes/engine.routes.js#L23) |
 | GET | `/engine/risk/:symbol` | Verified owner; fresh Premium or Plus | [engine.routes.js:17](../../backend/src/api/routes/engine.routes.js#L17) |
-| GET | `/engine/usage` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:207](../../backend/src/api/routes/engineWorkbench.routes.js#L207) |
+| GET | `/engine/usage` | Verified owner; fresh Premium Plus | [engineWorkbench.routes.js:213](../../backend/src/api/routes/engineWorkbench.routes.js#L213) |
 | GET | `/financials/:symbol` | Public project API key; public market/research data | [financials.routes.js:33](../../backend/src/api/routes/financials.routes.js#L33) |
 | GET | `/financials/:symbol/collected-research` | Public project API key; public market/research data | [financials.routes.js:11](../../backend/src/api/routes/financials.routes.js#L11) |
 | GET | `/financials/:symbol/history` | Public project API key; public market/research data | [financials.routes.js:34](../../backend/src/api/routes/financials.routes.js#L34) |
@@ -94,8 +94,9 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | POST | `/financials/candidates/:id/confirm` | Public project API key; public market/research data | [admin.routes.js:16](../../backend/src/api/routes/admin.routes.js#L16) |
 | POST | `/financials/candidates/:id/confirm-history` | Public project API key; public market/research data | [admin.routes.js:17](../../backend/src/api/routes/admin.routes.js#L17) |
 | POST | `/financials/candidates/:id/reject` | Public project API key; public market/research data | [admin.routes.js:18](../../backend/src/api/routes/admin.routes.js#L18) |
-| GET | `/health` | Public health; no customer payload | [health.routes.js:6](../../backend/src/api/routes/health.routes.js#L6) |
+| GET | `/health` | Public health; no customer payload | [health.routes.js:7](../../backend/src/api/routes/health.routes.js#L7) |
 | GET | `/health/live` | Public health; no customer payload | [health.routes.js:5](../../backend/src/api/routes/health.routes.js#L5) |
+| GET | `/health/ready` | Public health; no customer payload | [health.routes.js:6](../../backend/src/api/routes/health.routes.js#L6) |
 | GET | `/historical/:symbol` | Public project API key; public market/research data | [historical.routes.js:9](../../backend/src/api/routes/historical.routes.js#L9) |
 | GET | `/historical/:symbol/performance` | Public project API key; public market/research data | [historical.routes.js:10](../../backend/src/api/routes/historical.routes.js#L10) |
 | GET | `/historical/sparklines` | Public project API key; public market/research data | [historical.routes.js:8](../../backend/src/api/routes/historical.routes.js#L8) |

@@ -1,5 +1,6 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useState, useMemo } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { TopBar } from "@/components/shared/TopBar";
 import { AnimatedEmptyScene } from "@/components/shared/AnimatedEmptyScene";
 import { Button } from "@/components/ui/button";
@@ -47,32 +48,39 @@ export default function Rooms() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [openTextRoom, setOpenTextRoom] = useState<Room | null>(null);
 
+  const debouncedQuery = useDebouncedValue(searchQuery, 200);
+  const normalizedQuery = debouncedQuery.trim().toLowerCase();
+
   const liveRooms = useMemo(
     () =>
       rooms.filter(
         (r) =>
           r.room_type === "live" &&
           r.is_live &&
-          r.name.toLowerCase().includes(searchQuery.toLowerCase()),
+          (!normalizedQuery || r.name.toLowerCase().includes(normalizedQuery)),
       ),
-    [rooms, searchQuery],
+    [rooms, normalizedQuery],
   );
   const scheduledRooms = useMemo(
     () =>
       rooms.filter(
         (r) =>
           r.room_type === "scheduled" &&
-          r.name.toLowerCase().includes(searchQuery.toLowerCase()),
+          (!normalizedQuery || r.name.toLowerCase().includes(normalizedQuery)),
       ),
-    [rooms, searchQuery],
+    [rooms, normalizedQuery],
   );
   const textRooms = useMemo(() => rooms.filter((r) => r.room_type === "text"), [rooms]);
 
-  const filteredText = textRooms.filter((r) => {
-    const matchesSearch = r.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCat = selectedCategory === "All" || r.category === selectedCategory;
-    return matchesSearch && matchesCat;
-  });
+  const filteredText = useMemo(
+    () =>
+      textRooms.filter((r) => {
+        const matchesSearch = !normalizedQuery || r.name.toLowerCase().includes(normalizedQuery);
+        const matchesCat = selectedCategory === "All" || r.category === selectedCategory;
+        return matchesSearch && matchesCat;
+      }),
+    [textRooms, normalizedQuery, selectedCategory],
+  );
 
   const handleOpenCreate = () => {
     if (!user) {

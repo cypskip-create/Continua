@@ -148,31 +148,36 @@ export default function TradersHub() {
   );
 
   useEffect(() => {
-    if (!normalizedPeopleQuery) return;
+    if (normalizedPeopleQuery.length < 2) return;
     let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
-      const { data, error } = await supabase
+      const query = supabase
         .from("profiles_public")
         .select("user_id, full_name, handle, avatar_url, bio")
         .or(`full_name.ilike.%${normalizedPeopleQuery}%,handle.ilike.%${normalizedPeopleQuery}%`)
         .order("full_name")
         .limit(30);
-      if (!cancelled) {
+      const { data, error } = await (typeof (query as { abortSignal?: (s: AbortSignal) => typeof query }).abortSignal === "function"
+        ? (query as { abortSignal: (s: AbortSignal) => typeof query }).abortSignal(controller.signal)
+        : query);
+      if (!cancelled && !controller.signal.aborted) {
         setPeople((data as PeopleResult[]) || []);
         setPeopleQueryKey(normalizedPeopleQuery);
         setPeopleStatus(error ? "error" : "ready");
       }
-    }, 250);
+    }, 300);
     return () => {
       cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [normalizedPeopleQuery]);
 
-  const people = normalizedPeopleQuery && peopleQueryKey === normalizedPeopleQuery
+  const people = normalizedPeopleQuery.length >= 2 && peopleQueryKey === normalizedPeopleQuery
     ? peopleList
     : [];
-  const peopleStatus: "idle" | "loading" | "ready" | "error" = !normalizedPeopleQuery
+  const peopleStatus: "idle" | "loading" | "ready" | "error" = normalizedPeopleQuery.length < 2
     ? "idle"
     : peopleQueryKey === normalizedPeopleQuery
       ? peopleStatusState

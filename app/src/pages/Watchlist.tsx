@@ -38,7 +38,7 @@ import { useLiveQuotes } from "@/hooks/useLiveQuotes";
 import { useInstruments } from "@/hooks/useInstruments";
 import { useSparklines } from "@/hooks/useSparklines";
 import { SparklineChart } from "@/components/shared/SparklineChart";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 type ViewMode = "list" | "multi" | "heatmap";
@@ -359,9 +359,32 @@ export default function Watchlist() {
 
   if (loading || foldersLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary/30 border-t-primary" />
-      </div>
+      <SkeletonRegion label="Loading watchlist" className="page-canvas min-h-screen bg-background pb-24">
+        <div className="border-b border-border/50 px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-9 w-9 rounded-full" />
+            <Skeleton className="h-5 w-32" />
+          </div>
+          <Skeleton className="h-9 w-9 rounded-full" />
+        </div>
+        <div className="px-4 pt-3 flex gap-2">
+          <Skeleton className="h-8 w-24 rounded-full" />
+          <Skeleton className="h-8 w-20 rounded-full" />
+          <Skeleton className="h-8 w-20 rounded-full" />
+        </div>
+        <div className="px-4 pt-4 divide-y divide-border/40">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="flex items-center justify-between py-3.5 gap-3">
+              <div className="space-y-1.5 flex-1">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-3 w-40" />
+              </div>
+              <Skeleton className="h-5 w-14" />
+              <Skeleton className="h-7 w-16 rounded-md" />
+            </div>
+          ))}
+        </div>
+      </SkeletonRegion>
     );
   }
 

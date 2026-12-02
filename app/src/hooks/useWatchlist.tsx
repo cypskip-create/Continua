@@ -1,6 +1,5 @@
 import {createMutationIntent} from '../lib/mutationIntent.js';
-import {useRef} from 'react';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRef, useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readPrivateSnapshot, writePrivateSnapshot } from '@/lib/privateSnapshot';
 import type { SetStateAction } from 'react';
@@ -39,78 +38,67 @@ export function useWatchlist() {
   const { user, loading: authLoading } = useAuth();
   const folderIntent=useRef(createMutationIntent());
   const { profile } = useProfile();
-  const [folders, setFolders] = useState<WatchlistFolder[]>([]);
   const queryClient = useQueryClient();
   const watchlistKey = ['continua', 'watchlist', user?.id];
+  const foldersKey = ['continua', 'watchlist-folders', user?.id];
   const watchlistQuery = useQuery({
     queryKey: watchlistKey,
     initialData: () => user ? readPrivateSnapshot<WatchlistItem[]>('watchlist', user.id) : undefined,
     initialDataUpdatedAt: 0,
     enabled: !!user && !authLoading, staleTime: 60_000, retry: 1,
     queryFn: async ({signal}) => {
-      const {data, error} = await supabase.from('watchlists').select('*').eq('user_id', user!.id).order('created_at', {ascending: false}).abortSignal(signal);
+      const {data, error} = await supabase.from('watchlists').select('id, user_id, folder_id, symbol, name, created_at').eq('user_id', user!.id).order('created_at', {ascending: false}).abortSignal(signal);
       if (error) throw error;
       if (signal.aborted) throw new Error("Watchlist request cancelled");
       writePrivateSnapshot('watchlist', user!.id, data ?? []);
       return (data ?? []) as WatchlistItem[];
     },
   });
-  const watchlist = watchlistQuery.data ?? [];
+  const foldersQuery = useQuery({
+    queryKey: foldersKey,
+    enabled: !!user && !authLoading,
+    staleTime: 60_000,
+    retry: 1,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase
+        .from('watchlist_folders')
+        .select('id, user_id, name, is_default, sort_order, created_at, updated_at')
+        .eq('user_id', user!.id)
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true })
+        .abortSignal(signal);
+      if (error) throw error;
+      let list = (data || []) as WatchlistFolder[];
+      if (list.length === 0) {
+        const { data: created, error: createErr } = await supabase.rpc('continua_ensure_default_watchlist', {});
+        if (!createErr && created) list = [created as WatchlistFolder];
+      }
+      return list;
+    },
+  });
+  const watchlist = useMemo(() => watchlistQuery.data ?? [], [watchlistQuery.data]);
+  const folders = useMemo(() => foldersQuery.data ?? [], [foldersQuery.data]);
   const loading = authLoading || (!!user && watchlistQuery.isPending);
+  const foldersLoading = authLoading || (!!user && foldersQuery.isPending);
   const setWatchlist = (next: SetStateAction<WatchlistItem[]>) => queryClient.setQueryData<WatchlistItem[]>(watchlistKey, previous => { const result = typeof next === 'function' ? next(previous ?? []) : next; if (user) writePrivateSnapshot('watchlist', user.id, result); return result; });
-  const [foldersLoading, setFoldersLoading] = useState(true);
+  const setFolders = (next: SetStateAction<WatchlistFolder[]>) => queryClient.setQueryData<WatchlistFolder[]>(foldersKey, previous => typeof next === 'function' ? next(previous ?? []) : next);
 
   const isPremium = profile?.subscription_plan === 'premium' || profile?.subscription_plan === 'premium_plus';
   const folderLimit = isPremium ? PREMIUM_FOLDER_LIMIT : FREE_FOLDER_LIMIT;
   const canCreateFolder = folders.length < folderLimit;
 
+  const refetchFolders = foldersQuery.refetch;
+  const refetchWatchlist = watchlistQuery.refetch;
+  const hasUser = !!user;
   const fetchFolders = useCallback(async () => {
-    if (!user) return;
-    try {
-      const { data, error } = await supabase
-        .from('watchlist_folders')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('sort_order', { ascending: true })
-        .order('created_at', { ascending: true });
-
-      if (error) {
-        console.error('Error fetching watchlist folders:', error);
-        return;
-      }
-
-      let list = data || [];
-
-      // Lazily create the default folder for brand-new users so there's
-      // always at least one place to add a stock.
-      if (list.length === 0) {
-        const { data: created, error: createErr } = await supabase.rpc('continua_ensure_default_watchlist', {});
-        if (!createErr && created) list = [created];
-      }
-
-      setFolders(list);
-    } catch (error) {
-      console.error('Error fetching watchlist folders:', error);
-    } finally {
-      setFoldersLoading(false);
-    }
-  }, [user]);
+    if (hasUser) await refetchFolders();
+  }, [hasUser, refetchFolders]);
 
   const fetchWatchlist = useCallback(async () => {
-    if (user) await watchlistQuery.refetch();
-  }, [user?.id, watchlistQuery.refetch]);
+    if (hasUser) await refetchWatchlist();
+  }, [hasUser, refetchWatchlist]);
 
   usePageRefresh(fetchWatchlist);
-  useEffect(() => {
-    if (authLoading) return;
-    if (user) {
-      setFoldersLoading(true);
-      fetchFolders();
-    } else {
-      setFolders([]);
-      setFoldersLoading(false);
-    }
-  }, [user, authLoading, fetchFolders]);
 
   const defaultFolderId = useMemo(
     () => folders.find(f => f.is_default)?.id || folders[0]?.id,
@@ -190,14 +178,26 @@ export function useWatchlist() {
     const targetFolder = folderId || defaultFolderId;
     if (!targetFolder) return { error: { message: 'No watchlist to add to yet' } };
 
+    const optimisticId = `optimistic-${symbol}-${targetFolder}-${Date.now()}`;
+    const optimisticItem: WatchlistItem = {
+      id: optimisticId,
+      user_id: user.id,
+      folder_id: targetFolder,
+      symbol,
+      name,
+      created_at: new Date().toISOString(),
+    };
+    setWatchlist(prev => prev.some(i => i.symbol === symbol && i.folder_id === targetFolder) ? prev : [optimisticItem, ...prev]);
+
     try {
       const { data, error } = await supabase
         .from('watchlists')
         .insert({ symbol, name, user_id: user.id, folder_id: targetFolder })
-        .select()
+        .select('id, user_id, folder_id, symbol, name, created_at')
         .single();
 
       if (error) {
+        setWatchlist(prev => prev.filter(i => i.id !== optimisticId));
         if (error.code === '23505') {
           return { error: { message: 'Already in this watchlist' } };
         }
@@ -205,9 +205,10 @@ export function useWatchlist() {
         return { error };
       }
 
-      setWatchlist(prev => [data, ...prev]);
+      setWatchlist(prev => [data as WatchlistItem, ...prev.filter(i => i.id !== optimisticId && i.id !== (data as WatchlistItem).id)]);
       return { data };
     } catch (error) {
+      setWatchlist(prev => prev.filter(i => i.id !== optimisticId));
       console.error('Error adding to watchlist:', error);
       return { error };
     }
@@ -216,19 +217,22 @@ export function useWatchlist() {
   /** Remove a stock from one folder, or from every folder if folderId is omitted. */
   const removeFromWatchlist = async (symbol: string, folderId?: string) => {
     if (!user) return;
+    const previous = watchlist;
+    setWatchlist(prev => prev.filter(item => !(item.symbol === symbol && (!folderId || item.folder_id === folderId))));
     try {
       let query = supabase.from('watchlists').delete().eq('symbol', symbol).eq('user_id', user.id);
       if (folderId) query = query.eq('folder_id', folderId);
       const { error } = await query;
 
       if (error) {
+        setWatchlist(previous);
         console.error('Error removing from watchlist:', error);
         return { error };
       }
 
-      setWatchlist(prev => prev.filter(item => !(item.symbol === symbol && (!folderId || item.folder_id === folderId))));
       return { success: true };
     } catch (error) {
+      setWatchlist(previous);
       console.error('Error removing from watchlist:', error);
       return { error };
     }

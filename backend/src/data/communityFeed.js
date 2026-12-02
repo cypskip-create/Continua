@@ -2,15 +2,27 @@
 // All relations are fixed, owner comes only from verified server claims, and
 // no privileged role or SECURITY DEFINER function is used.
 import {executeDataRequest} from './browserData.js';
-export function communityFeedQuery(owner,{author}={}){
+export function communityFeedQuery(owner,{author,limit,before}={}){
  if(typeof owner!=='string'||!owner)throw Error('Verified feed owner required');
- return {params:author?[owner,author]:[owner],head:false,mutation:false,sql:`WITH visible AS MATERIALIZED (
+ const pageLimit = Number.isInteger(Number(limit)) ? Math.min(100, Math.max(1, Number(limit))) : 50;
+ const params = [owner];
+ const filters = [];
+ if (author) {
+  params.push(author);
+  filters.push(`p.user_id=$${params.length}`);
+ }
+ if (typeof before === 'string' && Number.isFinite(Date.parse(before))) {
+  params.push(before);
+  filters.push(`p.created_at < $${params.length}::timestamptz`);
+ }
+ const extraWhere = filters.length ? `${filters.join(' AND ')} AND ` : '';
+ return {params,head:false,mutation:false,sql:`WITH visible AS MATERIALIZED (
   SELECT p.* FROM public.posts p
-  WHERE ${author?'p.user_id=$2 AND ':''}NOT EXISTS(SELECT 1 FROM public.hidden_posts h WHERE h.user_id=$1 AND h.post_id=p.id)
+  WHERE ${extraWhere}NOT EXISTS(SELECT 1 FROM public.hidden_posts h WHERE h.user_id=$1 AND h.post_id=p.id)
    AND NOT EXISTS(SELECT 1 FROM public.blocked_users b WHERE b.blocker_id=$1 AND b.blocked_id=p.user_id)
    AND NOT EXISTS(SELECT 1 FROM public.muted_users m WHERE m.muter_id=$1 AND m.muted_id=p.user_id)
    AND NOT EXISTS(SELECT 1 FROM public.muted_keywords k WHERE k.user_id=$1 AND length(trim(k.keyword))>0 AND strpos(lower(p.content),lower(trim(k.keyword)))>0)
-  ORDER BY p.created_at DESC,p.id DESC LIMIT 50
+  ORDER BY p.created_at DESC,p.id DESC LIMIT ${pageLimit}
  ), enriched AS (
   SELECT p.*,
    (SELECT json_build_object('id',a.id,'user_id',a.user_id,'full_name',a.full_name,'handle',a.handle,'avatar_url',a.avatar_url,'bio',a.bio) FROM public.profiles_public a WHERE a.user_id=p.user_id) author,

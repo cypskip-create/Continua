@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, useRef } from 'react';
 import { User, Session } from '@/integrations/continua/identityTypes';
 import { supabase,restoreBrowserSession,clearBrowserSessionCookie,observeSessionSecurity } from '@/integrations/continua/browserClient';
 import {queryClient} from '@/lib/queryClient';
@@ -133,19 +133,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { error };
   };
 
-  const value = {
+  const retrySession = useCallback(() => setRestoreAttempt(value => value + 1), []);
+
+  const value = useMemo(() => ({
     user,
     session,
     loading,
     recoveryMode,
     mfaPending,
     initializationError,
-    retrySession:()=>setRestoreAttempt(value=>value+1),
+    retrySession,
     signUp,
     signIn,
     signOut,
     resetPassword,
-  };
+  }), [user, session, loading, recoveryMode, mfaPending, initializationError, retrySession]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

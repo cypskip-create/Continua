@@ -2,7 +2,7 @@ import { RollingNumber } from "@/components/shared/RollingNumber";
 import { PostAttachments } from "./PostAttachments";
 import {SafetyMenuItems} from './SafetyMenuItems';
 import {postPreview} from '@/lib/postPreview';
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MessageSquare, Bookmark, BookmarkCheck, Share2, MoreHorizontal, Trash2, Pencil, Link2, Flag, EyeOff, Verified } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -69,7 +69,7 @@ export function renderRichText(text: string, navigate: (url: string) => void) {
   });
 }
 
-export function HubPostCard({
+export const HubPostCard = memo(function HubPostCard({
   priority = false,
   post, currentUserId, isFollowing, followPending=false,onFollow, onOpen, onComment,
   onReact, onBookmark, onShare, onDelete, onEdit, onReport, onHide,
@@ -94,7 +94,7 @@ export function HubPostCard({
 
   return (
     <article
-      className="px-4 pt-3.5 pb-2.5 border-b border-border/50 transition-colors"
+      className="cv-card-post px-4 pt-3.5 pb-2.5 border-b border-border/50 transition-colors"
     >
       {/* Identity row */}
       <div className="flex items-start gap-2.5">
@@ -260,4 +260,4 @@ export function HubPostCard({
       )}
     </article>
   );
-}
+});

@@ -49,10 +49,15 @@ export async function collectedResearch(symbol, limit = 20, offset = 0, destinat
     for(const row of result.rows) {
         if(!row.object_uri&&cloudMode==='r2')throw new Error('Processed cloud object is pending');
         if(!row.object_uri&&row.payload?.cloudPayload===true)throw new Error('Processed cloud object is pending');
-        const payload=row.object_uri?await processedObjectRepository.read(row,row,signal):row.payload;
-        size+=Buffer.byteLength(JSON.stringify(payload));
-        if(size>8*1024*1024)throw new Error('Collected research response too large; request a smaller page');
-        payloads.push(payload);
+    }
+    for(let i=0;i<result.rows.length;i+=4) {
+        const batch=result.rows.slice(i,i+4);
+        const batchPayloads=await Promise.all(batch.map(row=>row.object_uri?processedObjectRepository.read(row,row,signal):Promise.resolve(row.payload)));
+        for(const payload of batchPayloads) {
+            size+=Buffer.byteLength(JSON.stringify(payload));
+            if(size>8*1024*1024)throw new Error('Collected research response too large; request a smaller page');
+            payloads.push(payload);
+        }
     }
     return payloads;
 }

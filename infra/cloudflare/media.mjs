@@ -40,7 +40,7 @@ export async function media(request,env,security){
    const object=request.method==='HEAD'?await env.MEDIA_BUCKET.head(key):await env.MEDIA_BUCKET.get(key);
    if(!object)return respond('Image not found',404);
    if(!Number.isInteger(object.size)||object.size<1||object.size>MAX_BYTES){await object.body?.cancel();return respond('Image unavailable',503);}
-   return new Response(request.method==='HEAD'?null:object.body,{headers:{...security,'Access-Control-Allow-Origin':'*','Content-Type':TYPES[match[5]],'Content-Length':String(object.size),'ETag':object.httpEtag,'Cache-Control':'public, max-age=3600','Content-Security-Policy':"default-src 'none'; sandbox"}});
+   return new Response(request.method==='HEAD'?null:object.body,{headers:{...security,'Access-Control-Allow-Origin':'*','Content-Type':TYPES[match[5]],'Content-Length':String(object.size),'ETag':object.httpEtag,'Cache-Control':'public, max-age=31536000, immutable','Content-Security-Policy':"default-src 'none'; sandbox"}});
   }catch{return respond('Image unavailable',503);}
  }
  if(!allowedOrigin)return respond('Origin not allowed',403);

@@ -83,15 +83,22 @@ export default function Discover() {
         .limit(10);
 
       if (profiles && !cancelled) {
-        const tradersWithCounts = await Promise.all(
-          profiles.map(async (profile) => {
-            const { count } = await supabase
-              .from('posts')
-              .select('id', { count: 'exact', head: true })
-              .eq('user_id', profile.user_id);
-            return { ...profile, posts_count: count || 0 };
-          })
-        );
+        const userIds = profiles.map((p) => p.user_id).filter(Boolean);
+        const counts = new Map<string, number>();
+        if (userIds.length > 0) {
+          const { data: postRows } = await supabase
+            .from('posts')
+            .select('user_id')
+            .in('user_id', userIds)
+            .limit(500);
+          for (const row of postRows ?? []) {
+            if (row.user_id) counts.set(row.user_id, (counts.get(row.user_id) ?? 0) + 1);
+          }
+        }
+        const tradersWithCounts = profiles.map((profile) => ({
+          ...profile,
+          posts_count: counts.get(profile.user_id) ?? 0,
+        }));
         if (!cancelled) {
           setTopTraders(
             tradersWithCounts

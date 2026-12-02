@@ -350,7 +350,30 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
   .price-up { @apply text-bull; }
   .price-down { @apply text-bear; }
 
-  .skeleton { @apply animate-pulse bg-muted rounded; }
+  .skeleton { @apply animate-pulse motion-reduce:animate-none bg-muted rounded; }
+
+  /* Off-screen rendering optimization (modern CSS content-visibility) for long lists.
+     Derived intrinsic block-sizes prevent scrollbar jitter while preserving Ctrl+F search. */
+  .cv-row-stock {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 4.25rem;
+  }
+  .cv-row-screener {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 3.5rem;
+  }
+  .cv-row-notification {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 4.75rem;
+  }
+  .cv-card-post {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 18rem;
+  }
+  .cv-card-news {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 7.5rem;
+  }
 
   .animate-fade-in { animation: fadeIn 0.28s ease-out forwards; }
   @keyframes fadeIn {

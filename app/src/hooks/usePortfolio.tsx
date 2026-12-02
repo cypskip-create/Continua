@@ -51,7 +51,7 @@ export function usePortfolio() {
       if (signal.aborted) controller.abort();
       const timer = setTimeout(abort, 8_000);
       try {
-        const { data, error } = await supabase.from('portfolios').select('*')
+        const { data, error } = await supabase.from('portfolios').select('id, user_id, symbol, name, shares, avg_cost, sector, created_at, updated_at')
           .eq('user_id', user.id).order('created_at', { ascending: false }).abortSignal(controller.signal);
         if (error) throw error;
         if (controller.signal.aborted) throw new Error('Portfolio request cancelled or timed out');

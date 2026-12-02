@@ -130,6 +130,7 @@ export function usePosts({enabled=true}:{enabled?:boolean}={}) {
   const [loading, setLoading] = useState(enabled&&initial.length === 0);
   const [error, setError] = useState<string | null>(null);
   const fetchVersion=useRef(0);
+  const inFlightRef = useRef(new Set<string>());
 
   const fetchPosts = useCallback(async () => {
     if(!enabled)return;
@@ -332,45 +333,69 @@ export function usePosts({enabled=true}:{enabled?:boolean}={}) {
 
   const likePost = async (postId: string) => {
     if (!user) return { error: { message: 'Must be logged in' } };
+    const lockKey = `like:${postId}`;
+    if (inFlightRef.current.has(lockKey)) return { error: null };
     const post = posts.find(p => p.id === postId);
     if (!post) return { error: { message: 'Post not found' } };
-    if (post.is_liked) {
-      const { error } = await supabase.from('post_likes').delete().eq('post_id', postId).eq('user_id', user.id);
-      if (!error) setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_liked: false, likes_count: p.likes_count - 1 } : p));
+    const wasLiked = post.is_liked;
+    inFlightRef.current.add(lockKey);
+    // Optimistic update with rollback on error
+    setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_liked: !wasLiked, likes_count: Math.max(0, p.likes_count + (wasLiked ? -1 : 1)) } : p));
+    try {
+      const { error } = wasLiked
+        ? await supabase.from('post_likes').delete().eq('post_id', postId).eq('user_id', user.id)
+        : await supabase.from('post_likes').insert({ post_id: postId, user_id: user.id });
+      if (error) {
+        setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_liked: wasLiked, likes_count: post.likes_count } : p));
+        toast({ title: "Couldn't update like", description: error.message, variant: "destructive" });
+      }
       return { error };
-    } else {
-      const { error } = await supabase.from('post_likes').insert({ post_id: postId, user_id: user.id });
-      if (!error) setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_liked: true, likes_count: p.likes_count + 1 } : p));
-      return { error };
+    } finally {
+      inFlightRef.current.delete(lockKey);
     }
   };
 
   const repostPost = async (postId: string) => {
     if (!user) return { error: { message: 'Must be logged in' } };
+    const lockKey = `repost:${postId}`;
+    if (inFlightRef.current.has(lockKey)) return { error: null };
     const post = posts.find(p => p.id === postId);
     if (!post) return { error: { message: 'Post not found' } };
-    if (post.is_reposted) {
-      const { error } = await supabase.from('post_reposts').delete().eq('post_id', postId).eq('user_id', user.id);
-      if (!error) setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_reposted: false, reposts_count: p.reposts_count - 1 } : p));
+    const wasReposted = post.is_reposted;
+    inFlightRef.current.add(lockKey);
+    setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_reposted: !wasReposted, reposts_count: Math.max(0, p.reposts_count + (wasReposted ? -1 : 1)) } : p));
+    try {
+      const { error } = wasReposted
+        ? await supabase.from('post_reposts').delete().eq('post_id', postId).eq('user_id', user.id)
+        : await supabase.from('post_reposts').insert({ post_id: postId, user_id: user.id });
+      if (error) {
+        setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_reposted: wasReposted, reposts_count: post.reposts_count } : p));
+        toast({ title: "Couldn't update repost", description: error.message, variant: "destructive" });
+      }
       return { error };
-    } else {
-      const { error } = await supabase.from('post_reposts').insert({ post_id: postId, user_id: user.id });
-      if (!error) setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_reposted: true, reposts_count: p.reposts_count + 1 } : p));
-      return { error };
+    } finally {
+      inFlightRef.current.delete(lockKey);
     }
   };
 
   const bookmarkPost = async (postId: string, currentlyBookmarked?: boolean) => {
     if (!user) return { error: { message: 'Must be logged in' } };
+    const lockKey = `bookmark:${postId}`;
+    if (inFlightRef.current.has(lockKey)) return { error: null };
     const isBookmarked = currentlyBookmarked ?? posts.find(p => p.id === postId)?.is_bookmarked ?? false;
-    if (isBookmarked) {
-      const { error } = await supabase.from('post_bookmarks').delete().eq('post_id', postId).eq('user_id', user.id);
-      if (!error) setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_bookmarked: false } : p));
+    inFlightRef.current.add(lockKey);
+    setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_bookmarked: !isBookmarked } : p));
+    try {
+      const { error } = isBookmarked
+        ? await supabase.from('post_bookmarks').delete().eq('post_id', postId).eq('user_id', user.id)
+        : await supabase.from('post_bookmarks').insert({ post_id: postId, user_id: user.id });
+      if (error) {
+        setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_bookmarked: isBookmarked } : p));
+        toast({ title: "Couldn't update bookmark", description: error.message, variant: "destructive" });
+      }
       return { error };
-    } else {
-      const { error } = await supabase.from('post_bookmarks').insert({ post_id: postId, user_id: user.id });
-      if (!error) setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_bookmarked: true } : p));
-      return { error };
+    } finally {
+      inFlightRef.current.delete(lockKey);
     }
   };
 
@@ -390,27 +415,43 @@ export function usePosts({enabled=true}:{enabled?:boolean}={}) {
 
   const reactToPost = async (postId: string, reaction: ReactionKind, currentReaction?: ReactionKind | null) => {
     if (!user) return { error: { message: 'Must be logged in' } };
-    const current = currentReaction !== undefined ? currentReaction : posts.find(p => p.id === postId)?.my_reaction;
-    const query = current === reaction
-      ? supabase.from('post_reactions' as any).delete().eq('post_id', postId).eq('user_id', user.id)
-      : supabase.from('post_reactions' as any).upsert({ post_id: postId, user_id: user.id, reaction }, { onConflict: 'post_id,user_id' });
-    const { error } = await query;
-    if (!error) {
-      // This changes only after the server confirms the write. Do not make a
-      // saved reaction wait for another complete timeline refresh to appear.
-      setPosts(previous=>previous.map(post=>{
-        if(post.id!==postId)return post;
-        const counts={...post.reaction_counts};
-        if(post.my_reaction)counts[post.my_reaction]=Math.max(0,(counts[post.my_reaction]??0)-1);
-        const next=current===reaction?null:reaction;
-        if(next)counts[next]=(counts[next]??0)+1;
-        return {...post,reaction_counts:counts,my_reaction:next};
-      }));
-      void fetchPosts();
-    } else {
-      toast({ title: "Couldn't save that reaction", description: error.message, variant: "destructive" });
+    const lockKey = `react:${postId}`;
+    if (inFlightRef.current.has(lockKey)) return { error: null };
+    const previousPost = posts.find(p => p.id === postId);
+    const current = currentReaction !== undefined ? currentReaction : previousPost?.my_reaction ?? null;
+    const nextReaction = current === reaction ? null : reaction;
+    inFlightRef.current.add(lockKey);
+    // Apply optimistic reaction state immediately; roll back cleanly if persistence fails.
+    setPosts(previous => {
+      const updated = previous.map(post => {
+        if (post.id !== postId) return post;
+        const counts = { ...post.reaction_counts };
+        if (post.my_reaction) counts[post.my_reaction] = Math.max(0, (counts[post.my_reaction] ?? 0) - 1);
+        if (nextReaction) counts[nextReaction] = (counts[nextReaction] ?? 0) + 1;
+        return { ...post, reaction_counts: counts, my_reaction: nextReaction };
+      });
+      __postsCache = updated;
+      return updated;
+    });
+    try {
+      const query = current === reaction
+        ? supabase.from('post_reactions' as any).delete().eq('post_id', postId).eq('user_id', user.id)
+        : supabase.from('post_reactions' as any).upsert({ post_id: postId, user_id: user.id, reaction }, { onConflict: 'post_id,user_id' });
+      const { error } = await query;
+      if (error) {
+        if (previousPost) {
+          setPosts(previous => {
+            const rolledBack = previous.map(p => p.id === postId ? { ...p, reaction_counts: previousPost.reaction_counts, my_reaction: previousPost.my_reaction } : p);
+            __postsCache = rolledBack;
+            return rolledBack;
+          });
+        }
+        toast({ title: "Couldn't save that reaction", description: error.message, variant: "destructive" });
+      }
+      return { error };
+    } finally {
+      inFlightRef.current.delete(lockKey);
     }
-    return { error };
   };
 
   const reactToComment = async (commentId: string, reaction: ReactionKind, current?: ReactionKind | null) => {
@@ -424,7 +465,7 @@ export function usePosts({enabled=true}:{enabled?:boolean}={}) {
 
   const fetchComments = async (postId: string): Promise<Comment[]> => {
     const { data: comments } = await supabase
-      .from('post_comments').select('*').eq('post_id', postId).order('created_at', { ascending: true });
+      .from('post_comments').select('id, post_id, user_id, parent_id, content, created_at, updated_at').eq('post_id', postId).order('created_at', { ascending: true });
     if (!comments || comments.length === 0) return [];
     const userIds = [...new Set(comments.map((c: any) => c.user_id))];
     const commentIds = comments.map((c: any) => c.id);

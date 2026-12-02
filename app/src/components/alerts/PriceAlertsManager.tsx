@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -121,7 +122,23 @@ export function PriceAlertsManager({ initialSymbol }: PriceAlertsManagerProps = 
   };
 
   if (loading) {
-    return <div className="text-center py-8">Loading alerts...</div>;
+    return (
+      <SkeletonRegion label="Loading alerts" className="space-y-3 py-2">
+        <div className="flex items-center justify-between">
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="h-8 w-24 rounded-md" />
+        </div>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="rounded-xl border border-border/50 p-3 flex items-center justify-between gap-3">
+            <div className="space-y-1.5 flex-1">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-3 w-48" />
+            </div>
+            <Skeleton className="h-6 w-10 rounded-full" />
+          </div>
+        ))}
+      </SkeletonRegion>
+    );
   }
 
   return (

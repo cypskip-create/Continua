@@ -30,7 +30,7 @@ export function usePriceAlerts() {
   const result = useQuery({
     queryKey, enabled: !!user, staleTime: 15000,
     queryFn: async ({ signal }) => {
-      const { data, error } = await supabase.from('price_alerts').select('*')
+      const { data, error } = await supabase.from('price_alerts').select('id, user_id, symbol, exchange, currency, alert_type, target_value, indicator, indicator_params, is_active, triggered_at, created_at, updated_at')
         .eq('user_id', user!.id).order('created_at', { ascending: false }).abortSignal(signal);
       if (error) throw error;
       return (data ?? []) as PriceAlert[];

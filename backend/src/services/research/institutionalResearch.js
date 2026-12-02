@@ -60,7 +60,12 @@ export async function exposureEdges(asOf,symbol){
 export async function ownedLiquidity(owner,options){
  const holdings=(await query('SELECT upper(symbol) AS symbol,sum(shares)::float8 AS quantity FROM public.portfolios WHERE user_id=$1 GROUP BY upper(symbol) HAVING sum(shares)>0 ORDER BY upper(symbol)',[owner])).rows;
  if(!holdings.length||holdings.length>70)throw new ApiError(422,'Liquidity research requires 1–70 owned positive positions.');
- const assets=[];for(const holding of holdings){const market=await companyMarket(holding.symbol,365);assets.push({...market,bars:market.bars.slice(-120),quantity:holding.quantity});}
+ const assets=[];
+ for(let i=0;i<holdings.length;i+=4){
+  const batch=holdings.slice(i,i+4);
+  const markets=await Promise.all(batch.map(h=>companyMarket(h.symbol,365)));
+  for(let j=0;j<batch.length;j++)assets.push({...markets[j],bars:markets[j].bars.slice(-120),quantity:batch[j].quantity});
+ }
  const configuration={kind:'portfolio-liquidity',asOf:new Date().toISOString().slice(0,10),assets,participation:options.participation,liquidationSessions:options.liquidationSessions,minimumTradingFrequency:options.minimumTradingFrequency};
  if(options.optimize){
   const portfolio=await getPortfolioResearch(owner,'NSE'),risk=portfolio.riskIntelligence;

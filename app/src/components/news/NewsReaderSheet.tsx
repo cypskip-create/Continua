@@ -59,7 +59,7 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
             style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-y" }}
           >
           {article.imageUrl ? (
-            <img src={article.imageUrl} alt="" className="w-full max-h-[42vh] min-h-52 object-cover" />
+            <img src={article.imageUrl} alt="" width={800} height={450} decoding="async" className="w-full max-h-[42vh] min-h-52 object-cover" />
           ) : (
             <div className="w-full h-32 bg-muted/50 flex items-center justify-center">
               <Newspaper className="h-10 w-10 text-muted-foreground/30" />

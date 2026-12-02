@@ -29,13 +29,18 @@ interface ContinuaMarkProps {
 
 export const ContinuaMark = ({ size = 40, className, appearance }: ContinuaMarkProps) => {
   const logoSrc = useActiveLogo(appearance);
+  const webpSrc =
+    logoSrc === "/brand/logo-light.png" || logoSrc === "/brand/logo-dark.png"
+      ? logoSrc.replace(/\.png$/, ".webp")
+      : null;
 
-  return (
+  const img = (
     <img
       src={logoSrc}
       alt="Continua"
       width={size}
       height={size}
+      decoding="async"
       className={className}
       style={{
         width: size,
@@ -49,5 +54,13 @@ export const ContinuaMark = ({ size = 40, className, appearance }: ContinuaMarkP
         borderRadius: Math.round(size * 0.24),
       }}
     />
+  );
+
+  if (!webpSrc) return img;
+  return (
+    <picture style={{ display: "inline-flex", flexShrink: 0 }}>
+      <source srcSet={webpSrc} type="image/webp" />
+      {img}
+    </picture>
   );
 };

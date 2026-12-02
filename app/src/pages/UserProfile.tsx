@@ -9,6 +9,7 @@ import { navigateBack } from "@/lib/navigation";
 import { ArrowLeft, Calendar, UserPlus, MessageCircle, MoreHorizontal, Lock, Verified, Heart, Repeat2, FileText, Camera, Loader2, Share, TrendingUp, TrendingDown, Award, Target, PieChart, ChevronRight, Image as ImageIcon, MapPin, Pin, Bookmark, VolumeX, UserX } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -384,7 +385,41 @@ function UserProfileContent() {
   });
 
   if (loading || accountBlock.state==='loading') {
-    return <div className="min-h-screen bg-background flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-2 border-primary/30 border-t-primary" /></div>;
+    return (
+      <SkeletonRegion label="Loading profile" className="min-h-screen bg-background pb-20">
+        <Skeleton className="h-32 sm:h-40 w-full rounded-none" />
+        <div className="px-4 -mt-10 space-y-3">
+          <div className="flex items-end justify-between">
+            <Skeleton className="h-20 w-20 rounded-full border-4 border-background" />
+            <Skeleton className="h-9 w-24 rounded-full" />
+          </div>
+          <div className="space-y-2 pt-1">
+            <Skeleton className="h-5 w-44" />
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-3.5 w-3/4" />
+          </div>
+          <div className="flex gap-4 pt-2">
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-4 w-20" />
+          </div>
+          <div className="pt-4 space-y-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rounded-xl border border-border/50 p-4 space-y-2.5">
+                <div className="flex items-center gap-2.5">
+                  <Skeleton className="h-9 w-9 rounded-full" />
+                  <div className="space-y-1.5 flex-1">
+                    <Skeleton className="h-3.5 w-32" />
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                </div>
+                <Skeleton className="h-3.5 w-full" />
+                <Skeleton className="h-3.5 w-4/5" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </SkeletonRegion>
+    );
   }
 
   if (!profileData) {
@@ -418,7 +453,7 @@ function UserProfileContent() {
       {/* Banner — also carries the back/more controls as an overlay, so
           there's no separate header bar above it (matches X / moomoo profile layout) */}
       <div className="relative h-32 sm:h-40 bg-gradient-to-br from-primary/30 via-accent/20 to-primary/10 overflow-hidden">
-        {profileData.banner_url && <img src={profileData.banner_url} alt="Banner" className="w-full h-full object-cover" />}
+        {profileData.banner_url && <img src={profileData.banner_url} alt="Banner" width={1200} height={320} fetchPriority="high" decoding="async" className="w-full h-full object-cover" />}
 
         {/* Top controls overlay */}
         <div className="absolute top-2 left-2 right-2 flex items-center justify-between z-10">
@@ -596,7 +631,7 @@ function UserProfileContent() {
               <div className="grid grid-cols-3 gap-0.5">
                 {mediaPosts.map(post => (
                   <div key={post.id} className="aspect-square overflow-hidden cursor-pointer" onClick={() => openComments(castToPost(post))}>
-                    <img src={post.image_url!} alt="" className="w-full h-full object-cover hover:opacity-80 transition-opacity" />
+                    <img src={post.image_url!} alt="" width={320} height={320} loading="lazy" decoding="async" className="w-full h-full object-cover hover:opacity-80 transition-opacity" />
                   </div>
                 ))}
               </div>

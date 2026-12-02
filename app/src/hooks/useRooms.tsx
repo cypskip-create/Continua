@@ -48,7 +48,7 @@ export function useRooms() {
     const [{ data: roomData }, memberRes] = await Promise.all([
       supabase
         .from("rooms")
-        .select("*")
+        .select("id, creator_id, name, description, category, room_type, is_private, is_live, scheduled_at, topic, cover_url, member_count, online_count, created_at")
         .order("created_at", { ascending: false })
         .limit(100),
       user

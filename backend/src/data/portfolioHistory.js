@@ -127,11 +127,19 @@ export async function syncRecordedPortfolioSnapshots(database, claims, now = new
    }
   }
 
-  for (const row of inserts.slice(-90)) {
+  const batchInserts = inserts.slice(-90);
+  if (batchInserts.length > 0) {
    await client.query(
     `INSERT INTO public.portfolio_snapshots (user_id, total_value, total_cost, total_gain, gain_percentage, snapshot_date)
-     VALUES ($1, $2, $3, $4, $5, $6::date)`,
-    row,
+     SELECT * FROM unnest($1::uuid[], $2::double precision[], $3::double precision[], $4::double precision[], $5::double precision[], $6::date[])`,
+    [
+     batchInserts.map((r) => r[0]),
+     batchInserts.map((r) => r[1]),
+     batchInserts.map((r) => r[2]),
+     batchInserts.map((r) => r[3]),
+     batchInserts.map((r) => r[4]),
+     batchInserts.map((r) => r[5]),
+    ],
    );
   }
   if (todayUpdate) {
