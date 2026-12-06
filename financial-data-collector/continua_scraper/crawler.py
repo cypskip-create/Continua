@@ -82,6 +82,8 @@ class GenericCrawler:
                 try:await self.dead_letters.record(self.id,item['url'],stage,reason)
                 except Exception:pass
                 summary['failed']+=1
+                errors=summary.setdefault('errorClasses',{})
+                errors[reason]=errors.get(reason,0)+1
             finally:
                 if fetched:fetched['cleanup']()
         return summary

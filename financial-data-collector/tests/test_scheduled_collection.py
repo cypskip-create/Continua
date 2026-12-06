@@ -21,6 +21,39 @@ class ScheduledTests(unittest.TestCase):
         receipt={'sources':[{'failed':1}]}
         module.pause_at_deadline(receipt)
         self.assertEqual(receipt['status'],'failed')
+    def test_partial_third_party_failures_do_not_fail_healthy_scheduled_batches(self):
+        # Healthy peers in a scheduled batch still complete and surface partialSourceFailures.
+        receipt={'sources':[
+            {'sourceId':'kenyanstocks','fetched':8,'failed':0},
+            {'sourceId':'bat-filings','failed':1,'errorClasses':{'fetch: SourceHTTPError:403':1}},
+        ]}
+        self.assertEqual(module.resolve_run_status(receipt,targeted=False),'completed')
+        self.assertEqual(receipt['partialSourceFailures'],1)
+        # Budget-paused batch with partial failure preserves budget-paused when healthy peers exist.
+        paused_receipt={'sources':[
+            {'sourceId':'kenyanstocks','fetched':4,'failed':0,'paused':True},
+            {'sourceId':'bat-filings','failed':1},
+        ]}
+        self.assertEqual(module.resolve_run_status(paused_receipt,targeted=False,budget_exhausted=True),'budget-paused')
+        self.assertEqual(paused_receipt['partialSourceFailures'],1)
+        # Total failure across all attempted sources still fails loudly.
+        outage_receipt={'sources':[
+            {'sourceId':'s1','failed':1},
+            {'sourceId':'s2','failed':1},
+        ]}
+        self.assertEqual(module.resolve_run_status(outage_receipt,targeted=False),'failed')
+        self.assertNotIn('partialSourceFailures',outage_receipt)
+        # Targeted or single-source runs remain strict.
+        targeted_receipt={'sources':[{'sourceId':'kenyanstocks','fetched':3,'failed':1}]}
+        self.assertEqual(module.resolve_run_status(targeted_receipt,targeted=True),'failed')
+        self.assertEqual(module.resolve_run_status(targeted_receipt,targeted=False),'failed')
+        # Unavailable (404/410) feeds with zero failures complete cleanly without partialSourceFailures.
+        unavailable_receipt={'sources':[
+            {'sourceId':'techtrendske-rss','fetched':5,'failed':0},
+            {'sourceId':'business-daily-rss','unavailable':1,'errorClasses':{'discover:SourceHTTPError:404':1}},
+        ]}
+        self.assertEqual(module.resolve_run_status(unavailable_receipt,targeted=False),'completed')
+        self.assertNotIn('partialSourceFailures',unavailable_receipt)
     def test_explicit_macro_batch_reserves_only_its_bounded_json_budget(self):
         self.assertEqual(module.source_reservation('worldbank-kenya-macro',48*1024**2),1024**2)
         self.assertEqual(module.source_reservation('worldbank-kenya-macro',1000),1000)

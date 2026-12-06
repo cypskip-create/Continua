@@ -10,7 +10,7 @@ import pathlib
 import tempfile
 import hashlib
 from contextlib import asynccontextmanager
-from continua_scraper.download import Artifact
+from continua_scraper.download import Artifact, SourceHTTPError
 from continua_scraper import transfer_budget
 from continua_scraper.run_health import write_action_summary
 from continua_scraper.config import validate_environment
@@ -21,8 +21,42 @@ from continua_scraper.runtime import CollectorRuntime
 from continua_scraper.storage import RawStorage
 from continua_scraper.crawler import GenericCrawler
 
-def pause_at_deadline(receipt):
-    receipt['status']='failed' if any(s.get('failed',0) for s in receipt['sources']) else 'budget-paused'
+def source_made_progress(source):
+    return isinstance(source,dict) and any(
+        type(source.get(k)) is int and source.get(k,0)>0
+        for k in ('fetched','stored','extracted','notModified','skipped','unavailable')
+    )
+
+
+def resolve_run_status(receipt,*,targeted=False,budget_exhausted=False):
+    sources=receipt.get('sources') or []
+    total_failures=sum(
+        s.get('failed',0) for s in sources
+        if isinstance(s,dict) and type(s.get('failed',0)) is int and s.get('failed',0)>0
+    )
+    any_paused=budget_exhausted or receipt.get('status')=='budget-paused' or any(
+        isinstance(s,dict) and s.get('paused') for s in sources
+    )
+    if total_failures==0:
+        return 'budget-paused' if any_paused else 'completed'
+    if targeted or len(sources)<=1:
+        return 'failed'
+    # In a multi-source scheduled batch, isolated third-party site blocks (WAF 403,
+    # upstream timeout/5xx) must not fail the entire run or forfeit unused daily
+    # bandwidth settlement when healthy sources succeeded or made durable progress.
+    # Failures still surface via partialSourceFailures and run_health.py warnings.
+    healthy_or_progressed=any(
+        isinstance(s,dict) and (s.get('failed',0)==0 or source_made_progress(s))
+        for s in sources
+    )
+    if not healthy_or_progressed:
+        return 'failed'
+    receipt['partialSourceFailures']=total_failures
+    return 'budget-paused' if any_paused else 'completed'
+
+
+def pause_at_deadline(receipt,*,targeted=True):
+    receipt['status']=resolve_run_status(receipt,targeted=targeted,budget_exhausted=True)
     receipt['pauseReason']='run-time-budget'
 
 
@@ -216,24 +250,40 @@ async def run(kind,source_id=None,issuer=None,fresh=False,history_issuers=None):
                             except transfer_budget.TransferLimitReached as error:
                                 copy_partial_receipt(entry,error)
                                 receipt['status']='budget-paused';break
-                            except Exception:
-                                entry['failed']=1
+                            except SourceHTTPError as error:
+                                copy_partial_receipt(entry,error)
+                                errors=entry.setdefault('errorClasses',{})
+                                category=f'discover:SourceHTTPError:{error.status}' if type(error.status) is int else 'discover:SourceHTTPError'
+                                errors[category]=errors.get(category,0)+1
+                                if error.status in (404,410):
+                                    entry['unavailable']=entry.get('unavailable',0)+1
+                                else:
+                                    entry['failed']=entry.get('failed',0)+1
+                            except PermissionError as error:
+                                copy_partial_receipt(entry,error)
+                                errors=entry.setdefault('errorClasses',{})
+                                errors['discover:PermissionError']=errors.get('discover:PermissionError',0)+1
+                                entry['unavailable']=entry.get('unavailable',0)+1
+                            except Exception as error:
+                                copy_partial_receipt(entry,error)
+                                entry['failed']=entry.get('failed',0)+1
+                                errors=entry.setdefault('errorClasses',{})
+                                category=f'discover:{type(error).__name__}'
+                                errors[category]=errors.get(category,0)+1
                             finally:
                                 after=budget.snapshot()
                                 entry.update(sourceId=source['id'],durationSeconds=round(time.monotonic()-source_started,3),
                                     **{key:after[key]-before[key] for key in ('downloadBytes','uploadBytes','retryCount')})
-                        if budget.exhausted:receipt['status']='budget-paused'
-                        if any(s.get('failed',0) for s in receipt['sources']):receipt['status']='failed'
-                        if receipt['status']=='running':
-                            receipt['status']='failed' if any(s.get('failed',0) for s in receipt['sources']) else 'budget-paused' if any(s.get('paused') for s in receipt['sources']) else 'completed'
+                        receipt['status']=resolve_run_status(receipt,targeted=bool(source_id or issuer),budget_exhausted=budget.exhausted)
                 except TimeoutError:
                     # The enclosing asyncio.timeout is the approved finite run
                     # slice, not an unhandled provider failure. Completed work
                     # is already checkpointed; unfinished leases recover on the
                     # next scheduled run. Individual source timeouts still enter
                     # the per-source failure path above.
-                    pause_at_deadline(receipt)
-                except transfer_budget.TransferLimitReached:receipt['status']='budget-paused'
+                    pause_at_deadline(receipt,targeted=bool(source_id or issuer))
+                except transfer_budget.TransferLimitReached:
+                    receipt['status']=resolve_run_status(receipt,targeted=bool(source_id or issuer),budget_exhausted=True)
                 finally:
                     if process_research:
                         try:
@@ -257,7 +307,7 @@ async def run(kind,source_id=None,issuer=None,fresh=False,history_issuers=None):
                             # processor failure or retire an unverified payload.
                             receipt['processedCloudExport']={'status':'budget-paused','retryable':True}
                             receipt['pauseReason']='transfer-budget'
-                            receipt['status']='failed' if any(s.get('failed',0) for s in receipt['sources']) else 'budget-paused'
+                            receipt['status']=resolve_run_status(receipt,targeted=bool(source_id or issuer),budget_exhausted=True)
                         except Exception:
                             receipt['processingAfter']={'status':'failed','retryable':True}
                             receipt['status']='failed'
