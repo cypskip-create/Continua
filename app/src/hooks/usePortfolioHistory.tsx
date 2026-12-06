@@ -6,7 +6,12 @@ import { useAuth } from "./useAuth";
 import { priceWindow } from "@/lib/priceHistory";
 import { recordedPortfolioHistory } from "@/lib/recordedPortfolioHistory.js";
 import { historicalApi } from "@/api/historicalApi";
-import { computeHoldingsPriceReplay, type ReplayHolding, type DailyClosePoint } from "@/lib/holdingsPriceReplay";
+import {
+  computeHoldingsPriceReplay,
+  selectPortfolioSeries,
+  type ReplayHolding,
+  type DailyClosePoint,
+} from "@/lib/holdingsPriceReplay";
 import { useLiveQuotes } from "./useLiveQuotes";
 
 export interface PortfolioHistoryPoint {
@@ -24,10 +29,10 @@ function padRangeFrom(isoDate: string, days: number): string {
 
 /**
  * Owner-scoped portfolio history hook combining:
- * 1. Recorded daily portfolio snapshots (`public.portfolio_snapshots`), AND
- * 2. Real historical NSE price performance of the user's current holdings
- *    (`GET /price-history/:symbol`) so charts plot immediately on Day 1 and
- *    support direct comparison against the past prices of held companies.
+ * 1. Real historical NSE daily closes + live quotes for the user's current holdings
+ *    (`/price-history/:symbol` with automatic fallback to `/historical/:symbol` 1d candles)
+ *    so charts ALWAYS plot a continuous, up-to-date market valuation curve across every timeframe, AND
+ * 2. Recorded daily portfolio snapshots (`public.portfolio_snapshots`), auto-synced on read.
  */
 export function usePortfolioHistory(
   holdings: ReplayHolding[],
@@ -44,12 +49,12 @@ export function usePortfolioHistory(
           .filter((h) => h && Number(h.shares) > 0 && typeof h.symbol === "string")
           .map((h) => h.symbol.trim().toUpperCase())
           .filter(Boolean),
-      )].sort().slice(0, 20),
+      )].sort().slice(0, 25),
     [holdings],
   );
   const { quotes } = useLiveQuotes(symbols);
 
-  // 1. Recorded portfolio snapshots
+  // 1. Recorded portfolio snapshots (backend auto-syncs missing days + today on read)
   const snapshotQuery = useQuery({
     queryKey: ["continua", "recorded-portfolio-history", user?.id, range.from, range.to],
     enabled: enabled && !!user,
@@ -64,8 +69,10 @@ export function usePortfolioHistory(
     },
   });
 
-  // 2. Real historical daily closes for the companies currently held in the portfolio
-  const paddedFrom = padRangeFrom(range.from, 21);
+  // 2. Real historical daily closes for the companies currently held in the portfolio.
+  //    Reads `/price-history/:symbol` first and merges `/historical/:symbol` (1d candles)
+  //    whenever close-only history is sparse so every stored NSE session is utilized.
+  const paddedFrom = padRangeFrom(range.from, 45);
   const closesQuery = useQuery({
     queryKey: ["continua", "holdings-price-replay", symbols.join(","), paddedFrom, range.to],
     enabled: enabled && symbols.length > 0,
@@ -75,15 +82,39 @@ export function usePortfolioHistory(
     queryFn: async ({ signal }) => {
       const entries = await Promise.all(
         symbols.map(async (sym) => {
+          const byDate = new Map<string, number>();
           try {
             const rows = await historicalApi.getCloses(sym, { from: paddedFrom, to: range.to }, signal);
-            const clean: DailyClosePoint[] = (rows ?? [])
-              .filter((r) => r && typeof r.date === "string" && Number.isFinite(Number(r.close)) && Number(r.close) > 0)
-              .map((r) => ({ date: r.date.slice(0, 10), close: Number(r.close) }));
-            return [sym, clean] as const;
+            for (const r of rows ?? []) {
+              const d = typeof r?.date === "string" ? r.date.slice(0, 10) : typeof r?.timestamp === "string" ? r.timestamp.slice(0, 10) : "";
+              const c = Number(r?.close);
+              if (d && Number.isFinite(c) && c > 0) byDate.set(d, c);
+            }
           } catch {
-            return [sym, [] as DailyClosePoint[]] as const;
+            // Fall through to 1d candles endpoint below
           }
+          // Supplement with canonical 1d candles if close-only endpoint had sparse coverage
+          if (byDate.size < 5) {
+            try {
+              const candles = await historicalApi.getCandles(sym, {
+                interval: "1d",
+                from: `${paddedFrom}T00:00:00.000Z`,
+                to: `${range.to}T23:59:59.999Z`,
+                signal,
+              });
+              for (const b of candles ?? []) {
+                const d = typeof b?.timestamp === "string" ? b.timestamp.slice(0, 10) : "";
+                const c = Number(b?.close);
+                if (d && Number.isFinite(c) && c > 0 && !byDate.has(d)) byDate.set(d, c);
+              }
+            } catch {
+              // Live quote fallback in computeHoldingsPriceReplay handles any remaining gaps
+            }
+          }
+          const clean: DailyClosePoint[] = [...byDate.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([date, close]) => ({ date, close }));
+          return [sym, clean] as const;
         }),
       );
       return Object.fromEntries(entries) as Record<string, DailyClosePoint[]>;
@@ -95,7 +126,10 @@ export function usePortfolioHistory(
     for (const q of Object.values(quotes ?? {})) {
       if (!q?.symbol) continue;
       const last = Number(q.lastPrice);
-      const prev = Number(q.previousClose ?? (Number.isFinite(last) && Number.isFinite(Number(q.change)) ? last - Number(q.change) : NaN));
+      const prev = Number(
+        q.previousClose ??
+          (Number.isFinite(last) && Number.isFinite(Number(q.change)) ? last - Number(q.change) : NaN),
+      );
       map[q.symbol.toUpperCase()] = {
         price: Number.isFinite(last) && last > 0 ? last : null,
         previousClose: Number.isFinite(prev) && prev > 0 ? prev : null,
@@ -104,7 +138,10 @@ export function usePortfolioHistory(
     return map;
   }, [quotes]);
 
-  const recordedPoints: PortfolioHistoryPoint[] = snapshotQuery.data ?? [];
+  const recordedPoints: PortfolioHistoryPoint[] = useMemo(
+    () => snapshotQuery.data ?? [],
+    [snapshotQuery.data],
+  );
   const recordedState = portfolioHistoryState({
     points: recordedPoints,
     error: snapshotQuery.error,
@@ -122,25 +159,30 @@ export function usePortfolioHistory(
     );
   }, [holdings, symbols.length, closesQuery.data, range, liveQuoteMap]);
 
-  const useRecorded = recordedState.kind === "series" && recordedPoints.length >= 2;
-  const useReplay = !useRecorded && holdingsReplayPoints.length >= 2;
+  const selection = useMemo(
+    () =>
+      selectPortfolioSeries({
+        recordedPoints,
+        holdingsReplayPoints,
+        range,
+        timeframe,
+      }),
+    [recordedPoints, holdingsReplayPoints, range, timeframe],
+  );
 
-  const points: PortfolioHistoryPoint[] = useRecorded
-    ? recordedPoints
-    : useReplay
-      ? holdingsReplayPoints
-      : recordedPoints.length > 0
-        ? recordedPoints
-        : holdingsReplayPoints;
-
-  const basis: "recorded" | "holdings_replay" = useReplay ? "holdings_replay" : "recorded";
+  const basis = selection.basis;
+  const points = selection.points;
+  const useReplay = basis === "holdings_replay" && holdingsReplayPoints.length >= 2;
 
   const state = useReplay
     ? {
         kind: "series" as const,
         from: holdingsReplayPoints[0].date,
         to: holdingsReplayPoints[holdingsReplayPoints.length - 1].date,
-        message: `Holdings price history · ${holdingsReplayPoints[0].date} to ${holdingsReplayPoints[holdingsReplayPoints.length - 1].date} (real NSE closes of your current holdings; daily snapshots record automatically).`,
+        message:
+          timeframe === "1D"
+            ? `Live session move · ${holdingsReplayPoints[0].date} to ${holdingsReplayPoints[holdingsReplayPoints.length - 1].date} (previous close to live quotes across your holdings).`
+            : `Holdings market history · ${holdingsReplayPoints.length} sessions (${holdingsReplayPoints[0].date} to ${holdingsReplayPoints[holdingsReplayPoints.length - 1].date}) using real NSE closes & live quotes.`,
         refreshError: false,
       }
     : recordedState;

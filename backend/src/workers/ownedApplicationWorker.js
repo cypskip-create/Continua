@@ -8,6 +8,7 @@ import {query} from '../storage/db.js';
 import cron from 'node-cron';
 import {getIdentityRuntime} from '../auth/runtime.js';
 import {runOwnedAlertSweep,expireOwnedMemberships} from '../data/alertSweep.js';
+import {syncAllRecordedPortfolioSnapshots} from '../data/portfolioHistory.js';
 import {indicatorsService} from '../services/technical/indicatorsService.js';
 import {logger} from '../monitoring/logger.js';
 
@@ -24,7 +25,8 @@ async function observedApplicationJobs({sweep=true}={}){
  const execute=async()=>{
  await expireOwnedMemberships(runtime.database);
  const alerts=sweep?await runOwnedAlertSweep({database:runtime.database,computeIndicator:request=>indicatorsService.compute(request)}):null;
- return {enabled:true,alerts};
+ const snapshots=await syncAllRecordedPortfolioSnapshots(runtime.database);
+ return {enabled:true,alerts,snapshots};
  };
  return env.PAYMENT_DURABILITY_ENABLED===true?runDurableMaintenance({query},execute):execute();
 }

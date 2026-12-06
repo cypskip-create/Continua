@@ -47,7 +47,12 @@ export function PortfolioPnlDesk({ holdings, showValues }: PortfolioPnlDeskProps
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const replayHoldings = useMemo(
-    () => holdings.map((h) => ({ symbol: h.symbol, shares: h.shares })),
+    () =>
+      holdings.map((h) => ({
+        symbol: h.symbol,
+        shares: h.shares,
+        avg_cost: h.shares > 0 ? h.cost / h.shares : 0,
+      })),
     [holdings],
   );
 

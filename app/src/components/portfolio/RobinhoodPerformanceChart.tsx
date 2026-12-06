@@ -91,9 +91,10 @@ export function RobinhoodPerformanceChart({
   const [hoverX, setHoverX] = useState<number | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
 
-  // Recorded snapshots + immediate real-price replay of held companies.
+  // Recorded snapshots + continuous real-price holdings valuation history.
   const {
     points: realPoints,
+    recordedPoints,
     holdingsReplayPoints,
     basis,
     isLoading: realLoading,
@@ -119,24 +120,57 @@ export function RobinhoodPerformanceChart({
     return map;
   }, [holdingsReplayPoints]);
 
-  const showComparisonOverlay =
-    basis === "recorded" &&
-    compareHoldingsHistory &&
-    holdingsReplayPoints.length >= 2 &&
-    mode === "value";
+  const recordedByDate = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of recordedPoints) map.set(p.date, p.value);
+    return map;
+  }, [recordedPoints]);
+
+  const canCompare =
+    mode === "value" &&
+    ((basis === "recorded" && holdingsReplayPoints.length >= 2) ||
+      (basis === "holdings_replay" && recordedPoints.length >= 2));
+
+  const showComparisonOverlay = canCompare && compareHoldingsHistory;
 
   const realData = useMemo((): (PerformancePoint & { holdingsHistory?: number })[] => {
     if (!useRealData) return [];
     const windowDays =
       timeframes.find((t) => t.label === activeTimeframe)?.days ?? 30;
+    // When comparing on a recorded basis, plot across the full union timeline so sparse
+    // recorded snapshots never clip the holdings past-price trajectory down to 2 points.
+    if (basis === "recorded" && showComparisonOverlay && holdingsReplayPoints.length > realPoints.length) {
+      const byDate = new Map<string, { timestamp: number; value?: number; cost?: number; holdingsHistory?: number }>();
+      for (const p of holdingsReplayPoints) {
+        byDate.set(p.date, { timestamp: p.timestamp, value: recordedByDate.get(p.date), cost: p.cost, holdingsHistory: p.value });
+      }
+      for (const p of realPoints) {
+        const prev = byDate.get(p.date);
+        byDate.set(p.date, {
+          timestamp: p.timestamp,
+          value: p.value,
+          cost: p.cost,
+          holdingsHistory: prev?.holdingsHistory ?? replayByDate.get(p.date),
+        });
+      }
+      return [...byDate.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([, row]) => ({
+          date: formatDateLabel(new Date(row.timestamp), windowDays),
+          value: row.value ?? row.holdingsHistory ?? 0,
+          cost: row.cost,
+          timestamp: row.timestamp,
+          holdingsHistory: row.holdingsHistory,
+        }));
+    }
     return realPoints.map((p) => ({
       date: formatDateLabel(new Date(p.timestamp), windowDays),
       value: p.value,
       cost: p.cost,
       timestamp: p.timestamp,
-      holdingsHistory: replayByDate.get(p.date),
+      holdingsHistory: basis === "recorded" ? replayByDate.get(p.date) : recordedByDate.get(p.date),
     }));
-  }, [useRealData, realPoints, activeTimeframe, replayByDate]);
+  }, [useRealData, realPoints, holdingsReplayPoints, basis, showComparisonOverlay, activeTimeframe, replayByDate, recordedByDate]);
 
   const rawData = useMemo(() => useRealData ? realData : [], [useRealData,realData]);
 
@@ -175,6 +209,24 @@ export function RobinhoodPerformanceChart({
   // line is what keeps the Value and Performance tabs from disagreeing with
   // each other on the same timeframe.
   const isPositive = changeInWindow >= 0;
+
+  const yAxisDomain = useMemo((): [number, number] | ["auto", "auto"] => {
+    const vals = chartData
+      .flatMap((p) => [p.value, showComparisonOverlay ? p.holdingsHistory : undefined])
+      .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+    if (!vals.length) return ["auto", "auto"];
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const span = max - min;
+    const pad = span > 0 ? span * 0.08 : Math.max(Math.abs(max) * 0.01, mode === "performance" ? 0.5 : 1);
+    return [mode === "value" ? Math.max(0, min - pad) : min - pad, max + pad];
+  }, [chartData, showComparisonOverlay, mode]);
+
+  const tightYAxis =
+    Array.isArray(yAxisDomain) &&
+    typeof yAxisDomain[0] === "number" &&
+    typeof yAxisDomain[1] === "number" &&
+    (yAxisDomain[1] - yAxisDomain[0]) / Math.max(Math.abs(yAxisDomain[1]), 1) < 0.05;
 
   const lineColor = isPositive ? "hsl(var(--bull))" : "hsl(var(--bear))";
   const greyLineColor = "hsl(var(--muted-foreground))";
@@ -299,15 +351,18 @@ export function RobinhoodPerformanceChart({
               />
               <YAxis
                 hide={hideValue}
-                width={48}
-                domain={["dataMin", "dataMax"]}
+                width={52}
+                domain={yAxisDomain}
                 axisLine={false}
                 tickLine={false}
                 tick={{ fontSize: "0.625rem", fill: "hsl(var(--muted-foreground))" }}
                 tickFormatter={(v) =>
                   mode === "performance"
-                    ? `${Number(v).toFixed(0)}%`
-                    : Intl.NumberFormat("en", { notation: "compact" }).format(v)
+                    ? `${Number(v).toFixed(tightYAxis ? 1 : 0)}%`
+                    : Intl.NumberFormat("en", {
+                        notation: "compact",
+                        maximumFractionDigits: tightYAxis ? 1 : 0,
+                      }).format(v)
                 }
               />
               <Tooltip
@@ -332,6 +387,7 @@ export function RobinhoodPerformanceChart({
                   stroke="hsl(var(--primary))"
                   strokeDasharray="4 4"
                   strokeWidth={1.35}
+                  connectNulls
                   dot={false}
                   isAnimationActive={false}
                   activeDot={false}
@@ -365,7 +421,7 @@ export function RobinhoodPerformanceChart({
           )}
           <span>{historyState.message}</span>
         </p>
-        {basis === "recorded" && holdingsReplayPoints.length >= 2 && mode === "value" && (
+        {canCompare && (
           <button
             type="button"
             onClick={() => setCompareHoldingsHistory((v) => !v)}
@@ -375,7 +431,13 @@ export function RobinhoodPerformanceChart({
                 : "border-border text-muted-foreground"
             }`}
           >
-            {compareHoldingsHistory ? "● Comparing holdings past prices" : "Compare holdings past prices"}
+            {basis === "recorded"
+              ? compareHoldingsHistory
+                ? "● Comparing holdings past prices"
+                : "Compare holdings past prices"
+              : compareHoldingsHistory
+                ? "● Overlaying recorded snapshots"
+                : "Overlay recorded snapshots"}
           </button>
         )}
       </div>

@@ -511,6 +511,7 @@ export default function TrackInvestments() {
               holdings={holdings.map((h) => ({
                 symbol: h.symbol,
                 shares: h.shares,
+                avg_cost: h.avg_cost,
               }))}
             />
           </div>

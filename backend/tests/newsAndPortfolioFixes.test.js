@@ -118,6 +118,34 @@ describe("Recorded Portfolio Snapshot Sync", () => {
         // 2026-11-20 (today): live quotes -> 1700 + 1650 = 3350, cost = 3000
         expect(inserted[2]).toEqual(["user-test-sync-1", 3350, 3000, 350, 11.67, "2026-11-20"]);
     });
+
+    it("syncAllRecordedPortfolioSnapshots syncs active owners automatically for scheduled maintenance", async () => {
+        const { syncAllRecordedPortfolioSnapshots, clearSnapshotSyncCooldown } = await import("../src/data/portfolioHistory.js");
+        clearSnapshotSyncCooldown("user-auto-sync-2");
+        let syncedOwner = null;
+        const mockClient = {
+            async query(sql, params) {
+                if (sql.includes("FROM public.portfolios")) {
+                    syncedOwner = params?.[0] ?? null;
+                    return { rows: [] };
+                }
+                return { rows: [] };
+            },
+            release() {},
+        };
+        const mockDb = {
+            async connect() { return mockClient; },
+            async query(sql) {
+                if (sql.includes("SELECT DISTINCT user_id")) {
+                    return { rows: [{ user_id: "user-auto-sync-2" }] };
+                }
+                return { rows: [] };
+            },
+        };
+        const res = await syncAllRecordedPortfolioSnapshots(mockDb, new Date("2026-12-06T12:00:00Z"));
+        expect(res).toEqual({ owners: 1, synced: 1 });
+        expect(syncedOwner).toBe("user-auto-sync-2");
+    });
 });
 
 describe("Automatic Engine R2 Snapshot Store", () => {
