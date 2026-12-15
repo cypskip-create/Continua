@@ -22,7 +22,7 @@ import { useStickyHeights } from "@/hooks/useStickyHeights";
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bell, RefreshCw, Search, ShieldAlert, ShieldCheck, X, Zap } from "lucide-react";
+import { ArrowLeft, Bell, RefreshCw, Search, X, Zap } from "lucide-react";
 import { ContinuaScoreCard } from "@/components/stock/ContinuaScore";
 import type { ContinuaScores } from "@/components/stock/ContinuaScore";
 import { useResearch } from "@/hooks/useResearch";
@@ -567,8 +567,8 @@ export default function Engine() {
                 )}
               </section>
             )}
-            <div className="engine-tool-context mt-3 rounded-xl border border-border/60 bg-muted/20 px-3.5 py-2.5" aria-label="Current research tool">
-              <p className="text-sm font-bold flex items-center gap-2">
+            <div className="engine-tool-context" aria-label="Current research tool">
+              <p className="text-sm font-semibold flex items-center gap-2 text-foreground">
                 {tool}
                 {["Portfolio", "Preferences"].includes(tool) ? "" : ` · ${symbol}`}
                 <ToolHelp tool={tool} description={toolHelp[tool]} />
@@ -646,23 +646,23 @@ export default function Engine() {
                           Focus could not sync. Try again in Preferences.
                         </p>
                       )}
-                      <div className="flex gap-3 overflow-x-auto border-y border-border/70 py-2 text-xs font-semibold text-primary scrollbar-hide" aria-label="Briefing next steps">
-                        <button className="shrink-0 whitespace-nowrap rounded-full bg-primary/12 px-3 py-1 text-primary" onClick={() => setTool("Technicals")}>
+                      <div className="flex gap-2 overflow-x-auto border-y border-border/60 py-2.5 text-xs font-medium text-foreground scrollbar-hide" aria-label="Briefing next steps">
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-3 py-1 hover:bg-muted/60" onClick={() => setTool("Technicals")}>
                           Technical Sentiment &amp; Signals →
                         </button>
-                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("F10 Deep")}>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-3 py-1 hover:bg-muted/60" onClick={() => setTool("F10 Deep")}>
                           DuPont &amp; Valuation Bands →
                         </button>
-                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Chips & Flow")}>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-3 py-1 hover:bg-muted/60" onClick={() => setTool("Chips & Flow")}>
                           Cost &amp; Money Flow →
                         </button>
-                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Market Monitor")}>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-3 py-1 hover:bg-muted/60" onClick={() => setTool("Market Monitor")}>
                           Market Radar →
                         </button>
-                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Evidence")}>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-3 py-1 hover:bg-muted/60" onClick={() => setTool("Evidence")}>
                           What changed? →
                         </button>
-                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1" onClick={() => setTool("Journal")}>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-3 py-1 hover:bg-muted/60" onClick={() => setTool("Journal")}>
                           Stock notes →
                         </button>
                       </div>
@@ -918,21 +918,18 @@ function Briefing({ data, goal }: { data: EngineBundle; goal: string }) {
         )}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-bull/25 bg-bull/5 p-4 space-y-2">
+        <div className="rounded-xl border border-border/70 bg-card p-4 space-y-2">
           <div className="flex items-center justify-between">
-            <h4 className="flex items-center gap-1.5 text-sm font-bold text-bull">
-              <ShieldCheck className="h-4 w-4" />
-              Supporting evidence
-            </h4>
-            <span className="rounded-full bg-bull/15 px-2 py-0.5 text-[0.625rem] font-bold text-bull tabular-nums">
+            <h4 className="text-sm font-semibold text-foreground">Supporting evidence</h4>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[0.625rem] font-semibold text-muted-foreground tabular-nums">
               <RollingNumber value={data.briefing.strengths.length} />
             </span>
           </div>
           {data.briefing.strengths.length ? (
-            <ul className="space-y-1.5 text-xs leading-relaxed text-foreground/90">
+            <ul className="space-y-1.5 text-xs leading-relaxed text-muted-foreground">
               {data.briefing.strengths.map((item) => (
                 <li key={item} className="flex gap-1.5">
-                  <span className="font-bold text-bull">•</span>
+                  <span className="text-foreground">•</span>
                   <span>{item}</span>
                 </li>
               ))}
@@ -941,21 +938,18 @@ function Briefing({ data, goal }: { data: EngineBundle; goal: string }) {
             <p className="text-xs text-muted-foreground">No additional signal from the available inputs.</p>
           )}
         </div>
-        <div className="rounded-2xl border border-bear/25 bg-bear/5 p-4 space-y-2">
+        <div className="rounded-xl border border-border/70 bg-card p-4 space-y-2">
           <div className="flex items-center justify-between">
-            <h4 className="flex items-center gap-1.5 text-sm font-bold text-bear">
-              <ShieldAlert className="h-4 w-4" />
-              Risks to examine
-            </h4>
-            <span className="rounded-full bg-bear/15 px-2 py-0.5 text-[0.625rem] font-bold text-bear tabular-nums">
+            <h4 className="text-sm font-semibold text-foreground">Risks to examine</h4>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[0.625rem] font-semibold text-muted-foreground tabular-nums">
               <RollingNumber value={data.briefing.risks.length} />
             </span>
           </div>
           {data.briefing.risks.length ? (
-            <ul className="space-y-1.5 text-xs leading-relaxed text-foreground/90">
+            <ul className="space-y-1.5 text-xs leading-relaxed text-muted-foreground">
               {data.briefing.risks.map((item) => (
                 <li key={item} className="flex gap-1.5">
-                  <span className="font-bold text-bear">•</span>
+                  <span className="text-foreground">•</span>
                   <span>{item}</span>
                 </li>
               ))}

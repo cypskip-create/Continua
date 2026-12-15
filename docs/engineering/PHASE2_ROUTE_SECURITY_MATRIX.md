@@ -118,7 +118,7 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/news/:symbol` | Public project API key; public market/research data | [news.routes.js:9](../../backend/src/api/routes/news.routes.js#L9) |
 | GET | `/news/item/:id` | Public project API key; public market/research data | [news.routes.js:8](../../backend/src/api/routes/news.routes.js#L8) |
 | GET | `/ownership/:symbol` | Public project API key; public market/research data | [corporateActions.routes.js:15](../../backend/src/api/routes/corporateActions.routes.js#L15) |
-| GET | `/price-history/:symbol` | Public project API key; public market/research data | [priceHistory.routes.js:14](../../backend/src/api/routes/priceHistory.routes.js#L14) |
+| GET | `/price-history/:symbol` | Public project API key; public market/research data | [priceHistory.routes.js:91](../../backend/src/api/routes/priceHistory.routes.js#L91) |
 | GET | `/quotes` | Public project API key; public market/research data | [quotes.routes.js:7](../../backend/src/api/routes/quotes.routes.js#L7) |
 | GET | `/quotes/:symbol` | Public project API key; public market/research data | [quotes.routes.js:8](../../backend/src/api/routes/quotes.routes.js#L8) |
 | POST | `/relationships/:id/review` | Public project API key; public market/research data | [admin.routes.js:30](../../backend/src/api/routes/admin.routes.js#L30) |
