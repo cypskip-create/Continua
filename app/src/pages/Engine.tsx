@@ -567,14 +567,6 @@ export default function Engine() {
                 )}
               </section>
             )}
-            <div className="engine-tool-context" aria-label="Current research tool">
-              <p className="text-sm font-semibold flex items-center gap-2 text-foreground">
-                {tool}
-                {["Portfolio", "Preferences"].includes(tool) ? "" : ` · ${symbol}`}
-                <ToolHelp tool={tool} description={toolHelp[tool]} />
-              </p>
-              <p className="mt-0.5 text-sm text-muted-foreground">{toolHelp[tool]}</p>
-            </div>
             {!toolAllowed ? <section className="py-6 space-y-3"><h3 className="text-lg font-semibold">{tool} is included with Premium Plus</h3><p className="text-sm text-muted-foreground">Your Premium company research and all expanded Fundamentals Forecast details remain available.</p><Link to="/upgrade" className="text-primary font-semibold">Explore Premium Plus →</Link></section> : group.name === "My workspace" || (tool==='Risk lab'||tool==='Risk Intelligence'||['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case','Market Monitor'].includes(tool)) ? null : query.isLoading ? (
               <p role="status" className="py-10 text-sm text-muted-foreground">
                 Preparing your analysis…
@@ -598,7 +590,6 @@ export default function Engine() {
                   {tool==='Evidence'&&<><FinancialVersionDesk symbol={symbol}/>{fullEngine&&<><InvestmentCoverage/><InstitutionalWorkbench key={`models:${user?.id}:${profile?.subscription_plan}`} mode="Model evidence" symbol={symbol}/><EvidenceImportLab title="Industry statement extraction review" kinds={['financial-extension']}/></>}</>}
                   {query.isError&&<p role="status" className="text-sm text-muted-foreground">The background update could not connect. Showing your last saved research with its original date. <button className="text-primary" onClick={()=>void query.refetch()}>Retry update</button></p>}
                   <EngineCompanyHero data={data} sector={instruments.find(item=>item.symbol===symbol)?.sector} onAlert={() => setAlertsOpen(true)} />
-                  {tool!=='Evidence'&&<details className="engine-source-disclosure"><summary>Evidence & coverage · <RollingNumber value={data.coverage.annualPeriods} /> annual observations</summary><EngineReliabilityDesk data={data} onTool={target=>setTool(toolFromParam(target))}/></details>}
                   {!!data.unavailable?.length && (
                     <p role="status" className="text-sm text-muted-foreground">
                       Some feeds could not be loaded:{" "}

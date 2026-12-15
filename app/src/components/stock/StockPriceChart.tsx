@@ -839,13 +839,9 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
     return null;
   };
 
-  const unavailableRangeIndicator = !hasOHLC && (indicators.overlays.sar || ['kdj', 'wr', 'cci'].includes(indicators.subPanel));
   const hasSubPanel = indicators.subPanel !== 'none' && (hasOHLC || !['kdj', 'wr', 'cci'].includes(indicators.subPanel));
   const hasVolume = indicators.volume && data.some(d => d.volume != null);
-  const evidenceNotice = <div className="text-[0.625rem] text-muted-foreground px-2 py-1">
-    {unavailableRangeIndicator && <p>Selected range indicators need reported high/low prices and are unavailable for close-only history. Your selections are retained.</p>}
-    {indicators.volume && !hasVolume && <p>Reported trading volume is unavailable; missing volume is not zero.</p>}
-  </div>;
+  const evidenceNotice = null;
   // Bar width shared by the candle body/wick bars and the volume bars so the
   // two stay visually aligned bar-for-bar (same syncId keeps their x-position
   // locked together too).

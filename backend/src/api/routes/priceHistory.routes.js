@@ -88,6 +88,35 @@ async function hydrateStaleDailyCloses(security, from, to, existingRows) {
 export const priceHistoryRoutes = Router();
 const date = z.string().date();
 const schema = z.object({exchange: z.literal('NSE').default('NSE'), from: date.optional(), to: date.optional()}).strict();
+const batchSchema = z.object({
+    exchange: z.literal('NSE').default('NSE'),
+    symbols: z.string().min(1).max(600),
+    from: date.optional(),
+    to: date.optional(),
+}).strict();
+
+// Batched multi-symbol daily close history so portfolio charts fetch ALL holdings'
+// full price history in a single HTTP round-trip instead of N parallel requests.
+priceHistoryRoutes.get('/price-history/batch', validateQuery(batchSchema), asyncHandler(async (req, res) => {
+    const input = getQuery(req), now = new Date(), to = input.to ?? now.toISOString().slice(0, 10);
+    const from = input.from ?? new Date(now.getTime() - 3652 * 86400000).toISOString().slice(0, 10);
+    if (from > to || to > now.toISOString().slice(0, 10) || Date.parse(to) - Date.parse(from) > 36525 * 86400000) {
+        throw new ApiError(400, 'Invalid history date range');
+    }
+    const symbols = [...new Set(
+        input.symbols.split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z0-9.-]{1,20}$/.test(s)),
+    )].slice(0, 40);
+    if (!symbols.length) throw new ApiError(400, 'At least one valid stock symbol is required');
+    const securities = await securitiesRepository.getBySymbols('NSE', symbols);
+    const entries = await Promise.all(securities.map(async (security) => {
+        const storedRows = await dailyCloseHistory(security.id, from, to);
+        const rows = await hydrateStaleDailyCloses(security, from, to, storedRows);
+        return [security.symbol.toUpperCase(), rows];
+    }));
+    const data = Object.fromEntries(entries);
+    res.json({ data, basis: 'daily_close_only', ohlcAvailable: false, missingVolumeIsZero: false });
+}));
+
 priceHistoryRoutes.get('/price-history/:symbol', validateQuery(schema), asyncHandler(async (req, res) => {
     const symbol = String(req.params.symbol).toUpperCase();
     if (!/^[A-Z0-9.-]{1,20}$/.test(symbol)) throw new ApiError(400, 'Invalid stock symbol');

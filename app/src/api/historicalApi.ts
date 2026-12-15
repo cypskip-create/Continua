@@ -6,6 +6,12 @@ export const historicalApi = {
   getCloses(symbol: string, range: {from: string; to: string}, signal?:AbortSignal) {
     return continuaFetch<PriceObservation[]>(`/price-history/${encodeURIComponent(symbol)}`, {signal,params: {exchange: 'NSE', ...range}});
   },
+  getClosesBatch(symbols: string[], range: {from: string; to: string}, signal?: AbortSignal) {
+    return continuaFetch<Record<string, PriceObservation[]>>("/price-history/batch", {
+      signal,
+      params: { exchange: "NSE", symbols: symbols.join(","), ...range },
+    });
+  },
   getCandles(
     symbol: string,
     opts: { interval?: CandleInterval; from?: string; to?: string; exchange?: string; signal?:AbortSignal } = {}

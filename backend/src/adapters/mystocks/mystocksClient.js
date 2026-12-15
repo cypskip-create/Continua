@@ -68,7 +68,11 @@
 import { logger } from "../../monitoring/logger.js";
 import { KNOWN_NSE_SYMBOLS } from "../nse/knownSymbols.js";
 import { AfxClient } from "../afx/afxClient.js";
+import { KenyanStocksClient } from "../kenyanstocks/kenyanstocksQuoteClient.js";
 const afxFallback = new AfxClient();
+const kenyanstocksFallback = new KenyanStocksClient();
+let mystocksCircuitOpenUntil = 0;
+const MYSTOCKS_CIRCUIT_OPEN_MS = 10 * 60_000;
 const BASE_URL = "https://live.mystocks.co.ke";
 const USER_AGENT = "Mozilla/5.0 (compatible; ContinuaBot/1.0; +https://github.com/cypskip-create/Continua)";
 /**
@@ -213,16 +217,16 @@ async function fetchOneQuote(symbol) {
                     Referer: `${BASE_URL}/stock=${slug}`,
                     "User-Agent": USER_AGENT,
                 },
-                signal: AbortSignal.timeout(15_000),
-            }, 2);
+                signal: AbortSignal.timeout(5_000),
+            }, 1);
         }
         catch (err) {
             logger.warn({ symbol, err: err instanceof Error ? err.message : err }, "MyStocksClient: fetch failed");
-            return staleFallback();
+            return { quote: staleFallback(), transportFailed: true };
         }
         if (!res.ok) {
             logger.warn({ symbol, status: res.status }, "MyStocksClient: non-OK response");
-            return staleFallback();
+            return { quote: staleFallback(), transportFailed: res.status >= 500 || res.status === 403 || res.status === 429 };
         }
         let parsed;
         try {
@@ -298,42 +302,85 @@ async function fetchOneQuote(symbol) {
 }
 export class MyStocksClient {
     async fetchSecurities() {
-        // No verified way to enumerate the market from this source beyond the
-        // ticker directory already tracked elsewhere in this codebase (see
-        // knownSymbols.ts doc comment) — same approach AfxClient takes.
-        return KNOWN_NSE_SYMBOLS.map((symbol) => ({
-            Symbol: symbol,
-            ISIN: "",
-            CompanyName: symbol,
-            Sector: "Unknown",
-            Industry: "Unknown",
-            ListingDate: "1990-01-01",
-            TradingStatus: "ACTIVE",
-        }));
+        const bySymbol = new Map();
+        try {
+            const ksRows = await kenyanstocksFallback.fetchSecurities();
+            for (const row of ksRows) {
+                if (row?.Symbol) bySymbol.set(row.Symbol.toUpperCase(), row);
+            }
+        }
+        catch (err) {
+            logger.warn({ err: err instanceof Error ? err.message : err }, "MyStocksClient: KenyanStocks securities lookup failed");
+        }
+        for (const symbol of KNOWN_NSE_SYMBOLS) {
+            if (!bySymbol.has(symbol)) {
+                bySymbol.set(symbol, {
+                    Symbol: symbol,
+                    ISIN: "",
+                    CompanyName: symbol,
+                    Sector: "Unknown",
+                    Industry: "Unknown",
+                    ListingDate: "1990-01-01",
+                    TradingStatus: "ACTIVE",
+                });
+            }
+        }
+        return [...bySymbol.values()];
     }
     async fetchQuotes(symbols) {
         const targets = symbols.length ? symbols : KNOWN_NSE_SYMBOLS;
-        // Fetched with limited concurrency rather than Promise.all on
-        // everything at once — polite to a free, undocumented endpoint, and
-        // avoids looking like a burst/DoS pattern that could get IP-blocked
-        // the same way afx.kwayisi.org apparently blocks datacenter traffic.
-        const CONCURRENCY = 5;
         const results = [];
         const fetchedSymbols = new Set();
-        for (let i = 0; i < targets.length; i += CONCURRENCY) {
-            const batch = targets.slice(i, i + CONCURRENCY);
-            const batchResults = await Promise.all(batch.map((symbol) => fetchOneQuote(symbol)));
-            for (const q of batchResults) {
-                if (q) {
-                    results.push(q);
-                    fetchedSymbols.add(q.Symbol.toUpperCase());
+        const now = Date.now();
+        // When live.mystocks.co.ke is reachable, fetch in polite batches of 5.
+        // If a full batch fails at the transport level (e.g. Render datacenter IP
+        // blocked/timed out), trip a 10-minute circuit breaker immediately and fall
+        // straight through to KenyanStocks' single-request /stocks feed so quotes
+        // stay live in <500ms instead of timing out across 69 tickers.
+        if (now >= mystocksCircuitOpenUntil) {
+            const CONCURRENCY = 5;
+            for (let i = 0; i < targets.length; i += CONCURRENCY) {
+                const batch = targets.slice(i, i + CONCURRENCY);
+                const batchResults = await Promise.all(batch.map((symbol) => fetchOneQuote(symbol)));
+                let transportFailures = 0;
+                let batchHits = 0;
+                for (const rawRes of batchResults) {
+                    const q = rawRes && typeof rawRes === "object" && "transportFailed" in rawRes ? rawRes.quote : rawRes;
+                    if (rawRes && typeof rawRes === "object" && rawRes.transportFailed) {
+                        transportFailures++;
+                    }
+                    if (q) {
+                        results.push(q);
+                        fetchedSymbols.add(q.Symbol.toUpperCase());
+                        batchHits++;
+                    }
+                }
+                if (batchHits === 0 && transportFailures === batch.length && batch.length > 0) {
+                    mystocksCircuitOpenUntil = Date.now() + MYSTOCKS_CIRCUIT_OPEN_MS;
+                    logger.warn({ failedBatchSize: batch.length }, "MyStocksClient: upstream unreachable; opening 10m circuit breaker and using KenyanStocks fallback");
+                    break;
                 }
             }
         }
-        // If MyStocks missed symbols (transient timeout / datacenter throttling), fall back
-        // to AFX for a bounded batch of missing tickers so live quotes never stall indefinitely.
-        const missing = targets.filter((s) => !fetchedSymbols.has(s.toUpperCase()));
-        if (missing.length > 0 && missing.length <= 25) {
+        // Fast single-request fallback via KenyanStocks SSR /stocks (covers all 56 active NSE listings).
+        let missing = targets.filter((s) => !fetchedSymbols.has(s.toUpperCase()));
+        if (missing.length > 0) {
+            try {
+                const ksQuotes = await kenyanstocksFallback.fetchQuotes(missing);
+                for (const q of ksQuotes) {
+                    if (q && !fetchedSymbols.has(q.Symbol.toUpperCase())) {
+                        results.push(q);
+                        fetchedSymbols.add(q.Symbol.toUpperCase());
+                    }
+                }
+            }
+            catch (err) {
+                logger.warn({ err: err instanceof Error ? err.message : err, missingCount: missing.length }, "MyStocksClient: KenyanStocks fallback quotes failed");
+            }
+        }
+        // Secondary fallback to AFX for any remaining missing tickers (bounded).
+        missing = targets.filter((s) => !fetchedSymbols.has(s.toUpperCase()));
+        if (missing.length > 0 && missing.length <= 15 && now >= mystocksCircuitOpenUntil) {
             try {
                 const fallbackQuotes = await afxFallback.fetchQuotes(missing);
                 for (const q of fallbackQuotes) {
@@ -349,15 +396,33 @@ export class MyStocksClient {
         }
         return results;
     }
-    // Daily history is decoded from the same ChartDirector model used by the
-    // public historical-prices page. It exposes verified closes (not full
-    // OHLC), so O/H/L intentionally equal C and volume remains zero.
+    // Daily history tries KenyanStocks (real OHLCV up to 251 sessions, datacenter-safe)
+    // and MyStocks ChartDirector (multi-year closes) + AFX fallback, merging seamlessly.
     async fetchCandles(symbol, interval, from, to) {
         if (interval !== "1D")
             return [];
-        const bars = await fetchDailyHistory(symbol, from, to);
-        if (bars.length > 0)
-            return bars;
+        const byDate = new Map();
+        // When MyStocks circuit is closed, try MyStocks ChartDirector (multi-year coverage).
+        if (Date.now() >= mystocksCircuitOpenUntil) {
+            const msBars = await fetchDailyHistory(symbol, from, to);
+            for (const bar of msBars) {
+                if (bar?.BarTime) byDate.set(bar.BarTime.slice(0, 10), bar);
+            }
+        }
+        // Always enrich/fallback with KenyanStocks real OHLCV (gives up to 251 latest bars
+        // including real open/high/low/volume, and works cleanly on Render!).
+        try {
+            const ksBars = await kenyanstocksFallback.fetchCandles(symbol, interval, from, to);
+            for (const bar of ksBars) {
+                if (bar?.BarTime) byDate.set(bar.BarTime.slice(0, 10), bar);
+            }
+        }
+        catch (err) {
+            logger.warn({ symbol, err: err instanceof Error ? err.message : err }, "MyStocksClient: KenyanStocks candles fallback failed");
+        }
+        if (byDate.size > 0) {
+            return [...byDate.values()].sort((a, b) => a.BarTime.localeCompare(b.BarTime));
+        }
         try {
             return await afxFallback.fetchCandles(symbol, interval, from, to);
         }
@@ -365,8 +430,8 @@ export class MyStocksClient {
             return [];
         }
     }
-    async fetchCompanyProfile(_symbol) {
-        return null;
+    async fetchCompanyProfile(symbol) {
+        return kenyanstocksFallback.fetchCompanyProfile(symbol);
     }
     async fetchFinancials(_symbol) {
         return [];

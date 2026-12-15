@@ -26,7 +26,7 @@ export function useStockFinancials(
     queryFn: () => financialsApi.getHistory(symbol as string, { periodType, limit: fetchLimit }),
     enabled: !!symbol,
     staleTime: 30 * 60_000,
-    refetchOnMount: true,
+    refetchOnMount: false,
     refetchInterval: 30 * 60_000,
     retry: 1,
   });

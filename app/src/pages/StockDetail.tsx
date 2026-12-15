@@ -48,8 +48,9 @@ import { useExchange } from "@/hooks/useExchange";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { ContinuaScores } from "@/components/stock/ContinuaScore";
 import {CHART_TIMEFRAMES, loadChartPreferences, saveChartPreferences, type ChartTimeframe} from '@/lib/chartPreferences';
-import {chartCoverage,priceWindowDescription} from '@/lib/priceHistory';
+import {chartCoverage} from '@/lib/priceHistory';
 import {useMarketStatistics} from '@/hooks/useMarketStatistics';
+import {useStockSnapshot} from '@/hooks/useStockSnapshot';
 
 
 // Static metadata identifies the issuer; quotes and financial statistics come
@@ -144,10 +145,10 @@ export default function StockDetail() {
 
   const { metadata } = useStockDirectory();
 
-  // Live Continua Data Layer quote for this symbol, when it's in the
-  // Data Layer's current universe (see docs/api/API.md /instruments) —
-  // so this page shows the same live price as Watchlist/Markets, and fails gracefully
-  // (rather than erroring) for a symbol the backend doesn't cover yet.
+  // Single-call Moomoo-style Stock Detail snapshot: synchronously hydrates
+  // quote, full price history, profile, research, statistics, financials
+  // (income, balance sheet, cash flow), dividends, actions & valuation.
+  useStockSnapshot(upperSymbol || undefined);
   const { quote: liveQuote } = useLiveQuote(upperSymbol || undefined);
   const { profile: liveProfile } = useCompanyProfile(upperSymbol || undefined);
   const stockMeta = metadata[upperSymbol] ?? STOCK_META[upperSymbol] ?? (liveProfile ? {name:liveProfile.company.name,sector:liveProfile.company.sectorName ?? 'Other'} : liveQuote ? {name:upperSymbol,sector:'Other'} : undefined);
@@ -847,7 +848,7 @@ export default function StockDetail() {
             ) : (
               <div className="h-full flex flex-col items-center justify-center px-8 text-center">
                 <LineChartIcon className="h-8 w-8 text-muted-foreground/35 mb-2" />
-                <PriceHistoryStatus loading={historyLoading} error={historyError} reason={priceCoverage.reason} onRetry={historyRefetch}/><p className="px-4 text-[0.625rem] text-muted-foreground">{priceWindowDescription}</p>
+                <PriceHistoryStatus loading={historyLoading} error={historyError} reason={priceCoverage.reason} onRetry={historyRefetch}/>
               </div>
             )}
           </div>
@@ -925,9 +926,7 @@ export default function StockDetail() {
         onClearAll={fsClearDrawings}
       />
 
-      <details data-surface="soft" className="mx-4 mb-4 text-xs text-muted-foreground"><summary className="cursor-pointer">{hasHistoricalData?priceCoverage.reason:'Chart coverage and timeframes'}</summary><p className="mt-2 leading-relaxed">{priceWindowDescription}</p></details>
-
-      {historyError&&hasHistoricalData&&<p role="status" className="px-4 pb-3 text-xs text-muted-foreground">Refresh failed; showing the previous dated observations. <button type="button" className="underline" onClick={()=>void historyRefetch()}>Retry price history</button></p>}
+      {historyError&&hasHistoricalData&&<p role="status" className="px-4 pb-3 text-xs text-muted-foreground">Refresh failed; showing cached observations. <button type="button" className="underline" onClick={()=>void historyRefetch()}>Retry</button></p>}
       {/* STICKY SUB-NAV — Moomoo Mobile flat underline tabs */}
       <div data-sticky-nav className="sticky top-[var(--sticky-header-height)] z-30 bg-background/95 backdrop-blur-xl border-b border-border/60">
         <div className="flex items-center justify-between px-4 overflow-x-auto scrollbar-hide gap-4">

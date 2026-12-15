@@ -23,7 +23,8 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/billing/renewal` | Verified owner; any plan | [billing.routes.js:16](../../backend/src/api/routes/billing.routes.js#L16) |
 | GET | `/billing/status` | Mounted verified owner; any plan (see declared handler) | [billing.routes.js:15](../../backend/src/api/routes/billing.routes.js#L15) |
 | GET | `/billing/verify/:reference` | Verified owner; any plan | [billing.routes.js:53](../../backend/src/api/routes/billing.routes.js#L53) |
-| GET | `/companies/:symbol` | Public project API key; public market/research data | [companies.routes.js:7](../../backend/src/api/routes/companies.routes.js#L7) |
+| GET | `/companies/:symbol` | Public project API key; public market/research data | [companies.routes.js:8](../../backend/src/api/routes/companies.routes.js#L8) |
+| GET | `/companies/:symbol/snapshot` | Public project API key; public market/research data | [companies.routes.js:7](../../backend/src/api/routes/companies.routes.js#L7) |
 | GET | `/corporate-actions/:symbol` | Public project API key; public market/research data | [corporateActions.routes.js:7](../../backend/src/api/routes/corporateActions.routes.js#L7) |
 | GET | `/diagnostics/query-volume` | Public project API key; public market/research data | [admin.routes.js:11](../../backend/src/api/routes/admin.routes.js#L11) |
 | GET | `/dividends/:symbol` | Public project API key; public market/research data | [corporateActions.routes.js:14](../../backend/src/api/routes/corporateActions.routes.js#L14) |
@@ -118,7 +119,8 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/news/:symbol` | Public project API key; public market/research data | [news.routes.js:9](../../backend/src/api/routes/news.routes.js#L9) |
 | GET | `/news/item/:id` | Public project API key; public market/research data | [news.routes.js:8](../../backend/src/api/routes/news.routes.js#L8) |
 | GET | `/ownership/:symbol` | Public project API key; public market/research data | [corporateActions.routes.js:15](../../backend/src/api/routes/corporateActions.routes.js#L15) |
-| GET | `/price-history/:symbol` | Public project API key; public market/research data | [priceHistory.routes.js:91](../../backend/src/api/routes/priceHistory.routes.js#L91) |
+| GET | `/price-history/:symbol` | Public project API key; public market/research data | [priceHistory.routes.js:120](../../backend/src/api/routes/priceHistory.routes.js#L120) |
+| GET | `/price-history/batch` | Public project API key; public market/research data | [priceHistory.routes.js:100](../../backend/src/api/routes/priceHistory.routes.js#L100) |
 | GET | `/quotes` | Public project API key; public market/research data | [quotes.routes.js:7](../../backend/src/api/routes/quotes.routes.js#L7) |
 | GET | `/quotes/:symbol` | Public project API key; public market/research data | [quotes.routes.js:8](../../backend/src/api/routes/quotes.routes.js#L8) |
 | POST | `/relationships/:id/review` | Public project API key; public market/research data | [admin.routes.js:30](../../backend/src/api/routes/admin.routes.js#L30) |

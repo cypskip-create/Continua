@@ -6,14 +6,15 @@ import {session} from './session.mjs';
 import {reportPolicy,cspReport} from './browser-security.mjs';
 const security={"X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Strict-Transport-Security":"max-age=31536000","Permissions-Policy":"camera=(self), microphone=(self), geolocation=()","Content-Security-Policy":"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"};
 export const publicTtl=path=>{
- if(/^\/api\/v1\/(?:quotes(?:\/[A-Z0-9.-]{1,20})?|indices)$/.test(path))return 5;
+ if(/^\/api\/v1\/(?:quotes(?:\/[A-Z0-9.-]{1,20})?|indices|companies\/[A-Z0-9.-]{1,20}\/snapshot)$/.test(path))return 5;
  if(/^\/api\/v1\/(?:instruments|sectors|movers|sparklines|historical\/sparklines|market-research\/intelligence)$/.test(path))return 60;
  if(/^\/api\/v1\/(?:news(?:\/[A-Z0-9.-]{1,20})?|announcements(?:\/[A-Z0-9.-]{1,20})?|screener(?:\/presets)?)$/.test(path))return 120;
- if(/^\/api\/v1\/(?:historical|price-history|financials|ratios|company|indicators)\/[A-Z0-9.-]{1,20}(?:\/(?:signals|patterns|summary))?$/.test(path))return 180;
+ if(/^\/api\/v1\/(?:price-history\/batch|(?:historical|price-history|financials|ratios|company|companies|indicators)\/[A-Z0-9.-]{1,20}(?:\/(?:signals|patterns|summary))?)$/.test(path))return 180;
  return 0;
 };
 const publicAllowedParams=path=>{
  if(path==='/api/v1/quotes')return ['exchange','symbols'];
+ if(path==='/api/v1/price-history/batch')return ['exchange','symbols','from','to'];
  if(path==='/api/v1/sparklines'||path==='/api/v1/historical/sparklines')return ['exchange','symbols','points'];
  if(path==='/api/v1/movers'||path.startsWith('/api/v1/announcements'))return ['exchange','limit'];
  if(path.startsWith('/api/v1/news'))return ['exchange','category','limit'];

@@ -1,6 +1,8 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { prefetchStockSnapshot } from "@/hooks/useStockSnapshot";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { getDivYield } from "@/lib/stockPrices";
 import { useLiveQuotes } from "@/hooks/useLiveQuotes";
@@ -35,6 +37,7 @@ const kes = (n: number, dp = 2) =>
  */
 export function HoldingsList({ holdings, showValues = true, showGains = true, onRemove }: Props) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState<string | null>(null);
 
   // Live Continua Data Layer quotes — the SAME quotes Watchlist, Markets
@@ -86,7 +89,12 @@ export function HoldingsList({ holdings, showValues = true, showGains = true, on
             <div key={key} className="border-b border-border/50 last:border-0">
               <button
                 data-small-target
-                onClick={() => setExpanded(isOpen ? null : key)}
+                onClick={() => {
+                  const next = isOpen ? null : key;
+                  setExpanded(next);
+                  if (next) prefetchStockSnapshot(queryClient, r.symbol);
+                }}
+                onPointerEnter={() => prefetchStockSnapshot(queryClient, r.symbol)}
                 className="w-full grid grid-cols-12 gap-2 items-center py-3 text-left active:bg-muted/20 transition-colors"
               >
                 <div className="col-span-5 flex items-center gap-2.5 min-w-0">

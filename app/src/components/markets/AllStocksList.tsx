@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Search, TrendingUp, TrendingDown, Filter, ChevronDown, Heart } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { prefetchStockSnapshot } from "@/hooks/useStockSnapshot";
 import { SparklineChart } from "@/components/shared/SparklineChart";
 import { useLiveQuotes } from "@/hooks/useLiveQuotes";
 import { useSparklines } from "@/hooks/useSparklines";
@@ -35,6 +37,7 @@ interface AllStocksListProps {
 
 export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksListProps = {}) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchDraft, setSearchDraft] = useState<{ base: string | undefined; value: string }>({ base: search, value: search ?? "" });
   const searchQuery = searchDraft.base === search ? searchDraft.value : (search ?? "");
   const setSearchQuery = (value: string) => setSearchDraft({ base: search, value });
@@ -211,6 +214,8 @@ export function AllStocksList({ initialSector, onlySymbols, search }: AllStocksL
           <div
             key={stock.symbol}
             onClick={() => navigate(`/stock/${stock.symbol}`)}
+            onPointerEnter={() => prefetchStockSnapshot(queryClient, stock.symbol)}
+            onTouchStart={() => prefetchStockSnapshot(queryClient, stock.symbol)}
             data-small-target
             className="cv-row-stock flex items-center gap-3 py-3 border-b border-border/40 last:border-0 cursor-pointer active:bg-muted/30 transition-colors"
           >

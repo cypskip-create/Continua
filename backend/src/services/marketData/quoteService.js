@@ -31,7 +31,7 @@ async function triggerStaleRefresh(exchange, staleSymbols, awaitBudgetMs = 0) {
     const due = staleSymbols
         .map((s) => s.toUpperCase())
         .filter((s) => now - (refreshCooldownBySymbol.get(s) ?? 0) >= REFRESH_COOLDOWN_MS)
-        .slice(0, 25);
+        .slice(0, 80);
     if (!due.length && !activeRefreshJob) return false;
     if (!activeRefreshJob && due.length) {
         for (const s of due) refreshCooldownBySymbol.set(s, now);
@@ -75,7 +75,7 @@ async function overlayFresherRecordedCloses(quotes) {
     if (!severelyStale.length) return quotes;
     const securityIds = severelyStale.map((q) => q.securityId);
     try {
-        const [candleRes, observedRes] = await Promise.all([
+        const [candleRes, observedRes, publishedRes] = await Promise.all([
             query(
                 `SELECT security_id AS "securityId", to_char((bar_time AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS date, close::double precision AS close
                  FROM market.candles
@@ -92,9 +92,33 @@ async function overlayFresherRecordedCloses(quotes) {
                  ORDER BY security_id, observed_date DESC`,
                 [securityIds],
             ).catch(() => ({ rows: [] })),
+            query(
+                `WITH latest AS (
+                    SELECT p.security_id, p.payload, e.extracted_at, e.id
+                    FROM scraping.processed_research p
+                    JOIN scraping.extractions e ON e.id = p.extraction_id
+                    JOIN scraping.raw_artifacts a ON a.id = e.artifact_id
+                    JOIN scraping.sources s ON s.id = a.source_id
+                    WHERE p.security_id = ANY($1)
+                      AND p.processor_version = 'collected-research-v1'
+                      AND p.destination = 'history'
+                      AND p.status = 'publisher_observation'
+                      AND s.enabled AND s.redistribution_allowed = true
+                )
+                SELECT DISTINCT ON (l.security_id, r.date)
+                    l.security_id AS "securityId",
+                    r.date AS date,
+                    r.close::double precision AS close
+                FROM latest l
+                CROSS JOIN LATERAL jsonb_to_recordset(l.payload->'history') AS r(date text, close numeric)
+                WHERE r.close > 0 AND r.date::date <= CURRENT_DATE
+                  AND r.date::date >= (CURRENT_DATE - interval '60 days')::date
+                ORDER BY l.security_id, r.date DESC, l.extracted_at DESC, l.id DESC`,
+                [securityIds],
+            ).catch(() => ({ rows: [] })),
         ]);
         const bySecDate = new Map();
-        for (const row of [...observedRes.rows, ...candleRes.rows]) {
+        for (const row of [...publishedRes.rows, ...observedRes.rows, ...candleRes.rows]) {
             if (!row?.securityId || !row?.date || !Number.isFinite(Number(row.close))) continue;
             let dateMap = bySecDate.get(row.securityId);
             if (!dateMap) {

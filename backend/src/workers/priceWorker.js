@@ -44,19 +44,39 @@ async function ensureListingsSeeded(adapter) {
         return;
     }
     const existingRows = await securitiesRepository.listByExchange(adapter.exchange).catch(() => []);
-    const existingSymbols = new Set(existingRows.map((s) => s.symbol));
+    const existingBySymbol = new Map(existingRows.map((s) => [s.symbol, s]));
     for (const { security, company, sector } of entries) {
-        if (existingSymbols.has(security.symbol))
+        const existing = existingBySymbol.get(security.symbol);
+        const needsMetadataUpgrade = existing && company?.name && company.name !== security.symbol && sector?.name && sector.name !== "Unknown";
+        if (existing && !needsMetadataUpgrade)
             continue;
         try {
             const existingSector = await securitiesRepository.getSectorByName(sector.name);
             const resolvedSectorId = existingSector?.id ?? sector.id;
             if (!existingSector)
                 await securitiesRepository.upsertSector(sector);
-            await securitiesRepository.upsertCompany({ ...company, sectorId: resolvedSectorId });
-            await securitiesRepository.upsertSecurity(security);
-            existingSymbols.add(security.symbol);
-            logger.info({ exchange: adapter.exchange, symbol: security.symbol }, "Seeded bare-bones security listing (no fundamentals yet)");
+            if (!existing) {
+                await securitiesRepository.upsertCompany({ ...company, sectorId: resolvedSectorId });
+                await securitiesRepository.upsertSecurity(security);
+                existingBySymbol.set(security.symbol, security);
+                logger.info({ exchange: adapter.exchange, symbol: security.symbol }, "Seeded security listing");
+            } else {
+                // Only enrich placeholder company rows whose stored name was the bare ticker
+                // or whose sector was 'Unknown' — never overwrite verified profile data.
+                const storedProfile = await securitiesRepository.getCompanyProfile(adapter.exchange, security.symbol).catch(() => null);
+                const storedCompany = storedProfile?.company ?? null;
+                const storedSectorName = storedCompany?.sectorName ?? null;
+                if (!storedCompany || storedCompany.name === security.symbol || !storedSectorName || storedSectorName === "Unknown") {
+                    await securitiesRepository.upsertCompany({
+                        ...(storedCompany ?? {}),
+                        ...company,
+                        id: existing.companyId,
+                        name: storedCompany?.name && storedCompany.name !== security.symbol ? storedCompany.name : company.name,
+                        sectorId: storedSectorName && storedSectorName !== "Unknown" ? storedCompany.sectorId : resolvedSectorId,
+                    });
+                    logger.info({ exchange: adapter.exchange, symbol: security.symbol, sector: sector.name }, "Enriched placeholder company metadata");
+                }
+            }
         }
         catch (err) {
             logger.warn({ exchange: adapter.exchange, symbol: security.symbol, err }, "Failed to seed security listing");

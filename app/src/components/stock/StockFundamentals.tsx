@@ -15,7 +15,6 @@ import { ResearchPreview, ValuationPreview } from "./FundamentalResearch";
 import { MoomooF10Desk } from "@/components/engine/MoomooF10Desk";
 import { CompanyForecast } from "@/components/engine/CompanyFocus";
 import { OperationalEfficiency, SegmentDisclosure, ShareholderDisclosures } from "./FundamentalDisclosures";
-import {financialYearCoverage} from '@/lib/financialCoverage';
 import {PublisherFinancialTables,usePublisherFinancialCharts} from './PublisherFinancialTables';
 
 type Panel = "financials" | "forecast" | "shareholders" | "dividends" | "profile";
@@ -32,7 +31,6 @@ const tabClass = (active: boolean) => `shrink-0 px-3 py-1.5 text-xs font-semibol
 
 
 export function StockFundamentals({ symbol, currency, price = 0, name = symbol, sector = "", marketCap = "—" }: { symbol: string; currency: string; price?: number; name?: string; sector?: string; marketCap?: string }) {
-  const [pastOpened,setPastOpened]=useState(false),[healthOpened,setHealthOpened]=useState(false);
   const [panel, setPanel] = useState<Panel>("financials");
   const panelRoot = useRef<HTMLDivElement>(null);
   const previousPanel = useRef(panel);
@@ -50,7 +48,6 @@ export function StockFundamentals({ symbol, currency, price = 0, name = symbol, 
   const sorted = useMemo(() => [...history].sort((a, b) => a.fiscalYear - b.fiscalYear || (a.fiscalQuarter ?? 0) - (b.fiscalQuarter ?? 0)), [history]);
   const recent = sorted[sorted.length - 1];
   const prior = sorted[sorted.length - 2];
-  const coverage=financialYearCoverage(sorted);
   return <div ref={panelRoot} className="space-y-0" style={{scrollMarginTop:"calc(var(--sticky-header-height,0px) + var(--sticky-nav-height,0px))"}}>
     <div className="sticky top-[calc(var(--sticky-header-height,0px)+var(--sticky-nav-height,0px))] z-20 flex gap-1 overflow-x-auto scrollbar-hide border-b border-border/70 py-2 bg-background/95 backdrop-blur-xl" role="tablist" aria-label="Fundamentals category">
       {([ ["financials", "Financials"], ["forecast", "Forecast"], ["shareholders", "Shareholders"], ["dividends", "Dividends"], ["profile", "Profile"] ] as const).map(([id, label]) =>
@@ -65,13 +62,41 @@ export function StockFundamentals({ symbol, currency, price = 0, name = symbol, 
       <MoomooF10Desk symbol={symbol} mode="dupont"/>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 py-5"><div><h3 className="text-lg font-semibold">Reported financials</h3><p className="text-xs text-muted-foreground">{recent?.reportedAt ? `Filed ${new Date(recent.reportedAt).toLocaleDateString()}` : "Company filings on record"} · {currency}</p></div><div className="flex gap-1" role="tablist" aria-label="Financial period"><button data-small-target role="tab" aria-selected={periodType === "annual"} onClick={() => setPeriodType("annual")} className={tabClass(periodType === "annual")}>Annual</button><button data-small-target role="tab" aria-selected={periodType === "quarterly"} onClick={() => setPeriodType("quarterly")} className={tabClass(periodType === "quarterly")}>Quarterly</button></div></div>
       {isLoading && !recent && <p className="py-8 text-sm text-muted-foreground">Loading reported statements…</p>}
-      {historyError && <p role="status" className="py-3 text-sm text-muted-foreground">{recent ? "Showing saved statements while the latest history is unavailable." : "Statements are temporarily unavailable—not necessarily missing from the archive."} <button className="text-primary underline" onClick={()=>void refetchHistory()}>Retry statements</button></p>}
-      {!!coverage.years.length && <details className="mb-4 border-b border-border/60 pb-3 text-xs"><summary className="cursor-pointer font-semibold">History coverage · <RollingNumber value={coverage.years.length} /> {periodType==='annual'?'fiscal years':'years with quarterly filings'}</summary><p className="pt-2 text-muted-foreground">Available: {coverage.years.join(', ')}. <RollingNumber value={coverage.sourceBackedYears.length} /> years linked to reviewed filing documents.</p>{!!coverage.missing.length && <p className="pt-2 text-muted-foreground">Gaps: {coverage.missing.join(', ')}. Gaps are not filled with estimates and do not count as consecutive annual growth.</p>}<p className="pt-2 text-muted-foreground">Comparative figures use the publication date of the report they came from. A later restatement is not treated as information available to investors earlier.</p></details>}
-      {recent && <section className="grid grid-cols-2 divide-x divide-border/50 border-y border-border/50 py-3 mb-2 text-sm"><div className="pr-3"><p className="text-xs text-muted-foreground">Revenue</p><p className="font-semibold tabular-nums">{recent.revenue == null ? "—" : compact(Number(recent.revenue), currency)}</p>{recent.revenue != null && prior?.revenue && <p className="text-xs text-muted-foreground">{pct(((Number(recent.revenue) - Number(prior.revenue)) / Math.abs(Number(prior.revenue))) * 100)} vs prior</p>}</div><div className="pl-3"><p className="text-xs text-muted-foreground">Net income</p><p className="font-semibold tabular-nums">{recent.netIncome == null ? "—" : compact(Number(recent.netIncome), currency)}</p>{recent.netIncome != null && prior?.netIncome && <p className="text-xs text-muted-foreground">{pct(((Number(recent.netIncome) - Number(prior.netIncome)) / Math.abs(Number(prior.netIncome))) * 100)} vs prior</p>}</div></section>}
+      {historyError && <p role="status" className="py-3 text-sm text-muted-foreground">{recent ? "Showing saved statements." : "Statements temporarily unavailable."} <button className="text-primary underline" onClick={()=>void refetchHistory()}>Retry</button></p>}
+      {recent && (
+        <section className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 border-y border-border/50 py-3.5 mb-2 text-sm">
+          <div>
+            <p className="text-xs text-muted-foreground">Revenue</p>
+            <p className="font-semibold tabular-nums">{recent.revenue == null ? "—" : compact(Number(recent.revenue), currency)}</p>
+            {recent.revenue != null && prior?.revenue && <p className="text-xs text-muted-foreground">{pct(((Number(recent.revenue) - Number(prior.revenue)) / Math.abs(Number(prior.revenue))) * 100)} vs prior</p>}
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Net income</p>
+            <p className="font-semibold tabular-nums">{recent.netIncome == null ? "—" : compact(Number(recent.netIncome), currency)}</p>
+            {recent.netIncome != null && prior?.netIncome && <p className="text-xs text-muted-foreground">{pct(((Number(recent.netIncome) - Number(prior.netIncome)) / Math.abs(Number(prior.netIncome))) * 100)} vs prior</p>}
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Total assets</p>
+            <p className="font-semibold tabular-nums">{recent.totalAssets == null ? "—" : compact(Number(recent.totalAssets), currency)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Total liabilities</p>
+            <p className="font-semibold tabular-nums">{recent.totalLiabilities == null ? "—" : compact(Number(recent.totalLiabilities), currency)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Total equity</p>
+            <p className="font-semibold tabular-nums">{recent.totalEquity == null ? "—" : compact(Number(recent.totalEquity), currency)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Operating cash flow</p>
+            <p className="font-semibold tabular-nums">{recent.operatingCashFlow == null ? "—" : compact(Number(recent.operatingCashFlow), currency)}</p>
+          </div>
+        </section>
+      )}
       {(!publisherCharts.data?.length||recent)&&(["Financial indicators","Income statement","Balance sheet","Cash flows"] as const).map(title=><FinancialStatementExplorer key={`${title}-${periodType}`} title={title} symbol={symbol} history={sorted} currency={currency} periodType={periodType}/>)}
       <PublisherFinancialTables symbol={symbol}/>
-      <details onToggle={event=>{if(event.currentTarget.open)setPastOpened(true)}} className="border-t border-border/70 py-5"><summary className="cursor-pointer text-base font-semibold">Past performance</summary>{pastOpened&&<div className="pt-5"><PastPerformanceSection symbol={symbol} currency={currency} /></div>}</details>
-      <details onToggle={event=>{if(event.currentTarget.open)setHealthOpened(true)}} className="border-t border-border/70 py-5"><summary className="cursor-pointer text-base font-semibold">Financial health</summary>{healthOpened&&<div className="pt-5"><FinancialHealthSection symbol={symbol} currency={currency} /></div>}</details>
+      <section className="border-t border-border/70 py-5"><h3 className="text-base font-semibold mb-4">Financial health &amp; liquidity</h3><FinancialHealthSection symbol={symbol} currency={currency} /></section>
+      <section className="border-t border-border/70 py-5"><h3 className="text-base font-semibold mb-4">Past performance</h3><PastPerformanceSection symbol={symbol} currency={currency} /></section>
       <button onClick={()=>setPanel("forecast")} className="flex w-full items-center justify-between gap-3 border-t border-border/70 py-4 text-left"><span><span className="block text-sm font-semibold text-primary">Continue with Engine Forecast</span><span className="block text-xs text-muted-foreground">Ratings, financial estimates &amp; expanded Engine research</span></span><span className="text-primary">→</span></button>
     </>}
     {panel === "forecast" && <CompanyForecast symbol={symbol} currency={currency}/>}
