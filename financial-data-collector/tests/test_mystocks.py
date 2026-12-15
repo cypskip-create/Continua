@@ -20,10 +20,13 @@ class MyStocksTests(unittest.TestCase):
             self.assertIsNone(parse_quote(altered,'KCB',1500))
     def test_history_is_close_only_never_fake_ohlc_or_zero_volume(self):
         seconds=(719162+20000)*86400
-        model={'charts':[{'axes':[{'labels':{'0':['date',seconds]}}],'layers':[{'id':0,'dataSets':[{'data':[40]}]}]}]}
-        html='<div id="myStocksChart_JS">'+json.dumps(model)+'</div>'
-        rows=chart_closes(html,'2020-01-01T00:00:00.000Z','2026-10-14T23:59:59.999Z','2026-10-14T23:59:59.999Z')
-        self.assertEqual(len(rows),1);self.assertEqual(rows[0]['close'],40);self.assertIsNone(rows[0]['volume']);self.assertNotIn('open',rows[0]);self.assertNotIn('high',rows[0]);self.assertNotIn('low',rows[0])
+        for model in (
+            {'charts':[{'axes':[{'labels':{'0':['date',seconds]}}],'layers':[{'id':0,'dataSets':[{'data':[40]}]}]}]},
+            {'charts':[{'x':0,'y':0,'c':{'axes':[{'labels':{'0':['date',seconds]}}],'layers':[{'id':0,'dataSets':[{'data':[40]}]}]}}]},
+        ):
+            html='<div id="myStocksChart_JS">'+json.dumps(model)+'</div>'
+            rows=chart_closes(html,'2020-01-01T00:00:00.000Z','2026-10-14T23:59:59.999Z','2026-10-14T23:59:59.999Z')
+            self.assertEqual(len(rows),1);self.assertEqual(rows[0]['close'],40);self.assertIsNone(rows[0]['volume']);self.assertNotIn('open',rows[0]);self.assertNotIn('high',rows[0]);self.assertNotIn('low',rows[0])
     def test_rounded_publisher_volume_is_not_claimed_as_exact(self):
         raw={'stamp':1791980710,'data':['85.50','3.00 (3.39%)','88.50','85.50','88.50','88.50','85.00','3.52M']}
         self.assertIsNone(parse_quote(raw,'KCB',1800000000))

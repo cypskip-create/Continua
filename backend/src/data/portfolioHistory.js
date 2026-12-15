@@ -95,10 +95,12 @@ export async function syncRecordedPortfolioSnapshots(database, claims, now = new
 
   // Build recorded daily close lookup per symbol (forward-fill across already-recorded closes)
   const closesByDate = new Map();
+  const earliestCloseBySymbol = new Map();
   for (const row of [...candlesRes.rows, ...observedRes.rows]) {
    if (!row?.d || !row?.symbol || !Number.isFinite(row.close) || row.close <= 0) continue;
    if (!closesByDate.has(row.d)) closesByDate.set(row.d, new Map());
    closesByDate.get(row.d).set(row.symbol, row.close);
+   if (!earliestCloseBySymbol.has(row.symbol)) earliestCloseBySymbol.set(row.symbol, row.close);
   }
   const livePrices = new Map(quotesRes.rows.map((r) => [r.symbol, r.price]));
   const candidateDates = [...new Set([...closesByDate.keys(), today])].sort();
@@ -123,7 +125,7 @@ export async function syncRecordedPortfolioSnapshots(database, claims, now = new
    let totalCost = 0;
    let allPriced = true;
    for (const h of activeHoldings) {
-    const px = lastSeenPrice.get(h.symbol);
+    const px = lastSeenPrice.get(h.symbol) ?? earliestCloseBySymbol.get(h.symbol) ?? livePrices.get(h.symbol);
     if (!Number.isFinite(px) || px <= 0) {
      allPriced = false;
      break;

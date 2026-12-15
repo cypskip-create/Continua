@@ -25,6 +25,7 @@ async function recentlyCompleted(dataset, maxAgeMinutes) {
         const res = await query(
             `SELECT 1 FROM market.ingestion_logs
              WHERE dataset = $1 AND status IN ('success', 'partial')
+               AND COALESCE(record_count, 0) > 0
                AND finished_at >= now() - ($2::text || ' minutes')::interval
              LIMIT 1`,
             [dataset, String(maxAgeMinutes)],
@@ -66,10 +67,10 @@ export async function startAllWorkers() {
     // so Render free-tier cold starts after 15m idle do not hammer Neon bandwidth.
     void (async () => {
         const [candlesFresh, financialsFresh, announcementsFresh, candidatesFresh] = await Promise.all([
-            recentlyCompleted("candles", 360),
+            recentlyCompleted("candle", 360),
             recentlyCompleted("financials", 360),
-            recentlyCompleted("announcements", 120),
-            recentlyCompleted("financial_statement_candidates", 240),
+            recentlyCompleted("announcement", 120),
+            recentlyCompleted("financial_statement_candidate", 240),
         ]);
         logger.info({ candlesFresh, financialsFresh, announcementsFresh, candidatesFresh }, "Evaluating freshness-gated background bootstrap…");
         if (!financialsFresh)

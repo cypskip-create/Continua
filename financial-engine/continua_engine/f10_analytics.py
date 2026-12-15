@@ -143,22 +143,32 @@ def valuation_bands(points):
 
 
 def moat_and_health_summary(periods, *, sector_kind="general"):
-    """Clean-room evidence-gated Economic Moat & Financial Health assessment
-    (inspired by morningstar_rating_svr). Withholds verdicts when history is sparse.
+    """Clean-room evidence-gated Economic Moat, Financial Health, Capital Allocation,
+    and Uncertainty assessment (inspired by Moomoo morningstar_rating_svr).
+    Withholds verdicts when recorded history is sparse — never fabricates ratings.
     """
     dupont = dupont_analysis(periods)
     eff = operational_efficiency(periods)
     roes = [d["roePercent"] for d in dupont if finite(d.get("roePercent"))]
     margins = [d["netMarginPercent"] for d in dupont if finite(d.get("netMarginPercent"))]
     cash_convs = [e["cashConversionRatio"] for e in eff if finite(e.get("cashConversionRatio"))]
+    fcf_margins = [e["fcfMarginPercent"] for e in eff if finite(e.get("fcfMarginPercent"))]
+    debt_ratios = [e["debtToAssetsPercent"] for e in eff if finite(e.get("debtToAssetsPercent"))]
+    sgrs = [e["sustainableGrowthRatePercent"] for e in eff if finite(e.get("sustainableGrowthRatePercent"))]
 
-    avg_roe = round4(sum(roes[-5:]) / len(roes[-5:])) if roes else None
-    avg_margin = round4(sum(margins[-5:]) / len(margins[-5:])) if margins else None
-    avg_cash_conv = round4(sum(cash_convs[-3:]) / len(cash_convs[-3:])) if cash_convs else None
+    recent_roes = roes[-5:]
+    recent_margins = margins[-5:]
+    recent_cc = cash_convs[-3:]
+    avg_roe = round4(sum(recent_roes) / len(recent_roes)) if recent_roes else None
+    avg_margin = round4(sum(recent_margins) / len(recent_margins)) if recent_margins else None
+    avg_cash_conv = round4(sum(recent_cc) / len(recent_cc)) if recent_cc else None
+    latest_debt_assets = debt_ratios[-1] if debt_ratios else None
+    latest_fcf_margin = fcf_margins[-1] if fcf_margins else None
+    latest_sgr = sgrs[-1] if sgrs else None
 
     moat_rating = None
     if len(roes) >= 3 and avg_roe is not None:
-        consistency = sum(1 for r in roes[-5:] if r >= 15.0) / len(roes[-5:])
+        consistency = sum(1 for r in recent_roes if r >= 15.0) / len(recent_roes)
         if avg_roe >= 20.0 and consistency >= 0.8:
             moat_rating = "Wide"
         elif avg_roe >= 12.0 and consistency >= 0.6:
@@ -166,14 +176,107 @@ def moat_and_health_summary(periods, *, sector_kind="general"):
         else:
             moat_rating = "None"
 
+    # Financial Health: Strong / Moderate / Weak from profitability consistency,
+    # cash conversion and balance-sheet leverage (non-financial default thresholds).
+    financial_health = None
+    health_signals = []
+    if recent_margins:
+        profitable_ratio = sum(1 for m in recent_margins if m > 0) / len(recent_margins)
+        health_signals.append(2 if profitable_ratio >= 0.8 else 1 if profitable_ratio >= 0.5 else 0)
+    if avg_cash_conv is not None:
+        health_signals.append(2 if avg_cash_conv >= 0.9 else 1 if avg_cash_conv >= 0.5 else 0)
+    if latest_debt_assets is not None:
+        # Banks naturally carry higher deposit/debt-to-assets ratios; allow wider band
+        hi_limit = 92.0 if sector_kind == "financial" else 65.0
+        lo_limit = 82.0 if sector_kind == "financial" else 40.0
+        health_signals.append(2 if latest_debt_assets <= lo_limit else 1 if latest_debt_assets <= hi_limit else 0)
+    if len(health_signals) >= 2:
+        avg_h = sum(health_signals) / len(health_signals)
+        financial_health = "Strong" if avg_h >= 1.5 else "Moderate" if avg_h >= 0.8 else "Weak"
+
+    # Capital Allocation: Exemplary / Standard / Poor / Not Rated
+    capital_allocation = "Not Rated"
+    if len(roes) >= 2 and avg_roe is not None:
+        cap_score = 0
+        cap_checks = 0
+        cap_score += 2 if avg_roe >= 18.0 else 1 if avg_roe >= 10.0 else 0
+        cap_checks += 1
+        if latest_fcf_margin is not None:
+            cap_score += 2 if latest_fcf_margin >= 10.0 else 1 if latest_fcf_margin > 0 else 0
+            cap_checks += 1
+        if latest_sgr is not None:
+            cap_score += 2 if latest_sgr >= 8.0 else 1 if latest_sgr > 0 else 0
+            cap_checks += 1
+        avg_cap = cap_score / cap_checks
+        capital_allocation = "Exemplary" if avg_cap >= 1.6 else "Standard" if avg_cap >= 0.9 else "Poor"
+
+    # Fair Value Uncertainty: Low / Medium / High / Very High from observed earnings & ROE volatility
+    uncertainty = None
+    if len(recent_margins) >= 3:
+        m_mean = sum(recent_margins) / len(recent_margins)
+        m_sd = math.sqrt(sum((x - m_mean) ** 2 for x in recent_margins) / len(recent_margins))
+        r_sd = (
+            math.sqrt(sum((x - avg_roe) ** 2 for x in recent_roes) / len(recent_roes))
+            if len(recent_roes) >= 3 and avg_roe is not None
+            else 0.0
+        )
+        dispersion = max(m_sd, r_sd * 0.6)
+        if dispersion <= 3.0 and min(recent_margins) > 0:
+            uncertainty = "Low"
+        elif dispersion <= 7.0 and min(recent_margins) > 0:
+            uncertainty = "Medium"
+        elif dispersion <= 14.0:
+            uncertainty = "High"
+        else:
+            uncertainty = "Very High"
+
+    bulls_say = []
+    bears_say = []
+    if avg_roe is not None:
+        if avg_roe >= 15.0:
+            bulls_say.append(f"Consistent capital efficiency with {avg_roe:.1f}% multi-year average ROE across {len(recent_roes)} observed filings.")
+        elif avg_roe < 8.0:
+            bears_say.append(f"Subdued multi-year ROE averaging {avg_roe:.1f}% limits internal compounding.")
+    if avg_margin is not None:
+        if avg_margin >= 15.0:
+            bulls_say.append(f"Strong profitability with {avg_margin:.1f}% average net margin.")
+        elif avg_margin < 5.0:
+            bears_say.append(f"Thin {avg_margin:.1f}% average net margin leaves limited cushion against cost shocks.")
+    if avg_cash_conv is not None:
+        if avg_cash_conv >= 0.95:
+            bulls_say.append(f"Healthy earnings quality with {avg_cash_conv:.2f}× operating cash flow to net income.")
+        elif avg_cash_conv < 0.6:
+            bears_say.append(f"Weak cash conversion ({avg_cash_conv:.2f}× OCF/net income) warrants working-capital scrutiny.")
+    if latest_fcf_margin is not None:
+        if latest_fcf_margin >= 8.0:
+            bulls_say.append(f"Positive free-cash-flow generation at {latest_fcf_margin:.1f}% of revenue.")
+        elif latest_fcf_margin < 0:
+            bears_say.append(f"Negative latest free-cash-flow margin ({latest_fcf_margin:.1f}%) increases external funding reliance.")
+    if latest_debt_assets is not None and sector_kind != "financial":
+        if latest_debt_assets <= 35.0:
+            bulls_say.append(f"Conservative balance sheet with debt at {latest_debt_assets:.1f}% of total assets.")
+        elif latest_debt_assets >= 65.0:
+            bears_say.append(f"Elevated leverage with debt representing {latest_debt_assets:.1f}% of total assets.")
+    if len(recent_margins) >= 2:
+        delta = recent_margins[-1] - recent_margins[-2]
+        if delta >= 1.5:
+            bulls_say.append(f"Net margin expanded by +{delta:.1f} percentage points in the latest fiscal year.")
+        elif delta <= -1.5:
+            bears_say.append(f"Net margin compressed by {delta:.1f} percentage points in the latest fiscal year.")
+
     return {
         "sectorKind": sector_kind,
         "yearsObserved": len(dupont),
         "economicMoat": moat_rating,
+        "financialHealth": financial_health,
+        "capitalAllocation": capital_allocation,
+        "uncertainty": uncertainty,
+        "bullsSay": bulls_say,
+        "bearsSay": bears_say,
         "averageRoePercent": avg_roe,
         "averageNetMarginPercent": avg_margin,
         "averageCashConversion": avg_cash_conv,
         "dupont": dupont,
         "efficiency": eff,
-        "basis": "Derived strictly from recorded annual statements; moat label requires >=3 observed ROE years and is withheld when history is incomplete.",
+        "basis": "Derived strictly from recorded annual statements; ratings require multi-year filing coverage and are withheld when history is incomplete.",
     }

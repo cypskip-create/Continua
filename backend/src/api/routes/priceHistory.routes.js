@@ -2,10 +2,87 @@ import {Router} from 'express';
 import {z} from 'zod';
 import {query} from '../../storage/db.js';
 import {securitiesRepository} from '../../storage/repositories/securitiesRepository.js';
+import {candlesRepository} from '../../storage/repositories/candlesRepository.js';
+import {getAdapter} from '../../adapters/registry.js';
+import {env} from '../../config/index.js';
 import {asyncHandler, ApiError} from '../middleware/errorHandler.js';
 import {validateQuery, getQuery} from '../middleware/validateQuery.js';
 import {cache} from '../../storage/cache.js';
 import {publisherCloseQuery,legacyProviderCloseQuery} from '../../storage/repositories/publisherCandleQuery.js';
+
+const liveHistoryCooldown = new Map();
+const LIVE_HISTORY_COOLDOWN_MS = 15 * 60_000;
+const inFlightLiveHistory = new Map();
+
+async function hydrateStaleDailyCloses(security, from, to, existingRows) {
+    if (env.ADAPTER_MODE !== 'live' || env.NODE_ENV === 'test') return existingRows;
+    const latestDate = existingRows.reduce((max, r) => (r?.date && r.date > max ? r.date : max), '');
+    const toMs = Date.parse(`${to}T00:00:00Z`);
+    const latestMs = latestDate ? Date.parse(`${latestDate}T00:00:00Z`) : 0;
+    const staleDays = Number.isFinite(toMs) && Number.isFinite(latestMs) && latestMs > 0
+        ? (toMs - latestMs) / 86_400_000
+        : Infinity;
+    const spanDays = Number.isFinite(toMs) && Number.isFinite(Date.parse(`${from}T00:00:00Z`))
+        ? (toMs - Date.parse(`${from}T00:00:00Z`)) / 86_400_000
+        : 30;
+    // Skip live fallback if DB already has fresh closes (within 3 calendar days of window end
+    // and sufficient coverage for the requested window).
+    if (staleDays <= 3 && (existingRows.length >= 5 || spanDays <= 7)) return existingRows;
+    const symbol = security.symbol.toUpperCase();
+    const lastAttempt = liveHistoryCooldown.get(symbol) ?? 0;
+    if (Date.now() - lastAttempt < LIVE_HISTORY_COOLDOWN_MS && !inFlightLiveHistory.has(symbol)) {
+        return existingRows;
+    }
+    let job = inFlightLiveHistory.get(symbol);
+    if (!job) {
+        liveHistoryCooldown.set(symbol, Date.now());
+        job = (async () => {
+            try {
+                const adapter = getAdapter('NSE');
+                const fetchFrom = from < new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10)
+                    ? from
+                    : new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+                const raw = await adapter.getCandles(symbol, '1d', `${fetchFrom}T00:00:00.000Z`, `${to}T23:59:59.999Z`);
+                if (Array.isArray(raw) && raw.length > 0) {
+                    const cleanBars = raw.filter((c) => Number.isFinite(c?.close) && c.close > 0 && typeof c?.timestamp === 'string');
+                    if (cleanBars.length > 0) {
+                        void candlesRepository.upsertCandlesBatch(cleanBars).catch(() => {});
+                        return cleanBars.map((c) => ({
+                            securityId: security.id,
+                            date: c.timestamp.slice(0, 10),
+                            close: c.close,
+                            volume: null,
+                            adjustment: 'unknown',
+                            sourceUrl: c.sourceUrl ?? 'https://live.mystocks.co.ke/',
+                            basis: 'daily_close_only',
+                            open: null,
+                            high: null,
+                            low: null,
+                        }));
+                    }
+                }
+            } catch {
+                // Non-fatal: return whatever stored closes exist.
+            }
+            return [];
+        })().finally(() => {
+            inFlightLiveHistory.delete(symbol);
+        });
+        inFlightLiveHistory.set(symbol, job);
+    }
+    const fetched = await job;
+    if (!fetched.length) return existingRows;
+    const byDate = new Map();
+    for (const r of existingRows) {
+        if (r?.date) byDate.set(r.date, r);
+    }
+    for (const r of fetched) {
+        if (r?.date && r.date >= from && r.date <= to && !byDate.has(r.date)) {
+            byDate.set(r.date, r);
+        }
+    }
+    return [...byDate.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+}
 
 // Same explicitly close-only contract as the native Go candidate. No flat OHLC.
 export const priceHistoryRoutes = Router();
@@ -19,7 +96,8 @@ priceHistoryRoutes.get('/price-history/:symbol', validateQuery(schema), asyncHan
     if (from > to || to > now.toISOString().slice(0, 10) || Date.parse(to) - Date.parse(from) > 36525 * 86400000) throw new ApiError(400, 'Invalid history date range');
     const security = await securitiesRepository.getBySymbol('NSE', symbol);
     if (!security) throw new ApiError(404, 'Unknown stock symbol');
-    const rows = await dailyCloseHistory(security.id, from, to);
+    const storedRows = await dailyCloseHistory(security.id, from, to);
+    const rows = await hydrateStaleDailyCloses(security, from, to, storedRows);
     res.json({data: rows, basis: 'daily_close_only', ohlcAvailable: false, missingVolumeIsZero: false});
 }));
 export async function dailyCloseHistory(securityId, from, to) {

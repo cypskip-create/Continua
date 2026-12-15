@@ -155,12 +155,15 @@ export class AfxClient {
                 logger.warn({ symbol }, "AfxClient: could not extract a last-traded price — skipping this symbol's quote");
                 continue;
             }
+            const openPx = quote.open ?? quote.lastTradedPrice;
+            const highPx = quote.high ?? Math.max(openPx, quote.lastTradedPrice);
+            const lowPx = quote.low ?? Math.min(openPx, quote.lastTradedPrice);
             results.push({
                 Symbol: quote.symbol,
                 LastTradedPrice: quote.lastTradedPrice,
-                Open: quote.open ?? quote.lastTradedPrice,
-                High: quote.high ?? quote.lastTradedPrice,
-                Low: quote.low ?? quote.lastTradedPrice,
+                Open: openPx,
+                High: Math.max(highPx, openPx, quote.lastTradedPrice),
+                Low: Math.min(lowPx, openPx, quote.lastTradedPrice),
                 PrevClose: quote.prevClose ?? quote.lastTradedPrice,
                 Change: quote.change ?? 0,
                 ChangePct: quote.changePct ?? 0,

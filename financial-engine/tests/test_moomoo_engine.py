@@ -111,6 +111,11 @@ class MoomooEngineTests(unittest.TestCase):
         ]
         summary = f10.moat_and_health_summary(periods)
         self.assertEqual(summary["economicMoat"], "Wide")
+        self.assertEqual(summary["financialHealth"], "Strong")
+        self.assertEqual(summary["capitalAllocation"], "Exemplary")
+        self.assertIn(summary["uncertainty"], ("Low", "Medium"))
+        self.assertTrue(len(summary["bullsSay"]) >= 2)
+        self.assertIsInstance(summary["bearsSay"], list)
         self.assertEqual(len(summary["dupont"]), 3)
         self.assertAlmostEqual(summary["dupont"][-1]["roePercent"], 290 / 1050 * 100, places=2)
         bands = f10.valuation_bands([{"ratio": v} for v in [6.5, 7.2, 8.0, 9.5, 11.0, 12.5, 7.8]])

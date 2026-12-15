@@ -42,7 +42,9 @@ def chart_closes(html,from_date,to_date,now=None):
     node=soup(html).select_one('#myStocksChart_JS')
     if node is None:return []
     model=json.loads(node.get_text(),parse_constant=lambda _: (_ for _ in ()).throw(ValueError('nonfinite chart')))
-    charts=model.get('charts',[]);chart=charts[0] if charts else {};axes=chart.get('axes',[]);labels=axes[0].get('labels',{}) if axes else {}
+    charts=model.get('charts',[]);raw_chart=charts[0] if charts else {}
+    chart=raw_chart.get('c') if isinstance(raw_chart,dict) and isinstance(raw_chart.get('c'),dict) else raw_chart
+    axes=chart.get('axes',[]);labels=axes[0].get('labels',{}) if axes else {}
     layers=chart.get('layers',[]);layer=next((v for v in layers if v.get('id')==0),None) or next((v for v in layers if v.get('id')==1),{})
     closes=next((v['data'] for v in layer.get('dataSets',[]) if isinstance(v.get('data'),list)),[])
     if len(closes)>10000:raise ValueError('chart observation budget')

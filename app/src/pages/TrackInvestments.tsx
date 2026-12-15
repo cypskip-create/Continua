@@ -319,18 +319,19 @@ export default function TrackInvestments() {
       ref={stickyRoot}
       className="portfolio-desk page-canvas min-h-screen bg-background pb-24"
     >
-      {/* Header — thin, editorial (no back button) */}
+      {/* Header — crisp Moomoo Mobile Portfolio bar */}
       <header
         data-sticky-header
-        className="sticky top-0 z-40 bg-background/85 backdrop-blur-xl border-b border-border/60"
+        className="sticky top-0 z-40 bg-background border-b border-border/60"
       >
         <div className="flex items-center justify-between px-4 py-3">
-          <h1 className="text-base font-semibold">Portfolio</h1>
+          <h1 className="text-base font-bold tracking-tight">Portfolio</h1>
           <div className="flex items-center gap-1">
             <EngineLaunchButton />
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Refresh portfolio"
               className={`rounded-full h-9 w-9 ${isRefreshing ? "animate-spin" : ""}`}
               onClick={handleRefresh}
               data-small-target
@@ -359,18 +360,22 @@ export default function TrackInvestments() {
       <nav
         data-sticky-nav
         aria-label="Portfolio tools"
-        className="sticky top-[var(--sticky-header-height)] z-30 bg-background/95 border-b border-border"
+        className="sticky top-[var(--sticky-header-height)] z-30 bg-background border-b border-border/70"
       >
         <div
           role="tablist"
-          className="flex items-center overflow-x-auto px-4 gap-1 py-1"
+          className="flex items-center overflow-x-auto scrollbar-hide px-4 gap-5"
         >
           {PORTFOLIO_TABS.map((tab) => (
             <button
               key={tab.id}
               role="tab"
               aria-selected={activeTab === tab.id}
-              className={`pill-tab shrink-0 whitespace-nowrap ${activeTab === tab.id ? "contrast-active" : ""}`}
+              className={`shrink-0 whitespace-nowrap py-2.5 text-xs font-bold border-b-2 transition-colors ${
+                activeTab === tab.id
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
               onClick={() => {
                 setActiveTab(tab.id);
                 requestAnimationFrame(() =>

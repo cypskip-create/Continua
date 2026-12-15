@@ -242,7 +242,7 @@ export function usePosts({enabled=true}:{enabled?:boolean}={}) {
 
       // Fetch quoted posts in bulk
       const quotedIds = postsData.map((p: any) => p.quoted_post_id).filter(Boolean);
-      let quotedMap = new Map<string, any>();
+      const quotedMap = new Map<string, any>();
       if (quotedIds.length > 0) {
         const { data: quotedPosts } = await supabase.from('posts').select('*').in('id', quotedIds);
         if (quotedPosts) {

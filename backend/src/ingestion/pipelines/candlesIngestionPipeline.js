@@ -60,12 +60,15 @@ export async function ingestDailyCandles(adapter, symbols, days) {
             });
         }
     }
+    const status = stored > 0
+        ? (errors.length === 0 ? "success" : "partial")
+        : (symbols.length === 0 && errors.length === 0 ? "success" : "failed");
     await ingestionLogRepository.log({
         exchange: adapter.exchange, dataset: "candle",
-        status: errors.length === 0 ? "success" : (stored > 0 ? "partial" : "failed"),
+        status,
         recordCount: stored, errorCount: errors.length,
         startedAt, finishedAt: new Date().toISOString(),
-        errors: errors.length ? errors.slice(0, 20) : undefined,
+        errors: errors.length ? errors.slice(0, 20) : (stored === 0 && symbols.length > 0 ? ["No daily candles returned by exchange adapter"] : undefined),
     });
     if (duplicatesDropped)
         logger.warn({ exchange: adapter.exchange, duplicatesDropped }, "Candle ingestion dropped duplicate bars");

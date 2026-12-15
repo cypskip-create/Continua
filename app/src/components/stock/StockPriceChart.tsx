@@ -866,7 +866,7 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
     </ResponsiveContainer>
   );
 
-  const VolumePanel = () => (
+  const renderVolumeBlock = () => (
     <div className="shrink-0 border-t border-border/30 pt-1 relative" style={{ height: VOLUME_PANEL_HEIGHT }}>
       <span className="absolute top-0.5 left-1 text-[0.5625rem] font-bold text-muted-foreground tracking-wide z-10">VOL</span>
       {renderVolumePanel()}
@@ -927,7 +927,7 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
           {renderDrawLayer()}
         </div>
         {evidenceNotice}
-        {hasVolume && <VolumePanel />}
+        {hasVolume && renderVolumeBlock()}
         {hasSubPanel && <div className="shrink-0 border-t border-border/30 pt-1" style={{ height: SUB_PANEL_HEIGHT }}>{renderSubPanel()}</div>}
       </div>
     );
@@ -991,7 +991,7 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
         {renderDrawLayer()}
       </div>
       {evidenceNotice}
-      {hasVolume && <VolumePanel />}
+      {hasVolume && renderVolumeBlock()}
       {hasSubPanel && <div className="shrink-0 border-t border-border/30 pt-1" style={{ height: SUB_PANEL_HEIGHT }}>{renderSubPanel()}</div>}
     </div>
   );

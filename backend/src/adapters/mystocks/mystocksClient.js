@@ -67,6 +67,8 @@
  */
 import { logger } from "../../monitoring/logger.js";
 import { KNOWN_NSE_SYMBOLS } from "../nse/knownSymbols.js";
+import { AfxClient } from "../afx/afxClient.js";
+const afxFallback = new AfxClient();
 const BASE_URL = "https://live.mystocks.co.ke";
 const USER_AGENT = "Mozilla/5.0 (compatible; ContinuaBot/1.0; +https://github.com/cypskip-create/Continua)";
 /**
@@ -129,10 +131,10 @@ async function getChartSession(slug) {
     if (cached && Date.now() - cached.fetchedAt < CHART_SESSION_TTL_MS)
         return cached.token;
     try {
-        const res = await fetch(`${BASE_URL}/stock=${slug}?historical`, {
+        const res = await fetchWithRetry(`${BASE_URL}/stock=${slug}?historical`, {
             headers: { Accept: "text/html", "User-Agent": USER_AGENT },
-            signal: AbortSignal.timeout(15_000),
-        });
+            signal: AbortSignal.timeout(20_000),
+        }, 2);
         if (!res.ok)
             return null;
         const html = await res.text();
@@ -157,8 +159,8 @@ async function fetchDailyHistory(symbol, from, to, retried = false) {
     try {
         const res = await fetchWithRetry(url, {
             headers: { Accept: "text/html", Referer: `${BASE_URL}/stock=${slug}?historical`, "User-Agent": USER_AGENT, "X-MSL-Chart": token },
-            signal: AbortSignal.timeout(15_000),
-        });
+            signal: AbortSignal.timeout(20_000),
+        }, 2);
         if (!res.ok)
             return [];
         const html = await res.text();
@@ -171,7 +173,8 @@ async function fetchDailyHistory(symbol, from, to, retried = false) {
             return [];
         }
         const model = JSON.parse(encoded);
-        const chart = model.charts?.[0];
+        const rawChart = model.charts?.[0];
+        const chart = (rawChart && typeof rawChart.c === "object" && rawChart.c) ? rawChart.c : rawChart;
         const labels = chart?.axes?.[0]?.labels ?? {};
         const priceLayer = chart?.layers?.find((layer) => layer.id === 0) ?? chart?.layers?.find((layer) => layer.id === 1);
         const closes = priceLayer?.dataSets?.find((set) => Array.isArray(set.data))?.data ?? [];
@@ -210,8 +213,8 @@ async function fetchOneQuote(symbol) {
                     Referer: `${BASE_URL}/stock=${slug}`,
                     "User-Agent": USER_AGENT,
                 },
-                signal: AbortSignal.timeout(10_000),
-            });
+                signal: AbortSignal.timeout(15_000),
+            }, 2);
         }
         catch (err) {
             logger.warn({ symbol, err: err instanceof Error ? err.message : err }, "MyStocksClient: fetch failed");
@@ -316,12 +319,33 @@ export class MyStocksClient {
         // the same way afx.kwayisi.org apparently blocks datacenter traffic.
         const CONCURRENCY = 5;
         const results = [];
+        const fetchedSymbols = new Set();
         for (let i = 0; i < targets.length; i += CONCURRENCY) {
             const batch = targets.slice(i, i + CONCURRENCY);
             const batchResults = await Promise.all(batch.map((symbol) => fetchOneQuote(symbol)));
-            for (const q of batchResults)
-                if (q)
+            for (const q of batchResults) {
+                if (q) {
                     results.push(q);
+                    fetchedSymbols.add(q.Symbol.toUpperCase());
+                }
+            }
+        }
+        // If MyStocks missed symbols (transient timeout / datacenter throttling), fall back
+        // to AFX for a bounded batch of missing tickers so live quotes never stall indefinitely.
+        const missing = targets.filter((s) => !fetchedSymbols.has(s.toUpperCase()));
+        if (missing.length > 0 && missing.length <= 25) {
+            try {
+                const fallbackQuotes = await afxFallback.fetchQuotes(missing);
+                for (const q of fallbackQuotes) {
+                    if (q && !fetchedSymbols.has(q.Symbol.toUpperCase())) {
+                        results.push(q);
+                        fetchedSymbols.add(q.Symbol.toUpperCase());
+                    }
+                }
+            }
+            catch (err) {
+                logger.warn({ err: err instanceof Error ? err.message : err, missingCount: missing.length }, "MyStocksClient: AFX fallback quotes failed");
+            }
         }
         return results;
     }
@@ -331,7 +355,15 @@ export class MyStocksClient {
     async fetchCandles(symbol, interval, from, to) {
         if (interval !== "1D")
             return [];
-        return fetchDailyHistory(symbol, from, to);
+        const bars = await fetchDailyHistory(symbol, from, to);
+        if (bars.length > 0)
+            return bars;
+        try {
+            return await afxFallback.fetchCandles(symbol, interval, from, to);
+        }
+        catch {
+            return [];
+        }
     }
     async fetchCompanyProfile(_symbol) {
         return null;

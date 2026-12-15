@@ -138,21 +138,22 @@ export default function Home() {
             reported earnings merged into one chronological feed. */}
         <HomeEngineIntro plan={profile?.subscription_plan} />
 
-        {/* A compact research launchpad makes the analysis workflow visible
-            from Home instead of hiding capable tools several screens deep. */}
+        {/* Moomoo-style Research Toolkit launchpad */}
         <div>
           <Eyebrow action="All markets" onAction={() => navigate('/markets')}>Research Toolkit</Eyebrow>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             {researchTools.map((tool) => (
               <button
                 key={tool.label}
                 type="button"
                 data-small-target
                 onClick={() => navigate(tool.route)}
-                className="home-research-tool min-h-[88px] px-1 text-left hover:text-primary transition-colors"
+                className="home-research-tool min-h-[86px] rounded-2xl border border-border/60 bg-card p-3 text-left hover:border-primary/40 hover:bg-primary/5 transition-colors"
               >
-                <tool.icon className="h-4 w-4 text-primary mb-3" />
-                <p className="text-xs font-bold">{tool.label}</p>
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary/12 text-primary mb-2">
+                  <tool.icon className="h-3.5 w-3.5" />
+                </span>
+                <p className="text-xs font-bold text-foreground">{tool.label}</p>
                 <p className="text-[0.625rem] leading-snug text-muted-foreground mt-0.5">{tool.detail}</p>
               </button>
             ))}

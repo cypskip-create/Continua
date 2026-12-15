@@ -22,7 +22,10 @@ import { useStickyHeights } from "@/hooks/useStickyHeights";
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, RefreshCw, Zap } from "lucide-react";
+import { ArrowLeft, Bell, RefreshCw, Search, ShieldAlert, ShieldCheck, X, Zap } from "lucide-react";
+import { ContinuaScoreCard } from "@/components/stock/ContinuaScore";
+import type { ContinuaScores } from "@/components/stock/ContinuaScore";
+import { useResearch } from "@/hooks/useResearch";
 import type { EngineBundle } from "@/api/engineApi";
 import { ContinuaApiError } from '@/api/client';
 import { useAuth } from "@/hooks/useAuth";
@@ -50,7 +53,7 @@ import { MoomooChipCapitalDesk } from "@/components/engine/MoomooChipCapitalDesk
 import { MoomooF10Desk } from "@/components/engine/MoomooF10Desk";
 import { MoomooMarketMonitorDesk, StockNotesCard } from "@/components/engine/MoomooMarketMonitorDesk";
 
-const QUICK_NSE_TICKERS = ["SCOM", "EQTY", "KCB", "COOP", "EABL", "ABSA", "SCBK", "BAT"];
+const QUICK_NSE_TICKERS = ["SCOM", "EQTY", "KCB", "COOP", "NCBA", "EABL", "ABSA", "SCBK", "BAT"];
 
 const tools = [
   "Briefing",
@@ -183,8 +186,33 @@ export default function Engine() {
     "KCB"
   ).toUpperCase();
   const [goalDraft, setGoalDraft] = useState<{ base: string; value: string } | null>(null);
-  const [toolSearch,setToolSearch]=useState('');
+  const [toolSearch, setToolSearch] = useState("");
+  const [toolFinderOpen, setToolFinderOpen] = useState(false);
   const tool = toolFromParam(params.get("tool"));
+  const { research: symbolResearch } = useResearch(symbol);
+  const symbolScores: ContinuaScores =
+    symbolResearch?.score?.inputs?.methodologyVersion === "continua-c-score-v2"
+      ? {
+          value: symbolResearch.score.afriValue ?? null,
+          growth: symbolResearch.score.afriGrowth ?? null,
+          health: symbolResearch.score.afriHealth ?? null,
+          dividend: symbolResearch.score.afriIncome ?? null,
+          risk: symbolResearch.score.afriRisk ?? null,
+          position: symbolResearch.score.afriMomentum ?? null,
+          quality: symbolResearch.score.afriQuality ?? null,
+          overall: symbolResearch.score.afriScore ?? null,
+          evidence: symbolResearch.score.inputs,
+        }
+      : {
+          value: null,
+          growth: null,
+          health: null,
+          dividend: null,
+          risk: null,
+          position: null,
+          quality: null,
+          overall: null,
+        };
   const rememberedTools = useRef<Record<string, Tool>>({});
   const group = groups.find((item) => item.tools.includes(tool))!;
   useEffect(() => { rememberedTools.current[group.name] = tool; }, [group.name, tool]);
@@ -251,22 +279,49 @@ export default function Engine() {
         data-sticky-header
         className="sticky top-0 z-30 border-b border-border/70 bg-background/95 backdrop-blur-xl"
       >
-        <div className="flex items-center gap-2.5 px-4 py-2.5">
+        <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2.5">
           <button
             type="button"
             aria-label="Back"
             onClick={() => navigateBack(navigate, "/")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted/60 transition-colors"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-muted/60 transition-colors"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-primary">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
             <Zap className="h-4 w-4" />
           </span>
-          <h1 className="text-base font-bold tracking-tight">Continua Engine</h1>
-          <span className="ml-auto rounded-full bg-primary/12 px-2.5 py-0.5 text-[0.65rem] font-semibold text-primary">
-            {fullEngine ? "Premium Plus" : paid ? "Premium" : "Free"}
-          </span>
+          <div className="min-w-0">
+            <h1 className="text-sm font-extrabold tracking-tight leading-tight">Continua Engine</h1>
+            <p className="text-[0.625rem] font-medium text-muted-foreground truncate">
+              {symbol} · {exchangeMeta.code} · {tool}
+            </p>
+          </div>
+          <div className="ml-auto flex items-center gap-1.5">
+            {paid && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Find an Engine tool"
+                  onClick={() => setToolFinderOpen((v) => !v)}
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${toolFinderOpen ? "bg-primary text-primary-foreground" : "bg-muted/50 text-muted-foreground hover:text-foreground"}`}
+                >
+                  {toolFinderOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Create price alert"
+                  onClick={() => setAlertsOpen(true)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <Bell className="h-4 w-4" />
+                </button>
+              </>
+            )}
+            <span className="rounded-full bg-primary/12 px-2.5 py-1 text-[0.625rem] font-bold text-primary">
+              {fullEngine ? "Plus" : paid ? "Premium" : "Free"}
+            </span>
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4">
@@ -451,13 +506,74 @@ export default function Engine() {
                 ))}
               </div>
             </nav>
-            <details className="engine-tool-finder" open={group.name==='My workspace'}><summary>Find an Engine tool</summary><section className="py-3 space-y-3" aria-label="Research shortcuts">
-              <label className="text-xs text-muted-foreground block">Find an Engine tool<input aria-label="Find an Engine tool" type="search" value={toolSearch} onChange={e=>setToolSearch(e.target.value)} placeholder="Search tools, evidence, risk…" className="mt-1 w-full rounded-xl border bg-background px-3 py-2 text-sm text-foreground"/></label>
-              {toolSearch.trim()?<div className="flex flex-wrap gap-2">{tools.filter(t=>`${t} ${toolHelp[t]}`.toLowerCase().includes(toolSearch.trim().toLowerCase())).map(t=><button key={t} className="rounded-full border px-3 py-2 text-xs" onClick={()=>{setTool(t);setToolSearch('')}}>{t}{!canUseEngineTool(profile?.subscription_plan,t)?' · Plus':''}</button>)}{!tools.some(t=>`${t} ${toolHelp[t]}`.toLowerCase().includes(toolSearch.trim().toLowerCase()))&&<p className="text-sm text-muted-foreground">No matching tool. Try “evidence”, “earnings” or “risk”.</p>}</div>:<div className="flex flex-wrap gap-2 text-xs">{[['Check the evidence','Evidence'],['Understand results','Earnings & Reports'],['Challenge assumptions','Scenario lab']].map(([label,target])=><button key={target} className="rounded-full border px-3 py-2" onClick={()=>setTool(target as Tool)}>{label} →{!canUseEngineTool(profile?.subscription_plan,target)?' Plus':''}</button>)}</div>}
-            </section></details>
-            <div className="engine-tool-context" aria-label="Current research tool">
-              <p className="font-semibold flex items-center gap-2">{tool}{["Portfolio", "Preferences"].includes(tool) ? "" : ` · ${symbol}`}<ToolHelp tool={tool} description={toolHelp[tool]}/></p>
-              <p className="text-sm text-muted-foreground">{toolHelp[tool]}</p>
+            {toolFinderOpen && (
+              <section className="my-3 rounded-2xl border border-border/70 bg-card p-3.5 space-y-3 animate-fade-in" aria-label="Research shortcuts">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    aria-label="Find an Engine tool"
+                    type="search"
+                    value={toolSearch}
+                    onChange={(e) => setToolSearch(e.target.value)}
+                    placeholder="Jump to any Engine desk (F10, Technicals, Valuation, Chips, Risk…)"
+                    className="w-full rounded-xl border border-border bg-background py-2 pl-9 pr-3 text-sm text-foreground"
+                  />
+                </div>
+                {toolSearch.trim() ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {tools
+                      .filter((t) => `${t} ${toolHelp[t]}`.toLowerCase().includes(toolSearch.trim().toLowerCase()))
+                      .map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          className="rounded-full border border-border bg-muted/40 px-3 py-1.5 text-xs font-semibold hover:border-primary hover:text-primary"
+                          onClick={() => {
+                            setTool(t);
+                            setToolSearch("");
+                            setToolFinderOpen(false);
+                          }}
+                        >
+                          {t}
+                          {!canUseEngineTool(profile?.subscription_plan, t) ? " · Plus" : ""}
+                        </button>
+                      ))}
+                    {!tools.some((t) => `${t} ${toolHelp[t]}`.toLowerCase().includes(toolSearch.trim().toLowerCase())) && (
+                      <p className="text-xs text-muted-foreground">No matching tool. Try “F10”, “Valuation”, “Technicals” or “Risk”.</p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5 text-xs">
+                    {[
+                      ["Check Evidence", "Evidence"],
+                      ["F10 & Moat", "F10 Deep"],
+                      ["Technicals & Signals", "Technicals"],
+                      ["Cost & Money Flow", "Chips & Flow"],
+                      ["Scenario Lab", "Scenario lab"],
+                    ].map(([label, target]) => (
+                      <button
+                        key={target}
+                        type="button"
+                        className="rounded-full border border-border/80 bg-muted/30 px-3 py-1.5 font-semibold hover:border-primary hover:text-primary"
+                        onClick={() => {
+                          setTool(target as Tool);
+                          setToolFinderOpen(false);
+                        }}
+                      >
+                        {label} →{!canUseEngineTool(profile?.subscription_plan, target) ? " Plus" : ""}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+            <div className="engine-tool-context mt-3 rounded-xl border border-border/60 bg-muted/20 px-3.5 py-2.5" aria-label="Current research tool">
+              <p className="text-sm font-bold flex items-center gap-2">
+                {tool}
+                {["Portfolio", "Preferences"].includes(tool) ? "" : ` · ${symbol}`}
+                <ToolHelp tool={tool} description={toolHelp[tool]} />
+              </p>
+              <p className="mt-0.5 text-sm text-muted-foreground">{toolHelp[tool]}</p>
             </div>
             {!toolAllowed ? <section className="py-6 space-y-3"><h3 className="text-lg font-semibold">{tool} is included with Premium Plus</h3><p className="text-sm text-muted-foreground">Your Premium company research and all expanded Fundamentals Forecast details remain available.</p><Link to="/upgrade" className="text-primary font-semibold">Explore Premium Plus →</Link></section> : group.name === "My workspace" || (tool==='Risk lab'||tool==='Risk Intelligence'||['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case','Market Monitor'].includes(tool)) ? null : query.isLoading ? (
               <p role="status" className="py-10 text-sm text-muted-foreground">
@@ -481,7 +597,7 @@ export default function Engine() {
                   {tool==='Evidence'&&<EngineReliabilityDesk data={data} expanded onTool={target=>setTool(toolFromParam(target))}/>}
                   {tool==='Evidence'&&<><FinancialVersionDesk symbol={symbol}/>{fullEngine&&<><InvestmentCoverage/><InstitutionalWorkbench key={`models:${user?.id}:${profile?.subscription_plan}`} mode="Model evidence" symbol={symbol}/><EvidenceImportLab title="Industry statement extraction review" kinds={['financial-extension']}/></>}</>}
                   {query.isError&&<p role="status" className="text-sm text-muted-foreground">The background update could not connect. Showing your last saved research with its original date. <button className="text-primary" onClick={()=>void query.refetch()}>Retry update</button></p>}
-                  <EngineCompanyHero data={data} sector={instruments.find(item=>item.symbol===symbol)?.sector}/>
+                  <EngineCompanyHero data={data} sector={instruments.find(item=>item.symbol===symbol)?.sector} onAlert={() => setAlertsOpen(true)} />
                   {tool!=='Evidence'&&<details className="engine-source-disclosure"><summary>Evidence & coverage · <RollingNumber value={data.coverage.annualPeriods} /> annual observations</summary><EngineReliabilityDesk data={data} onTool={target=>setTool(toolFromParam(target))}/></details>}
                   {!!data.unavailable?.length && (
                     <p role="status" className="text-sm text-muted-foreground">
@@ -550,6 +666,7 @@ export default function Engine() {
                           Stock notes →
                         </button>
                       </div>
+                      <ContinuaScoreCard scores={symbolScores} symbol={symbol} currency={data.currency} />
                       <Briefing data={data} goal={goal} />
                       <StockNotesCard symbol={symbol} />
                       <BriefingDecisionDesk key={symbol} data={data}/>
@@ -605,7 +722,9 @@ export default function Engine() {
                   {tool === "Forecast" && <><EngineForecastDesk key={symbol} symbol={symbol} currency={data.currency}/><InstitutionalWorkbench key={`forecast:${user?.id}:${profile?.subscription_plan}:${symbol}`} mode="Forecast" symbol={symbol}/></>}
                   {tool === "Earnings & Reports" && <><EngineReportsDesk key={symbol} data={data}/><CompanyEvidenceDesk data={data}/></>}
                   {tool === "Valuation" && (
-                    <section className="divide-y divide-border/70">
+                    <section className="space-y-4">
+                      <ContinuaScoreCard scores={symbolScores} symbol={symbol} currency={data.currency} />
+                      <div className="divide-y divide-border/70">
                       <ValuationPreview symbol={symbol} currency={data.currency} name={data.companyName} sector={instruments.find(item=>item.symbol===symbol)?.sector??""} price={Number(data.quote?.lastPrice??0)}/>
                       <ValuationSensitivityDesk key={symbol} data={data}/>
                       {data.valuation?.models.map((model) => (
@@ -632,6 +751,7 @@ export default function Engine() {
                           No usable valuation inputs yet.
                         </p>
                       )}
+                      </div>
                     </section>
                   )}
                   {tool === "F10 Deep" && <MoomooF10Desk key={symbol} symbol={symbol} exchange={exchange} />}
@@ -797,26 +917,53 @@ function Briefing({ data, goal }: { data: EngineBundle; goal: string }) {
           </p>
         )}
       </div>
-      <div className="grid gap-6 sm:grid-cols-2">
-        {[
-          ["Supporting evidence", data.briefing.strengths],
-          ["Risks to examine", data.briefing.risks],
-        ].map(([label, entries]) => (
-          <details key={label as string} open>
-            <summary>{label as string} · <RollingNumber value={(entries as string[]).length} /></summary>
-            {(entries as string[]).length ? (
-              (entries as string[]).map((item) => (
-                <p className="mt-2 text-sm text-muted-foreground" key={item}>
-                  {item}
-                </p>
-              ))
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">
-                No additional signal from the available inputs.
-              </p>
-            )}
-          </details>
-        ))}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-bull/25 bg-bull/5 p-4 space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold text-bull">
+              <ShieldCheck className="h-4 w-4" />
+              Supporting evidence
+            </h4>
+            <span className="rounded-full bg-bull/15 px-2 py-0.5 text-[0.625rem] font-bold text-bull tabular-nums">
+              <RollingNumber value={data.briefing.strengths.length} />
+            </span>
+          </div>
+          {data.briefing.strengths.length ? (
+            <ul className="space-y-1.5 text-xs leading-relaxed text-foreground/90">
+              {data.briefing.strengths.map((item) => (
+                <li key={item} className="flex gap-1.5">
+                  <span className="font-bold text-bull">•</span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted-foreground">No additional signal from the available inputs.</p>
+          )}
+        </div>
+        <div className="rounded-2xl border border-bear/25 bg-bear/5 p-4 space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold text-bear">
+              <ShieldAlert className="h-4 w-4" />
+              Risks to examine
+            </h4>
+            <span className="rounded-full bg-bear/15 px-2 py-0.5 text-[0.625rem] font-bold text-bear tabular-nums">
+              <RollingNumber value={data.briefing.risks.length} />
+            </span>
+          </div>
+          {data.briefing.risks.length ? (
+            <ul className="space-y-1.5 text-xs leading-relaxed text-foreground/90">
+              {data.briefing.risks.map((item) => (
+                <li key={item} className="flex gap-1.5">
+                  <span className="font-bold text-bear">•</span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted-foreground">No additional signal from the available inputs.</p>
+          )}
+        </div>
       </div>
       <details><summary>How this briefing was calculated</summary><p className="mt-1 text-sm text-muted-foreground">{data.briefing.methodology}</p></details>
     </section>

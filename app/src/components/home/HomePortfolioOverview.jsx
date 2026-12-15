@@ -10,7 +10,7 @@ import { usePortfolioHistory } from '@/hooks/usePortfolioHistory';
 import { computePortfolioStats } from '@/lib/stockPrices';
 import { chartTimeScrubIndex } from '@/lib/chartScrub';
 
-const periods = ['1D', '1W', '1M', '3M', '1Y', 'ALL'];
+const periods = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'ALL'];
 const money = value => `KES ${Math.abs(value).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function HomePortfolioOverview({ portfolio, quotes, visible, onToggle }) {
@@ -25,7 +25,12 @@ export function HomePortfolioOverview({ portfolio, quotes, visible, onToggle }) 
   const displayCost=inspected?.cost??stats.totalCost;
   const displayGain = displayValue - displayCost;
   const displayPct = displayCost > 0 ? displayGain / displayCost * 100 : 0;
-  const periodChange = points.length >= 2 ? points.at(-1).value - points[0].value : displayGain;
+  const periodStart = points.length >= 2 ? points[0].value : null;
+  const periodEnd = points.length >= 2 ? (inspected?.value ?? points.at(-1).value) : null;
+  const periodChange = periodStart != null && periodEnd != null ? periodEnd - periodStart : displayGain;
+  const periodPct = periodStart != null && periodStart > 0 ? (periodChange / periodStart) * 100 : displayPct;
+  const heroChange = inspected ? displayGain : (points.length >= 2 ? periodChange : displayGain);
+  const heroPct = inspected ? displayPct : (points.length >= 2 ? periodPct : displayPct);
   const color = periodChange >= 0 ? 'hsl(var(--bull))' : 'hsl(var(--bear))';
   const inspectPointer = event => {
     if (!visible || !covered) return;
@@ -42,7 +47,7 @@ export function HomePortfolioOverview({ portfolio, quotes, visible, onToggle }) 
       <div className="home-periods" aria-label="Portfolio chart timeframe">{periods.map(p => <button key={p} type="button" aria-pressed={period === p} onClick={() => {setPeriod(p); setInspected(null);}}>{p === 'ALL' ? 'All' : p}</button>)}</div>
     </div>
     <p className="home-portfolio-value">{!visible ? '••••••' : ready ? <RollingNumber value={money(displayValue)}/> : portfolio.length ? 'Awaiting prices' : 'KES 0.00'}</p>
-    <p className={`home-portfolio-return ${displayGain >= 0 ? 'text-bull' : 'text-bear'}`}>{ready ? visible ? <>{displayGain >= 0 ? '↗' : '↘'} <RollingNumber value={signedMoney(displayGain)}/> (<RollingNumber value={`${displayPct >= 0 ? '+' : ''}${displayPct.toFixed(2)}%`}/>){inspected && <span> · {new Date(inspected.timestamp).toLocaleDateString('en-KE',{timeZone:'Africa/Nairobi'})}</span>}</> : '••••••' : portfolio.length ? `${stats.pricedCount}/${portfolio.length} holdings priced` : 'Add your first holding to track your portfolio'}</p>
+    <p className={`home-portfolio-return ${heroChange >= 0 ? 'text-bull' : 'text-bear'}`}>{ready ? visible ? <>{heroChange >= 0 ? '↗' : '↘'} <RollingNumber value={signedMoney(heroChange)}/> (<RollingNumber value={`${heroPct >= 0 ? '+' : ''}${heroPct.toFixed(2)}%`}/>) <span className="text-muted-foreground font-normal">{inspected ? `· ${new Date(inspected.timestamp).toLocaleDateString('en-KE',{timeZone:'Africa/Nairobi'})}` : points.length >= 2 ? period : 'All time'}</span></> : '••••••' : portfolio.length ? `${stats.pricedCount}/${portfolio.length} holdings priced` : 'Add your first holding to track your portfolio'}</p>
     <div className="home-portfolio-chart relative touch-none select-none" onPointerDown={event => {if(!visible||!covered||points.length<2||event.target.closest('button,a,input,select,textarea,[role="button"]'))return;event.currentTarget.setPointerCapture(event.pointerId); inspectPointer(event);}} onPointerMove={inspectPointer} onPointerUp={event => {if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);setInspected(null);}} onPointerCancel={() => setInspected(null)} onPointerLeave={event => {if(!event.currentTarget.hasPointerCapture(event.pointerId))setInspected(null);}}>
       {inspected && visible && covered && points.length>1 && <div aria-hidden="true" className="pointer-events-none absolute top-4 bottom-7 z-10 w-px bg-muted-foreground/50" style={{left: 'calc((100% - 42px) * '+((inspected.timestamp-points[0].timestamp)/Math.max(1,points.at(-1).timestamp-points[0].timestamp))+')'}}/>}
       {!visible ? <p>Portfolio chart hidden</p> : isLoading ? <p role="status">Loading recorded valuations…</p> : state.kind==='point'?<SingleObservation date={points[0].date} valueLabel={money(points[0].value)}/>: covered ? <Suspense fallback={<div role="status" className="h-[180px] rounded bg-muted motion-safe:animate-pulse" aria-label="Opening chart" />}><HomeHistoryPlot points={points} gradient={gradient} color={color} inspected={inspected}/></Suspense> : <div className="history-message" role={state.kind==='error'?'alert':'status'}><p>{state.message}</p>{historyError&&<button type="button" className="text-primary underline" onClick={()=>void retryHistory()}>Retry history</button>}</div>}

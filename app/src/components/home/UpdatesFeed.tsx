@@ -126,14 +126,17 @@ export function UpdatesFeed({ followedSymbols, limit = 12, compact = false }: Up
 
   const filtered = events;
 
-  // Lightweight "new since last visit" count — purely a local UI nicety,
-  // not a synced read-state, so it's fine to key off localStorage.
-  const [newCount, setNewCount] = useState(0);
+  // Lightweight "new since last visit" count — derived without synchronous setState in effect.
+  const [baselineLastSeen] = useState<string | null>(() => {
+    try { return localStorage.getItem(LAST_SEEN_KEY); } catch { return null; }
+  });
+  const newCount = useMemo(
+    () => (baselineLastSeen ? events.filter((e) => e.timestamp > baselineLastSeen).length : 0),
+    [baselineLastSeen, events],
+  );
   useEffect(() => {
-    const lastSeen = localStorage.getItem(LAST_SEEN_KEY);
-    setNewCount(lastSeen ? events.filter((e) => e.timestamp > lastSeen).length : 0);
     if (events.length > 0) {
-      localStorage.setItem(LAST_SEEN_KEY, events[0].timestamp);
+      try { localStorage.setItem(LAST_SEEN_KEY, events[0].timestamp); } catch { /* ignore */ }
     }
   }, [events]);
 

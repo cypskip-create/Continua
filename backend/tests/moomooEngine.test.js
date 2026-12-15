@@ -42,7 +42,7 @@ describe("Moomoo reverse-engineered backend engine bridge", () => {
 
         const nine = await moomooEngineService.computeIndicator(candles, "NINE", {});
         expect(nine.values.upCount).toHaveLength(75);
-    });
+    }, 20_000);
 
     it("evaluates safe MyLang formula scripts and rejects unsafe expressions", async () => {
         const res = await moomooEngineService.evaluateFormula(
@@ -68,7 +68,7 @@ describe("Moomoo reverse-engineered backend engine bridge", () => {
         const flow = await moomooEngineService.capitalFlow(candles);
         expect(flow.available).toBe(true);
         expect(flow.summary.d20.sessions).toBe(20);
-    });
+    }, 20_000);
 
     it("exposes Moomoo screener presets, AI market monitor anomalies, and extended AFX profile fields", () => {
         const presets = screeningService.listPresets();

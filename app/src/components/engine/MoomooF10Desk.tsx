@@ -47,6 +47,11 @@ export interface F10Payload {
   sectorKind?: string;
   yearsObserved?: number;
   economicMoat?: string | null;
+  financialHealth?: string | null;
+  capitalAllocation?: string | null;
+  uncertainty?: string | null;
+  bullsSay?: string[];
+  bearsSay?: string[];
   averageRoePercent?: number | null;
   averageNetMarginPercent?: number | null;
   averageCashConversion?: number | null;
@@ -169,6 +174,20 @@ export function MoomooF10Desk({
               Moat: {data.economicMoat ?? "Pending ≥3y ROE"} ·{" "}
               <RollingNumber value={data.yearsObserved ?? dupontRows.length} />y
             </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              ["Economic Moat", data.economicMoat ?? "Pending"],
+              ["Financial Health", data.financialHealth ?? "Pending"],
+              ["Capital Allocation", data.capitalAllocation ?? "Not Rated"],
+              ["Uncertainty", data.uncertainty ?? "Pending"],
+            ].map(([pillar, grade]) => (
+              <div key={pillar} className="rounded-xl border border-border/60 bg-muted/25 px-3 py-2">
+                <p className="text-[0.625rem] uppercase tracking-wide text-muted-foreground">{pillar}</p>
+                <p className="mt-0.5 text-xs font-bold text-foreground">{grade}</p>
+              </div>
+            ))}
           </div>
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-y border-border/50 py-3 sm:grid-cols-4">
