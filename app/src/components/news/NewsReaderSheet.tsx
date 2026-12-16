@@ -1,7 +1,8 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Newspaper, ExternalLink, ArrowLeft } from "lucide-react";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+import { Newspaper, ExternalLink, ArrowLeft, RefreshCw } from "lucide-react";
 import { formatTimestamp } from "@/lib/formatTimestamp";
 import { useNavigate } from "react-router-dom";
 import type { NewsItem } from "@/api/types";
@@ -18,7 +19,7 @@ interface NewsReaderSheetProps {
 
 /**
  * Full-screen reader. The lightweight feed opens instantly, then the detail
- * endpoint fills in the extracted article body without delaying the list.
+ * endpoint fills in the full extracted article body without delaying the list.
  */
 export function NewsReaderSheet({ item, open, onOpenChange }: NewsReaderSheetProps) {
   const navigate = useNavigate();
@@ -32,13 +33,19 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
     queryKey: ["continua", "news", "detail", item.id],
     queryFn: () => newsApi.getById(item.id),
     enabled: open,
-    staleTime: 0,
+    staleTime: 10 * 60_000,
+    retry: 1,
   });
   const article = detail.data ?? item;
   const linkedSymbols = article.relevance?.version === 2 ? article.relevance.evidence.map(e => e.symbol) : [];
   const { quotes } = useLiveQuotes(linkedSymbols);
-  const body = article.content?.trim() || article.excerpt?.trim() || "";
+  const fullContent = article.content?.trim() || "";
+  const excerptText = article.excerpt?.trim() || "";
+  const hasFullArticle = fullContent.length >= 450 && fullContent.length > excerptText.length + 60;
+  const body = fullContent || excerptText;
   const paragraphs = body.split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
+  const wordCount = body ? body.split(/\s+/).filter(Boolean).length : 0;
+  const readMinutes = hasFullArticle ? Math.max(1, Math.round(wordCount / 210)) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -51,7 +58,10 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
             </button>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">{article.sourceName}</p>
-              <p className="text-[0.6875rem] text-muted-foreground">{formatTimestamp(article.publishedAt)}</p>
+              <p className="text-[0.6875rem] text-muted-foreground">
+                {formatTimestamp(article.publishedAt)}
+                {readMinutes ? ` · ${readMinutes} min read` : ""}
+              </p>
             </div>
           </header>
           <div
@@ -70,6 +80,9 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
             <div className="flex items-center gap-2 mb-2">
               <span className="text-xs font-semibold text-primary">{article.sourceName}</span>
               <span className="text-xs text-muted-foreground">{formatTimestamp(article.publishedAt)}</span>
+              {readMinutes && (
+                <span className="text-xs text-muted-foreground">· {readMinutes} min read</span>
+              )}
             </div>
 
             <h2 className="mb-4 text-2xl font-bold leading-tight sm:text-3xl">{article.headline}</h2>
@@ -91,10 +104,41 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
               </div>
             )}
 
-            {detail.isLoading && !article.content && <p className="mb-4 animate-pulse text-sm text-muted-foreground">Loading article…</p>}
             <div className="space-y-4">
-              {paragraphs.map((paragraph, index) => <p key={index} className="whitespace-pre-line text-base leading-8 text-foreground/90">{paragraph}</p>)}
+              {paragraphs.map((paragraph, index) => (
+                <p key={index} className="whitespace-pre-line text-base leading-8 text-foreground/90">
+                  {paragraph}
+                </p>
+              ))}
             </div>
+
+            {detail.isFetching && !hasFullArticle && (
+              <SkeletonRegion label="Loading full article" className="mt-5 space-y-3">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-[94%]" />
+                <Skeleton className="h-4 w-[88%]" />
+                <div className="pt-2 space-y-3">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-[91%]" />
+                  <Skeleton className="h-4 w-[76%]" />
+                </div>
+              </SkeletonRegion>
+            )}
+
+            {detail.isError && !hasFullArticle && (
+              <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
+                <span>Could not load the full article body.</span>
+                <button
+                  type="button"
+                  data-small-target
+                  onClick={() => void detail.refetch()}
+                  className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry
+                </button>
+              </div>
+            )}
           </article>
           </div>
           <div className="shrink-0 border-t border-border/60 bg-background/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
@@ -105,7 +149,7 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
               data-small-target
               className="mx-auto flex h-12 w-full max-w-2xl items-center justify-center gap-1.5 rounded-full bg-primary text-sm font-semibold text-primary-foreground"
             >
-              Read full story at {article.sourceName} <ExternalLink className="h-3.5 w-3.5" />
+              {hasFullArticle ? `View original on ${article.sourceName}` : `Read full story at ${article.sourceName}`} <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>
         </div>

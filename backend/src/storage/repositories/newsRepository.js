@@ -104,8 +104,11 @@ export const newsRepository = {
          ORDER BY created_at ASC LIMIT 1`, [input.scrapedExtractionId, input.articleUrl]);
             if (existing.rows[0]) {
                 const id = existing.rows[0].id;
-                await client.query(`UPDATE market.news_items SET headline=$2, excerpt=$3, category=$4, image_url=$5,
-           scraped_artifact_id=$6, scraped_extraction_id=$7, extraction_confidence=$8,
+                await client.query(`UPDATE market.news_items SET headline=$2, excerpt=$3, category=$4,
+           image_url=COALESCE($5, image_url),
+           scraped_artifact_id=COALESCE($6, scraped_artifact_id),
+           scraped_extraction_id=COALESCE($7, scraped_extraction_id),
+           extraction_confidence=COALESCE($8, extraction_confidence),
            needs_review=$9, published_at=COALESCE($10, published_at), updated_at=now() WHERE id=$1`, [id, input.headline, input.excerpt, input.category, input.imageUrl, input.scrapedArtifactId,
                     input.scrapedExtractionId, input.extractionConfidence, input.needsReview, input.publishedAt]);
                 await client.query(`DELETE FROM market.news_item_securities WHERE news_item_id=$1`, [id]);
@@ -121,7 +124,7 @@ export const newsRepository = {
            headline = EXCLUDED.headline,
            excerpt = EXCLUDED.excerpt,
            category = EXCLUDED.category,
-           image_url = EXCLUDED.image_url,
+           image_url = COALESCE(EXCLUDED.image_url, market.news_items.image_url),
            needs_review = EXCLUDED.needs_review,
            extraction_confidence = EXCLUDED.extraction_confidence,
            updated_at = now()

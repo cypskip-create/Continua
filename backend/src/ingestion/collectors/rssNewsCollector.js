@@ -9,6 +9,7 @@ import { newsRepository } from "../../storage/repositories/newsRepository.js";
 import { resolveStockMentions } from "../entityResolution/resolveStockMentions.js";
 import { classifyNewsCategory } from "../entityResolution/classifyNewsCategory.js";
 import { isFinancialNews } from "../../domain/newsQuality.js";
+import { rememberRssFullBody } from "../../services/news/articleContentFetcher.js";
 
 const USER_AGENT = "ContinuaBot/1.0 (+https://github.com/cypskip-create/Continua)";
 const MAX_FEED_BYTES = 512 * 1024;
@@ -43,8 +44,10 @@ export function parseRssXml(xml, feed) {
         let link = node.find("link").first().text().trim();
         if (!link) link = node.find("link[href]").first().attr("href")?.trim() ?? "";
         if (!headline || !link || !/^https?:\/\//i.test(link)) return;
-        const rawDesc = node.find("description, summary, content\\:encoded, content").first().text();
+        const rawEncoded = node.find("content\\:encoded, content").first().text();
+        const rawDesc = node.find("description, summary").first().text() || rawEncoded;
         const excerpt = stripHtml(rawDesc).slice(0, 400);
+        const fullContentHtml = rawEncoded && rawEncoded.length > rawDesc.length ? rawEncoded : rawDesc;
         const rawDate = node.find("pubDate, published, updated, dc\\:date").first().text().trim();
         const parsedMs = rawDate ? Date.parse(rawDate) : NaN;
         const publishedAt = Number.isFinite(parsedMs) && parsedMs <= Date.now() + 86_400_000
@@ -56,6 +59,7 @@ export function parseRssXml(xml, feed) {
         items.push({
             headline,
             excerpt,
+            fullContentHtml,
             articleUrl: link,
             source: feed.id,
             sourceName: feed.name,
@@ -116,6 +120,7 @@ export async function collectDirectRssNews(exchange = "NSE", { force = false } =
                     needsReview: securityIds.length === 0,
                     publishedAt: entry.publishedAt,
                 });
+                rememberRssFullBody(entry.articleUrl, entry.headline, entry.fullContentHtml);
                 inserted++;
             }
         }

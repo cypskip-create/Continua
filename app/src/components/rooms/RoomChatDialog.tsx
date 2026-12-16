@@ -10,7 +10,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import type { Room } from "@/hooks/useRooms";
 
-export const SPACE_SIGNAL_PREFIX = "__space_signal__:";
+import { SPACE_SIGNAL_PREFIX } from "@/lib/spaceSignal";
+export { SPACE_SIGNAL_PREFIX };
 
 interface RawRoomMessage {
   id: string;

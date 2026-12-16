@@ -166,8 +166,17 @@ export default function Rooms() {
         </div>
 
         {loading && rooms.length === 0 ? (
-          <div className="py-16 flex justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          <div className="divide-y divide-border/50" role="status" aria-busy="true" aria-label="Loading rooms">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 py-3.5">
+                <div className="skeleton h-10 w-10 rounded-full shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="skeleton h-3.5 w-40" />
+                  <div className="skeleton h-3 w-56" />
+                </div>
+                <div className="skeleton h-7 w-14 rounded-full shrink-0" />
+              </div>
+            ))}
           </div>
         ) : rooms.length === 0 ? (
           <div className="border-y border-border/60 py-10 text-center">

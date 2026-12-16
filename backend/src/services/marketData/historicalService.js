@@ -40,16 +40,22 @@ export const historicalService = {
      *  universe) is simply absent from the result — the frontend must
      *  render that as an honest empty state, not a fabricated line. */
     async getSparklines(exchange, symbols, points = 20) {
-        const securities = await securitiesRepository.getBySymbols(exchange, symbols);
-        if (securities.length === 0)
+        const normalized = [...new Set(symbols.map((s) => String(s).trim().toUpperCase()).filter(Boolean))].sort();
+        if (normalized.length === 0)
             return {};
-        const closesById = await candlesRepository.getRecentClosesBatch(securities.map((s) => s.id), points);
-        const bySymbol = {};
-        for (const security of securities) {
-            const closes = closesById.get(security.id);
-            if (closes && closes.length > 0)
-                bySymbol[security.symbol] = closes.map((c) => c.close);
-        }
-        return bySymbol;
+        const cacheKey = `sparklines:${exchange}:${points}:${normalized.join(",")}`;
+        return cache.getOrSet(cacheKey, 60_000, async () => {
+            const securities = await securitiesRepository.getBySymbols(exchange, normalized);
+            if (securities.length === 0)
+                return {};
+            const closesById = await candlesRepository.getRecentClosesBatch(securities.map((s) => s.id), points);
+            const bySymbol = {};
+            for (const security of securities) {
+                const closes = closesById.get(security.id);
+                if (closes && closes.length > 0)
+                    bySymbol[security.symbol] = closes.map((c) => c.close);
+            }
+            return bySymbol;
+        });
     },
 };

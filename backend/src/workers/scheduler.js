@@ -49,22 +49,25 @@ export async function startAllWorkers() {
     const financialCandidatesTask = startFinancialCandidatesWorker();
     const documentPublicationTask = startDocumentPublicationWorker();
     const newsTask = startNewsWorker();
-    // Fire the first live-data pass before any expensive bootstrap work. On a
-    // warm/production database this refreshes prices within one adapter call;
-    // on a new database the follow-up pass below runs after securities exist.
-    void Promise.allSettled([
-        runPriceIngestionOnce({ respectTradingCalendar: false }),
-        runIndexIngestionOnce({ respectTradingCalendar: false }),
-        runNewsBridgeOnce(),
-    ]).then((results) => {
-        results.forEach((result, index) => {
-            if (result.status === "rejected") {
-                logger.error({ err: result.reason, worker: ["prices", "indices", "news"][index] }, "Initial live-data pass failed");
-            }
+    // Defer startup ingestion passes slightly so the very first user requests after a
+    // Render cold start get 100% of CPU and database pool capacity immediately.
+    const livePassTimer = setTimeout(() => {
+        void Promise.allSettled([
+            runPriceIngestionOnce({ respectTradingCalendar: false }),
+            runIndexIngestionOnce({ respectTradingCalendar: false }),
+            runNewsBridgeOnce(),
+        ]).then((results) => {
+            results.forEach((result, index) => {
+                if (result.status === "rejected") {
+                    logger.error({ err: result.reason, worker: ["prices", "indices", "news"][index] }, "Initial live-data pass failed");
+                }
+            });
         });
-    });
+    }, 6_000);
+    livePassTimer.unref?.();
     // Enrichment is deliberately detached from service readiness and freshness-gated
     // so Render free-tier cold starts after 15m idle do not hammer Neon bandwidth.
+    const enrichmentTimer = setTimeout(() => {
     void (async () => {
         const [candlesFresh, financialsFresh, announcementsFresh, candidatesFresh] = await Promise.all([
             recentlyCompleted("candle", 360),
@@ -90,8 +93,12 @@ export async function startAllWorkers() {
         }
         logger.info("Background bootstrap complete");
     })().catch((err) => logger.error({ err }, "Background bootstrap failed"));
-    logger.info("All recurring workers started; enrichment continuing in background");
+    }, 12_000);
+    enrichmentTimer.unref?.();
+    logger.info("All recurring workers started; enrichment deferred for fast cold start");
     return () => {
+        clearTimeout(livePassTimer);
+        clearTimeout(enrichmentTimer);
         ownedApplicationTask.stop();
         researchRefreshTask.stop();
         engineMonitorTask.stop();

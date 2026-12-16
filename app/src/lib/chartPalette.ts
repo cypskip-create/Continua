@@ -5,7 +5,7 @@
  */
 export const fx = {
   // Income statement
-  revenue: "#3b82f6",         // blue
+  revenue: "hsl(var(--primary))", // Continua purple (#A490F4 in dark)
   netIncome: "#10b981",       // emerald green
   earnings: "#22c55e",        // green
   operatingIncome: "#14b8a6", // teal
@@ -14,12 +14,12 @@ export const fx = {
   // Balance sheet
   cash: "#059669",            // deep emerald
   debt: "#ef4444",            // red
-  assets: "#5b7cfa",          // cobalt blue
-  liabilities: "#8b5cf6",     // purple
-  equity: "#6366f1",          // indigo
+  assets: "hsl(var(--primary))", // Continua purple
+  liabilities: "#a490f4",     // Continua purple
+  equity: "#a490f4",          // Continua purple
 
   // Margins
-  grossMargin: "#6366f1",     // indigo
+  grossMargin: "hsl(var(--primary))",
   operatingMargin: "#14b8a6", // teal
   netMargin: "#22c55e",       // green
 
@@ -28,7 +28,7 @@ export const fx = {
   retail: "#60a5fa",          // light blue
   foreign: "#eab308",         // gold
   government: "#6b7280",      // gray
-  insider: "#a855f7",         // violet
+  insider: "#a490f4",         // Continua purple
   public: "#94a3b8",          // slate
 
   // Analysts
@@ -43,7 +43,7 @@ export const fx = {
 
   // Cash flow / other
   fcf: "#0ea5e9",             // sky
-  eps: "#a855f7",             // violet
+  eps: "#a490f4",             // Continua purple
   positive: "#10b981",
   negative: "#ef4444",
   target: "#f59e0b",          // amber
@@ -58,9 +58,9 @@ export const fx = {
 export const tooltipStyle = {
   background: "hsl(var(--card))",
   border: "1px solid hsl(var(--border))",
-  borderRadius: 0,
+  borderRadius: 10,
   fontSize: 11,
-  boxShadow: "none",
+  boxShadow: "0 8px 24px -8px rgba(0,0,0,0.45)",
   color: "hsl(var(--card-foreground))",
 } as const;
 

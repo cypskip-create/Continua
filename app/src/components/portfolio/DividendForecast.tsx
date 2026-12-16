@@ -131,7 +131,7 @@ export function DividendForecast({ holdings, dividendData, isPremium = false, sh
             <XAxis dataKey="label" tick={{ fontSize: "0.5625rem" }} axisLine={false} tickLine={false} interval={view === "monthly" ? 1 : 0} />
             <Bar dataKey="value" radius={[3, 3, 0, 0]} maxBarSize={view === "monthly" ? 14 : 40}>
               {chartData.map((d) => (
-                <Cell key={d.key} fill={isPremium || !d.locked ? "hsl(270 91% 65%)" : "hsl(var(--muted-foreground) / 0.15)"} />
+                <Cell key={d.key} fill={isPremium || !d.locked ? "hsl(var(--primary))" : "hsl(var(--muted-foreground) / 0.15)"} />
               ))}
             </Bar>
           </BarChart>

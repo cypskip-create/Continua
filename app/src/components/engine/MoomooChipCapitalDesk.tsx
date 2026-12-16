@@ -166,7 +166,6 @@ export function MoomooChipCapitalDesk({
                   <div className="h-44 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={dailyFlow} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                        <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 4" vertical={false} />
                         <XAxis
                           dataKey="date"
                           minTickGap={24}

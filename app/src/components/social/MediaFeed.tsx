@@ -17,6 +17,8 @@ import {
 import { useMarketNews } from "@/hooks/useMarketNews";
 import { NewsReaderSheet } from "@/components/news/NewsReaderSheet";
 import { NewsStoryCard } from "@/components/news/NewsStoryCard";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+import { investmentThemes } from "@/data/investmentThemes";
 import type { NewsItem } from "@/api/types";
 import { dedupeNews } from "@/lib/news";
 import { useLiveQuotes } from "@/hooks/useLiveQuotes";
@@ -106,18 +108,60 @@ const NEWS_TABS: { id: NewsTabId; label: string }[] = [
   { id: "saved", label: "Saved" },
 ];
 
-const CALENDAR_LINKS = [
-  { label: "Earnings", to: "/markets/earnings", icon: TrendingUp },
-  { label: "Dividends", to: "/markets/dividend-calendar", icon: Percent },
-  { label: "Economic", to: "/markets/economic", icon: CalendarDays },
-  { label: "Themes", to: "/markets/themes", icon: Layers },
-] as const;
+type TopicFilterId = "earnings" | "dividends" | "economic" | "themes";
+
+const TOPIC_FILTERS: { id: TopicFilterId; label: string; icon: typeof TrendingUp }[] = [
+  { id: "earnings", label: "Earnings", icon: TrendingUp },
+  { id: "dividends", label: "Dividends", icon: Percent },
+  { id: "economic", label: "Economic", icon: CalendarDays },
+  { id: "themes", label: "Themes", icon: Layers },
+];
+
+const EARNINGS_RE = /\b(earnings|profit|net profit|pre-tax|revenue|results|eps|half-year|full-year|quarterly|interim|annual results|loss|ebitda|income rose|income fell|turnover)\b/i;
+const DIVIDENDS_RE = /\b(dividend|dividends|payout|ex-dividend|book closure|bonus share|interim dividend|final dividend|distribution|yield|shareholder payout)\b/i;
+const ECONOMIC_RE = /\b(cbk|central bank|inflation|gdp|interest rate|monetary|shilling|treasury|t-bill|bond|budget|imf|world bank|fiscal|forex|exchange rate|tax|public debt|macro|economy|economic|kra|tariff|fuel price|cost of living)\b/i;
+const THEME_KEYWORDS: Record<string, RegExp> = {
+  "digital-banking": /\b(bank|banking|lender|credit|loan|digital bank|equity|kcb|co-op|absa|ncba|stanbic|dtb|im bank)\b/i,
+  "mobile-money": /\b(m-pesa|mobile money|fintech|safaricom|airtel money|pesapal|payment|telco|telecom|5g|broadband|stablecoin)\b/i,
+  "power-infrastructure": /\b(energy|power|kplc|kenya power|kengen|geothermal|electricity|solar|grid|infrastructure|cement|bamburi|east african portland|construction|transport|sgr|airport|port)\b/i,
+  "dividend-income": /\b(dividend|payout|yield|eabl|bat|brewer|standard chartered|scbk|cash distribution)\b/i,
+};
+const ALL_THEMES_RE = new RegExp(
+  Object.values(THEME_KEYWORDS).map((r) => r.source).join("|"),
+  "i",
+);
+
+function matchesTopicFilter(item: NewsItem, topic: TopicFilterId, selectedThemeId: string): boolean {
+  const hay = `${item.headline} ${item.excerpt ?? ""}`;
+  if (topic === "earnings") {
+    return item.category === "earnings" || item.impact?.topic === "Financial performance" || EARNINGS_RE.test(hay);
+  }
+  if (topic === "dividends") {
+    return item.impact?.topic === "Shareholder income" || DIVIDENDS_RE.test(hay);
+  }
+  if (topic === "economic") {
+    return item.category === "economy" || ECONOMIC_RE.test(hay);
+  }
+  // Themes: match by investmentTheme stocks or thematic keywords
+  if (selectedThemeId !== "all") {
+    const theme = investmentThemes.find((t) => t.slug === selectedThemeId);
+    if (theme) {
+      const symbolSet = new Set(theme.stocks.map((s) => s.toUpperCase()));
+      if (item.symbols.some((s) => symbolSet.has(s.toUpperCase()))) return true;
+      const re = THEME_KEYWORDS[theme.slug];
+      if (re && re.test(hay)) return true;
+    }
+    return false;
+  }
+  const allThemeSymbols = new Set(investmentThemes.flatMap((t) => t.stocks.map((s) => s.toUpperCase())));
+  return item.symbols.some((s) => allThemeSymbols.has(s.toUpperCase())) || ALL_THEMES_RE.test(hay);
+}
 
 /**
  * Real scraped Kenyan financial news — flat hairline layout inspired by
  * institutional mobile news desks: Headlines, 24/7 chronological wire,
- * Watchlist-matched news, category filters, saved bookmarks, and quick
- * jumps into Earnings / Dividend / Economic calendars & Market Themes.
+ * Watchlist-matched news, category & topic filters (Earnings, Dividends,
+ * Economic, Themes), and saved bookmarks.
  */
 export function MediaFeed({ searchQuery }: MediaFeedProps) {
   const navigate = useNavigate();
@@ -127,14 +171,17 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
     "media:category",
     "all",
   );
+  const [activeTopic, setActiveTopic] = useState<TopicFilterId | null>(null);
+  const [activeThemeId, setActiveThemeId] = useState<string>("all");
   const [readerItem, setReaderItem] = useState<NewsItem | null>(null);
   const [savedItems, setSavedItems] = useState<NewsItem[]>(() => readSavedNews());
 
   const apiCategory: NewsItem["category"] | undefined =
-    activeTab === "markets" ||
-    activeTab === "earnings" ||
-    activeTab === "companies" ||
-    activeTab === "economy"
+    !activeTopic &&
+    (activeTab === "markets" ||
+      activeTab === "earnings" ||
+      activeTab === "companies" ||
+      activeTab === "economy")
       ? activeTab
       : undefined;
 
@@ -199,7 +246,9 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
 
   const filtered = useMemo(() => {
     let base = activeTab === "saved" ? savedItems : dedupeNews(news);
-    if (activeTab === "watchlist") {
+    if (activeTopic) {
+      base = base.filter((n) => matchesTopicFilter(n, activeTopic, activeThemeId));
+    } else if (activeTab === "watchlist") {
       base = base.filter((n) =>
         n.symbols.some((s) => trackedSymbols.has(s.toUpperCase())),
       );
@@ -213,7 +262,7 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
         n.sourceName.toLowerCase().includes(q) ||
         n.symbols.some((s) => s.toLowerCase().includes(q)),
     );
-  }, [activeTab, savedItems, news, trackedSymbols, searchQuery]);
+  }, [activeTab, activeTopic, activeThemeId, savedItems, news, trackedSymbols, searchQuery]);
 
   const wireGroups = useMemo(() => {
     if (activeTab !== "wire") return [];
@@ -272,13 +321,16 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
       <ScrollArea className="w-full">
         <div className="flex items-center gap-1.5 pb-1">
           {NEWS_TABS.map((tab) => {
-            const active = activeTab === tab.id;
+            const active = !activeTopic && activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
                 data-small-target
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTopic(null);
+                  setActiveTab(tab.id);
+                }}
                 className={`inline-flex shrink-0 items-center gap-1 h-7 px-3 rounded-full text-[0.72rem] font-semibold whitespace-nowrap transition-colors ${
                   active
                     ? "bg-primary text-primary-foreground"
@@ -301,29 +353,78 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
         <ScrollBar orientation="horizontal" />
       </ScrollArea>
 
-      {/* Compact Calendars & Themes quick-jump strip */}
-      <div className="grid grid-cols-4 gap-1.5 border-y border-border/60 py-2">
-        {CALENDAR_LINKS.map((entry) => {
-          const Icon = entry.icon;
-          return (
-            <button
-              key={entry.to}
-              type="button"
-              onClick={() => navigate(entry.to)}
-              className="flex items-center justify-center gap-1 rounded-md py-1 text-[0.6875rem] font-semibold text-foreground/85 transition-colors hover:bg-primary/10 hover:text-primary"
-            >
-              <Icon className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span className="truncate">{entry.label}</span>
-            </button>
-          );
-        })}
+      {/* News Topic Filter Strip (Earnings, Dividends, Economic, Themes) */}
+      <div className="space-y-2 border-y border-border/60 py-2">
+        <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="News topic filters">
+          {TOPIC_FILTERS.map((entry) => {
+            const Icon = entry.icon;
+            const isSelected = activeTopic === entry.id;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                data-small-target
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setActiveTopic((prev) => (prev === entry.id ? null : entry.id));
+                  if (entry.id !== "themes") setActiveThemeId("all");
+                }}
+                className={`flex items-center justify-center gap-1 rounded-full py-1.5 px-2 text-[0.6875rem] font-semibold transition-colors ${
+                  isSelected
+                    ? "bg-primary text-primary-foreground"
+                    : "text-foreground/85 hover:bg-primary/10 hover:text-primary"
+                }`}
+              >
+                <Icon className={`h-3.5 w-3.5 shrink-0 ${isSelected ? "text-primary-foreground" : "text-primary"}`} />
+                <span className="truncate">{entry.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTopic === "themes" && (
+          <ScrollArea className="w-full">
+            <div className="flex items-center gap-1.5 pt-0.5 pb-1">
+              <button
+                type="button"
+                data-small-target
+                onClick={() => setActiveThemeId("all")}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[0.6875rem] font-medium transition-colors ${
+                  activeThemeId === "all"
+                    ? "bg-primary/20 text-primary"
+                    : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                All Themes
+              </button>
+              {investmentThemes.map((theme) => (
+                <button
+                  key={theme.slug}
+                  type="button"
+                  data-small-target
+                  onClick={() => setActiveThemeId(theme.slug)}
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[0.6875rem] font-medium whitespace-nowrap transition-colors ${
+                    activeThemeId === theme.slug
+                      ? "bg-primary/20 text-primary"
+                      : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {theme.title}
+                </button>
+              ))}
+            </div>
+            <ScrollBar orientation="horizontal" />
+          </ScrollArea>
+        )}
       </div>
 
       {/* Freshness status line */}
       <div className="flex items-center justify-between gap-2 text-[0.6875rem] text-muted-foreground">
         <span role="status" className="inline-flex items-center gap-1">
           <Clock className="h-3 w-3 text-primary/70" />
-          {activeTab === "saved"
+          {activeTopic
+            ? `${TOPIC_FILTERS.find((t) => t.id === activeTopic)?.label} news · ${filtered.length} ${filtered.length === 1 ? "story" : "stories"}`
+            : activeTab === "saved"
             ? `${savedItems.length} bookmarked ${savedItems.length === 1 ? "story" : "stories"} on this device`
             : activeTab === "watchlist"
               ? `Matching ${trackedSymbols.size} tracked NSE ${trackedSymbols.size === 1 ? "symbol" : "symbols"}`
@@ -335,6 +436,19 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
                     ? `Updated ${new Date(checkedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
                     : "Waiting for headlines"}
         </span>
+        {activeTopic && (
+          <button
+            type="button"
+            data-small-target
+            onClick={() => {
+              setActiveTopic(null);
+              setActiveThemeId("all");
+            }}
+            className="font-semibold text-primary hover:underline"
+          >
+            Show all
+          </button>
+        )}
         {activeTab === "watchlist" && trackedSymbols.size > 0 && (
           <button
             type="button"
@@ -371,9 +485,22 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
 
       {/* Body */}
       {isLoading && activeTab !== "saved" ? (
-        <div className="px-6 py-16 text-center">
-          <p className="text-xs text-muted-foreground">Loading headlines…</p>
-        </div>
+        <SkeletonRegion label="Loading headlines" className="divide-y divide-border/50">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="flex items-start gap-3 py-3.5">
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-3 w-28" />
+                  <Skeleton className="h-3 w-10" />
+                </div>
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-4/5" />
+                <Skeleton className="h-3 w-11/12" />
+              </div>
+              <Skeleton className="h-20 w-24 shrink-0 rounded-xl" />
+            </div>
+          ))}
+        </SkeletonRegion>
       ) : filtered.length === 0 ? (
         <div className="px-6 py-14 text-center">
           {activeTab === "saved" ? (
@@ -404,7 +531,7 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
                   : "No verified financial stories in this feed yet."}
           </p>
         </div>
-      ) : activeTab === "wire" ? (
+      ) : activeTab === "wire" && !activeTopic ? (
         /* 24/7 Chronological Flash Wire */
         <div className="space-y-4">
           {wireGroups.map((group) => (

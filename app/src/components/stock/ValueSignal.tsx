@@ -223,21 +223,19 @@ export function BasicPriceForecast({ symbol, currency, expanded = false }: { sym
             <ResponsiveContainer width="100%" height="100%">
               {expanded && fanPoints.length ? (
                 <LineChart data={fanPoints}>
-                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
-                  <XAxis dataKey="month" tick={{ fontSize: "0.625rem" }} />
-                  <YAxis width={54} domain={["auto", "auto"]} tickFormatter={(v) => financialNumber(v)} tick={{ fontSize: "0.625rem" }} />
+                  <XAxis dataKey="month" tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} />
+                  <YAxis width={54} domain={["auto", "auto"]} tickFormatter={(v) => financialNumber(v)} tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} />
                   <Tooltip formatter={(v: number) => financialNumber(v, currency)} contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))" }} />
                   <Line dataKey="optimistic" name="Optimistic (+25%)" stroke="#16a373" strokeDasharray="4 4" strokeWidth={1.75} dot={false} isAnimationActive={false} />
-                  <Line dataKey="base" name="Base convergence" stroke="#7865e9" strokeWidth={2.25} dot={{ r: 2.5 }} isAnimationActive={false} />
+                  <Line dataKey="base" name="Base convergence" stroke="hsl(var(--primary))" strokeWidth={2.25} dot={{ r: 2.5 }} isAnimationActive={false} />
                   <Line dataKey="conservative" name="Conservative (-25%)" stroke="#e34c68" strokeDasharray="4 4" strokeWidth={1.75} dot={false} isAnimationActive={false} />
                 </LineChart>
               ) : (
                 <LineChart data={basePoints}>
-                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
-                  <XAxis dataKey="month" tick={{ fontSize: "0.625rem" }} />
-                  <YAxis width={52} domain={["auto", "auto"]} tickFormatter={(v) => financialNumber(v)} tick={{ fontSize: "0.625rem" }} />
+                  <XAxis dataKey="month" tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} />
+                  <YAxis width={52} domain={["auto", "auto"]} tickFormatter={(v) => financialNumber(v)} tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} />
                   <Tooltip formatter={(v: number) => financialNumber(v, currency)} contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))" }} />
-                  <Line dataKey="value" name="Illustrative price" stroke="#7865e9" strokeDasharray="5 4" dot={{ r: 3 }} isAnimationActive={false} />
+                  <Line dataKey="value" name="Illustrative price" stroke="hsl(var(--primary))" strokeDasharray="5 4" dot={{ r: 3 }} isAnimationActive={false} />
                 </LineChart>
               )}
             </ResponsiveContainer>

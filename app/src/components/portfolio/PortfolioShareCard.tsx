@@ -13,7 +13,7 @@ import { TrendingUp, TrendingDown } from "lucide-react";
  * reliably support the modern comma-less `hsl(H S% L% / A)` syntax with a
  * slash-separated alpha — it silently treats it as an invalid color, which
  * paints as solid black. That's the dark diagonal "shadow" across the top of
- * downloaded/shared images, and it also breaks the AMOLED palette in
+ * downloaded/shared images, and it also breaks the dark palette in
  * exports, since the fallback has nothing to do with the active theme.
  *
  * The fix here goes one step further than just resolving the variables: we
@@ -46,23 +46,22 @@ function blend(a: [number, number, number], b: [number, number, number], aWeight
 }
 
 function useResolvedThemeColors() {
-  const [colors, setColors] = useState({ primary: "252 70% 52%", primaryForeground: "0 0% 100%", card: "0 0% 100%", border: "220 13% 91%", muted: "220 14% 96%", isAmoled: false });
+  const [colors, setColors] = useState({ primary: "249 54% 52%", primaryForeground: "0 0% 100%", card: "0 0% 100%", border: "220 13% 91%", muted: "220 14% 96%" });
 
   useEffect(() => {
     const read = () => {
       const root = document.documentElement;
       const styles = getComputedStyle(root);
       setColors({
-        primary: styles.getPropertyValue("--primary").trim() || "252 70% 52%",
+        primary: styles.getPropertyValue("--primary").trim() || "249 54% 52%",
         primaryForeground: styles.getPropertyValue("--primary-foreground").trim() || "0 0% 100%",
         card: styles.getPropertyValue("--card").trim() || "0 0% 100%",
         border: styles.getPropertyValue("--border").trim() || "220 13% 91%",
         muted: styles.getPropertyValue("--muted").trim() || "220 14% 96%",
-        isAmoled: root.classList.contains("amoled"),
       });
     };
     read();
-    // Theme can change (light/dark/amoled toggle) without this component
+    // Theme can change (light/dark toggle) without this component
     // remounting, since it can stay open across a theme switch.
     const observer = new MutationObserver(read);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
@@ -109,9 +108,7 @@ export const PortfolioShareCard = forwardRef<HTMLDivElement, PortfolioShareCardP
     const primaryGain = showDayChange ? todayGain : totalGain;
     const primaryPct = showDayChange ? todayPercent : gainPercent;
     const { primary, primaryForeground, card, border, muted } = useResolvedThemeColors();
-    // AMOLED keeps every surface flat true-black-or-near-black (see index.css
-    // "AMOLED consistency") — no lifted gradients — so the card matches the
-    // rest of the app instead of standing out with a violet-tinted sheen.
+    // Flat obsidian card surface in dark mode matching the active theme.
     const cardRgb = hslToRgb(...parseHslTriplet(card));
     const primaryRgb = hslToRgb(...parseHslTriplet(primary));
     const primaryForegroundRgb = hslToRgb(...parseHslTriplet(primaryForeground));

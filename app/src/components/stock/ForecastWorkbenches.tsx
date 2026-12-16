@@ -93,8 +93,7 @@ function ResearchChart({
     <div className="h-56 min-w-0" role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data}>
-          <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
-          <XAxis dataKey={x} minTickGap={40} tick={{ fontSize: "0.625rem" }} />
+          <XAxis dataKey={x} minTickGap={40} tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} />
           <YAxis
             width={52}
             tick={{ fontSize: "0.625rem" }}
@@ -210,7 +209,7 @@ export function ScenarioWorkbench({ symbol, currency }: { symbol: string; curren
             label="Premium revenue scenario paths"
             series={[
               { key: "downside", label: "Downside", color: "#e34c68" },
-              { key: "base", label: "Base", color: "#7865e9" },
+              { key: "base", label: "Base", color: "hsl(var(--primary))" },
               { key: "upside", label: "Upside", color: "#16a373" },
             ]}
           />
@@ -372,7 +371,7 @@ export function GrowthWorkbench({ symbol, currency }: { symbol: string; currency
             data={result.points}
             x="year"
             label="Premium growth quality history"
-            series={[{ key: "value", label: metric, color: "#7865e9" }]}
+            series={[{ key: "value", label: metric, color: "hsl(var(--primary))" }]}
           />
           <ResearchTable
             headers={["Year", metric, "YoY", "Net margin", "Cash / profit"]}
@@ -549,7 +548,7 @@ export function RiskWorkbench({ symbol, mode = "history" }: { symbol: string; mo
             x="date"
             label="Premium rolling volatility"
             percent
-            series={[{ key: "volatility20", label: "20-observation annualized volatility", color: "#7865e9" }]}
+            series={[{ key: "volatility20", label: "20-observation annualized volatility", color: "hsl(var(--primary))" }]}
           />
 
           {/* Daily Return Distribution Histogram */}
@@ -559,7 +558,6 @@ export function RiskWorkbench({ symbol, mode = "history" }: { symbol: string; mo
               <div className="h-44 min-w-0" role="img" aria-label="Daily return distribution histogram">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={rangeStats.bins}>
-                    <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
                     <XAxis dataKey="label" tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} />
                     <YAxis width={32} tick={{ fontSize: "0.625rem" }} allowDecimals={false} />
                     <Tooltip

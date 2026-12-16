@@ -1,11 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { companiesApi, type StockSnapshot } from "@/api/companiesApi";
 import { normalizePriceHistory } from "@/lib/priceHistory";
 import { historyAllQueryKey } from "@/hooks/useHistoricalCandles";
 import { financialHistoryWindow } from "@/lib/financialHistoryWindow";
 import { writeQuoteSnapshot } from "@/lib/quoteSnapshotCache";
-import { readSwrCache, writeSwrCache } from "@/lib/swrCache";
+import { readSwrCache, readSwrCacheEntry, writeSwrCache } from "@/lib/swrCache";
 
 const SNAPSHOT_SWR_MAX_AGE_MS = 24 * 60 * 60_000;
 const prefetchedAt = new Map<string, number>();
@@ -116,15 +116,25 @@ export function useStockSnapshot(symbol: string | undefined, exchange = "NSE") {
   const sym = symbol?.trim().toUpperCase();
   const queryClient = useQueryClient();
 
+  const cachedEntry = useMemo(() => {
+    if (!sym) return undefined;
+    const entry = readSwrCacheEntry<StockSnapshot>(`snap:${exchange}:${sym}`, SNAPSHOT_SWR_MAX_AGE_MS);
+    if (entry?.data) {
+      // Hydrate sibling query caches synchronously BEFORE sibling hooks subscribe,
+      // preventing redundant parallel fetches on warm StockDetail opens.
+      hydrateStockSnapshot(queryClient, sym, entry.data, exchange);
+    }
+    return entry;
+  }, [queryClient, sym, exchange]);
+
   const query = useQuery<StockSnapshot>({
     queryKey: sym ? stockSnapshotQueryKey(sym, exchange) : ["continua", "stock-snapshot-v1", exchange, ""],
     enabled: !!sym,
-    staleTime: 30_000,
+    staleTime: 60_000,
     gcTime: 30 * 60_000,
     retry: 1,
-    initialData: () =>
-      sym ? readSwrCache<StockSnapshot>(`snap:${exchange}:${sym}`, SNAPSHOT_SWR_MAX_AGE_MS) : undefined,
-    initialDataUpdatedAt: () => 0,
+    initialData: cachedEntry?.data,
+    initialDataUpdatedAt: cachedEntry?.savedAt,
     queryFn: async ({ signal }) => {
       const snap = await companiesApi.getSnapshot(sym!, exchange, signal);
       writeSwrCache(`snap:${exchange}:${sym}`, snap);

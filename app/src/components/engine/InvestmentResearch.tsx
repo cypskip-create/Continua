@@ -26,7 +26,7 @@ const macroTitles:Record<string,string>={gdp_growth:'GDP growth · annual',cpi_a
 const field='rounded-lg border bg-background p-2 text-sm max-w-full';
 const fmt=(v:number|undefined|null,percent=false)=>v==null?'Unavailable':percent?`${(v*100).toFixed(2)}%`:v.toLocaleString(undefined,{maximumFractionDigits: 2});
 function Curve({data,label}:{data:{date:string;value:number}[];label:string}){
- return <div className="h-56 min-w-0" role="img" aria-label={label}><ResponsiveContainer width="100%" height="100%"><LineChart data={data}><CartesianGrid vertical={false} stroke="hsl(var(--border))"/><XAxis dataKey="date" minTickGap={35} tick={{fontSize:10}}/><YAxis width={60} tick={{fontSize:10}}/><Tooltip/><Line dataKey="value" stroke="#4f7cf5" dot={false} connectNulls={false} isAnimationActive={false}/></LineChart></ResponsiveContainer></div>;
+ return <div className="h-56 min-w-0" role="img" aria-label={label}><ResponsiveContainer width="100%" height="100%"><LineChart data={data}><XAxis dataKey="date" minTickGap={35} tick={{fontSize:10}} axisLine={false} tickLine={false}/><YAxis width={60} tick={{fontSize:10}} axisLine={false} tickLine={false}/><Tooltip/><Line dataKey="value" stroke="hsl(var(--primary))" dot={false} connectNulls={false} isAnimationActive={false}/></LineChart></ResponsiveContainer></div>;
 }
 
 /** Results stay in account-scoped memory; exports/saves are explicit simulations. */

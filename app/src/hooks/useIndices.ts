@@ -11,9 +11,9 @@ export function useIndices(exchange?: string) {
     queryKey: ["continua", "indices", activeExchange],
     queryFn: () => indicesApi.list(activeExchange),
     staleTime: 30_000,
-    refetchInterval: 30_000,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     retry: 1,
   });

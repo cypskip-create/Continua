@@ -33,8 +33,8 @@ export function BottomNavigation() {
   tabLocations.set(`${user?.id}:${location.pathname}`, location.pathname + location.search);
 
   return (
-    <nav className="bottom-nav safe-area-bottom">
-      <div className="grid grid-cols-5 h-full max-w-2xl mx-auto">
+    <nav className="bottom-nav" aria-label="Primary navigation">
+      <div className="grid grid-cols-5 items-center gap-0.5 p-1.5 w-full">
         {navItems.map((item) => {
           const isActive =
             location.pathname === item.path ||
@@ -45,40 +45,41 @@ export function BottomNavigation() {
             <NavLink
               key={item.id}
               {...tap}
-              onPointerEnter={()=>prefetchRoute(item.path)}
-              onFocus={()=>prefetchRoute(item.path)}
+              onPointerEnter={() => prefetchRoute(item.path)}
+              onFocus={() => prefetchRoute(item.path)}
               to={tabLocations.get(`${user?.id}:${item.path}`) ?? item.path}
               state={{ resumeTab: true }}
               className={cn(
-                "tab-item relative flex flex-col items-center justify-center py-1.5",
+                "tab-item relative flex flex-col items-center justify-center rounded-full px-1 py-1.5 transition-all duration-200",
                 isActive ? "active" : "inactive"
               )}
             >
-              <div className="flex items-center justify-center h-6 w-6">
+              <div className="flex items-center justify-center h-5 w-5">
                 {item.isProfile && profile?.avatar_url ? (
-                  <Avatar className={cn(
-                    "h-6 w-6 transition-all ring-offset-background",
-                    isActive && "ring-2 ring-foreground ring-offset-2"
-                  )}>
+                  <Avatar
+                    className={cn(
+                      "h-5 w-5 transition-all",
+                      isActive && "ring-[1.5px] ring-primary ring-offset-1 ring-offset-background"
+                    )}
+                  >
                     <AvatarImage src={profile.avatar_url} className="object-cover" />
-                    <AvatarFallback className="text-[0.5625rem]">
+                    <AvatarFallback className="text-[0.5rem]">
                       {profile?.full_name?.split(" ").map(n => n[0]).join("").slice(0, 2) || "U"}
                     </AvatarFallback>
                   </Avatar>
                 ) : (
                   <Icon
                     className={cn(
-                      "h-[19px] w-[19px] transition-all",
-                      isActive ? "text-foreground" : "text-muted-foreground",
-                      isActive && !item.isProfile && "stroke-[2.25]"
+                      "h-[18px] w-[18px] transition-colors",
+                      isActive ? "text-primary stroke-[2.25]" : "text-muted-foreground"
                     )}
                   />
                 )}
               </div>
               <span
                 className={cn(
-                  "text-[0.59375rem] mt-1 leading-none tracking-tight",
-                  isActive ? "font-semibold text-foreground" : "text-muted-foreground"
+                  "text-[0.5625rem] mt-0.5 leading-none tracking-tight truncate max-w-full",
+                  isActive ? "font-semibold text-primary" : "text-muted-foreground"
                 )}
               >
                 {item.label}

@@ -90,12 +90,17 @@ function buildUrl(path: string, params?: ContinuaRequestOptions["params"]): stri
  *  typed error so callers can branch on `.status` (404 vs 401 vs 500 etc.)
  *  instead of re-parsing the response body everywhere. */
 export async function continuaFetch<T>(path: string, options: ContinuaRequestOptions = {}): Promise<T> {
+  const method = options.method ?? "GET";
+  const isAuthenticatedRoute = /^\/(engine|billing|backtest|volume-profile)(\/|$)|^\/indicators\/[^/]+\/formula$/.test(path);
   let subscriberHeaders: Record<string, string> = {};
-  if (/^\/(engine|billing|backtest|volume-profile)(\/|$)|^\/indicators\/[^/]+\/formula$/.test(path)) {
+  if (isAuthenticatedRoute) {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) throw new ContinuaApiError("Sign in to use Continua Engine", 401, path, "session");
     subscriberHeaders = { "X-User-Token": session.access_token };
   }
+  // Public market-data GETs omit browser session cookies so Cloudflare edge caching
+  // serves signed-in users directly from the edge instead of bypassing cache on every load.
+  const isPublicGet = method === "GET" && !isAuthenticatedRoute;
   const url = buildUrl(path, options.params);
   const controller = new AbortController();
   // Company bundles can wait for profile + optional feeds + snapshot storage.
@@ -109,9 +114,10 @@ export async function continuaFetch<T>(path: string, options: ContinuaRequestOpt
   let res: Response | undefined;
   try {
     res = await fetchWithRateLimitRecovery(url, {
-      method: options.method ?? "GET",
+      method,
+      credentials: isPublicGet ? "omit" : "same-origin",
       headers: {
-        "X-API-Key": getApiKey(),
+        ...(import.meta.env.PROD ? {} : { "X-API-Key": getApiKey() }),
         ...subscriberHeaders,
         ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
       },

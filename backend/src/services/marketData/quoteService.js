@@ -174,38 +174,27 @@ export const quoteService = {
             return pricesRepository.getQuote(security.id);
         });
         if (quote && isQuoteStaleForRefresh(quote, exchange)) {
-            const ageMs = Date.now() - Date.parse(quote.timestamp ?? "");
-            const refreshed = await triggerStaleRefresh(exchange, [symbol], ageMs > STALE_CLOSED_MS ? 7_500 : 0);
-            if (refreshed) {
-                const security = await securitiesRepository.getBySymbol(exchange, symbol);
-                if (security) quote = await pricesRepository.getQuote(security.id) ?? quote;
-            }
-            if (quote && isQuoteStaleForRefresh(quote, exchange)) {
-                [quote] = await overlayFresherRecordedCloses([quote]);
-            }
+            // Never stall the HTTP response waiting for upstream scraping; trigger background
+            // refresh immediately and serve the freshest stored/recorded close right away.
+            void triggerStaleRefresh(exchange, [symbol], 0);
+            [quote] = await overlayFresherRecordedCloses([quote]);
         }
         return withFreshnessCheck(quote);
     },
     async getQuotesBatch(exchange, symbols) {
-        // This is already two efficient batched queries. Do not put a second,
-        // symbol-set-specific cache in front of live_quotes: there are countless
-        // possible symbol combinations to invalidate after each tick, and the
-        // old five-second cache made a successful refresh look delayed.
-        const securities = await securitiesRepository.getBySymbols(exchange, symbols);
-        let quotes = await pricesRepository.getQuotesBatch(securities.map((s) => s.id));
-        const stale = quotes.filter((q) => isQuoteStaleForRefresh(q, exchange));
-        if (stale.length > 0) {
-            const oldestAgeMs = Math.max(...stale.map((q) => Date.now() - Date.parse(q.timestamp ?? "")).filter(Number.isFinite), 0);
-            const refreshed = await triggerStaleRefresh(
-                exchange,
-                stale.map((q) => q.symbol),
-                oldestAgeMs > STALE_CLOSED_MS ? 7_500 : 0,
-            );
-            if (refreshed) {
-                quotes = await pricesRepository.getQuotesBatch(securities.map((s) => s.id));
+        const normalized = [...new Set(symbols.map((s) => String(s).trim().toUpperCase()).filter(Boolean))].sort();
+        if (!normalized.length) return [];
+        const batchKey = `quotes-batch:${exchange}:${normalized.join(",")}`;
+        const quotes = await cache.getOrSet(batchKey, 15_000, async () => {
+            const securities = await securitiesRepository.getBySymbols(exchange, normalized);
+            let rows = await pricesRepository.getQuotesBatch(securities.map((s) => s.id));
+            const stale = rows.filter((q) => isQuoteStaleForRefresh(q, exchange));
+            if (stale.length > 0) {
+                void triggerStaleRefresh(exchange, stale.map((q) => q.symbol), 0);
+                rows = await overlayFresherRecordedCloses(rows);
             }
-            quotes = await overlayFresherRecordedCloses(quotes);
-        }
+            return rows;
+        });
         quotes.forEach(checkQuoteFreshness);
         return quotes;
     },

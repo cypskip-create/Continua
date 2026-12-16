@@ -310,7 +310,7 @@ try {
     const root=document.documentElement, previous=root.className;
     const ratio=(a,b)=>{const lum=c=>{const v=c.match(/[\d.]+/g).slice(0,3).map(n=>{const x=Number(n)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});return v[0]*.2126+v[1]*.7152+v[2]*.0722;};const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
     const probe=document.createElement('span');document.body.append(probe);
-    const themes=['light','dark','amoled'].map(theme=>{
+    const themes=['light','dark'].map(theme=>{
       root.classList.remove('light','dark','amoled');root.classList.add(theme);
       probe.style.color='hsl(var(--primary))';const primary=getComputedStyle(probe).color;
       probe.style.color='hsl(var(--background))';const background=getComputedStyle(probe).color;
@@ -326,7 +326,7 @@ try {
   assert.ok(design.themes.every(t=>t.primaryRatio>=4.5 && t.actionRatio>=4.5 && t.mutedRatio>=4.5),JSON.stringify(design.themes));
   assert.equal(await page.locator('.app-shell .lp-motion').count(),0);
   await page.screenshot({path:fileURLToPath(new URL('brand-home-mobile.png',artifacts))});
-  console.log('PASS shared editorial identity, no website motion and readable light/dark/AMOLED colours');
+  console.log('PASS shared editorial identity, no website motion and readable light/dark colours');
   for (const [label, path] of [['Markets', '/markets'], ['Portfolio', '/track-investments'], ['TradersHub', '/traders-hub'], ['Profile', '/account'], ['Home', '/']]) {
     await page.locator('.bottom-nav').getByRole('link', { name: label, exact: true }).tap();
     await page.waitForURL(`http://127.0.0.1:5188${path}`);
@@ -501,7 +501,7 @@ try {
   const themeControls = page.getByRole('group', {name:'Theme',exact:true});
   for (const width of [320,390]) {
     await page.setViewportSize({width,height:844});
-    for (const label of ['Light','Dark','AMOLED']) {
+    for (const label of ['Light','Dark']) {
       const button=themeControls.getByRole('button',{name:label,exact:true});
       await button.tap();
       assert.equal(await button.getAttribute('aria-pressed'),'true');

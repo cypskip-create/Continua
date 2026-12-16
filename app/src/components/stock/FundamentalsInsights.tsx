@@ -138,7 +138,6 @@ export function FundamentalsInsights({
           >
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={returns}>
-                <CartesianGrid {...chartProps} />
                 <XAxis
                   dataKey="year"
                   axisLine={false}
@@ -157,7 +156,7 @@ export function FundamentalsInsights({
                 <Line
                   type="linear"
                   dataKey={returnMetric}
-                  stroke="#4f7cf5"
+                  stroke="hsl(var(--primary))"
                   strokeWidth={1.5}
                   dot={false}
                   connectNulls={false}
@@ -223,7 +222,6 @@ export function FundamentalsInsights({
           >
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={forecast}>
-                <CartesianGrid {...chartProps} />
                 <XAxis
                   dataKey="year"
                   axisLine={false}
@@ -246,7 +244,7 @@ export function FundamentalsInsights({
                 <Line
                   dataKey="actual"
                   name="Reported"
-                  stroke="#4f7cf5"
+                  stroke="hsl(var(--primary))"
                   strokeWidth={1.5}
                   dot={false}
                   isAnimationActive={false}

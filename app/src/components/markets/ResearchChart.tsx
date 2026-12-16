@@ -39,11 +39,6 @@ export function ResearchChart({
     >
       <ResponsiveContainer width="100%" height={260}>
         <Chart data={data} margin={{ top: 16, right: 14, bottom: 8, left: 0 }}>
-          <CartesianGrid
-            stroke="hsl(var(--border))"
-            strokeDasharray="3 5"
-            vertical={false}
-          />
           <XAxis
             dataKey="date"
             tick={{ fill: "hsl(var(--muted-foreground))", fontSize: "0.6875rem" }}

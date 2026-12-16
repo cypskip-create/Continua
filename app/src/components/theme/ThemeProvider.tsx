@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-export type Theme = "dark" | "light" | "amoled" | "system";
+export type Theme = "dark" | "light" | "system";
 
 type ThemeProviderProps = {
   children: React.ReactNode;
@@ -20,22 +20,44 @@ const initialState: ThemeProviderState = {
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
 
+function normalizeTheme(raw: string | null, fallback: Theme): Theme {
+  if (raw === "amoled" || raw === "dark") return "dark";
+  if (raw === "light") return "light";
+  if (raw === "system") return "system";
+  return fallback;
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = "system",
   storageKey = "vite-ui-theme",
   ...props
 }: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem(storageKey) as Theme) || defaultTheme
-  );
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      const stored = localStorage.getItem(storageKey);
+      const resolved = normalizeTheme(stored, defaultTheme);
+      if (stored === "amoled") {
+        localStorage.setItem(storageKey, "dark");
+      }
+      return resolved;
+    } catch {
+      return defaultTheme;
+    }
+  });
 
   useEffect(() => {
     const root = window.document.documentElement;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
+      const resolved = theme === "system" ? (media.matches ? "dark" : "light") : theme;
       root.classList.remove("light", "dark", "amoled");
-      root.classList.add(theme === "system" ? (media.matches ? "dark" : "light") : theme);
+      root.classList.add(resolved);
+      root.style.colorScheme = resolved;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute("content", resolved === "dark" ? "#0A0A0A" : "#FFFFFF");
+      }
     };
     apply();
     if (theme !== "system") return;
@@ -46,8 +68,13 @@ export function ThemeProvider({
   const value = {
     theme,
     setTheme: (t: Theme) => {
-      localStorage.setItem(storageKey, t);
-      setTheme(t);
+      const next = normalizeTheme(t, defaultTheme);
+      try {
+        localStorage.setItem(storageKey, next);
+      } catch {
+        /* Storage may be unavailable in restricted contexts. */
+      }
+      setTheme(next);
     },
   };
 

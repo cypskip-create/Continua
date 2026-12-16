@@ -286,11 +286,6 @@ export function RobinhoodPerformanceChart({
                   <stop offset={1} stopColor={greyLineColor} />
                 </linearGradient>
               </defs>
-              <CartesianGrid
-                stroke="hsl(var(--border))"
-                strokeDasharray="3 5"
-                vertical={false}
-              />
               <XAxis
                 dataKey="timestamp"
                 tickFormatter={timestamp => formatDateLabel(new Date(timestamp), timeframes.find(t => t.label === activeTimeframe)?.days ?? 30)}

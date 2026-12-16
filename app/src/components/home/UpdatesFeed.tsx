@@ -2,7 +2,6 @@ import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useEffect, useMemo, useState } from "react";
 import { Newspaper, Coins, BarChart3, ChevronRight, ChevronDown } from "lucide-react";
 import { useFollowedNews } from "@/hooks/useFollowedNews";
-import { useUpcomingDividends, useRecentEarnings } from "@/hooks/useMarketCalendars";
 import { formatTimestamp } from "@/lib/formatTimestamp";
 import { useNavigate } from "react-router-dom";
 import { NewsReaderSheet } from "@/components/news/NewsReaderSheet";
@@ -67,15 +66,10 @@ export function UpdatesFeed({ followedSymbols, limit = 12, compact = false }: Up
   const [readerItem, setReaderItem] = useState<NewsItem | null>(null);
 
   const { news, isError: newsError, refetch: refreshNews } = useFollowedNews(followedSymbols, limit);
-  const { dividends } = useUpcomingDividends();
-  const { earnings } = useRecentEarnings();
   const newsSymbols = useMemo(() => [...new Set(news.flatMap((item) => item.symbols))], [news]);
   const { quotes: newsQuotes } = useLiveQuotes(newsSymbols);
 
   const events = useMemo<UpdateEvent[]>(() => {
-    const followedSet = new Set(followedSymbols.map((s) => s.toUpperCase()));
-    const relevant = (symbol: string) => followedSet.size === 0 || followedSet.has(symbol.toUpperCase());
-
     const newsEvents: UpdateEvent[] = news
       .filter((n) => n.publishedAt)
       .map((n) => ({
@@ -90,39 +84,10 @@ export function UpdatesFeed({ followedSymbols, limit = 12, compact = false }: Up
         newsItem: n,
       }));
 
-    const dividendEvents: UpdateEvent[] = dividends
-      .filter((d) => relevant(d.symbol))
-      .map((d) => {
-        const details = d.details as { amountPerShare?: number; currency?: string };
-        return {
-          id: `dividend-${d.id}`,
-          type: "dividend" as const,
-          timestamp: d.announcedAt,
-          symbol: d.symbol,
-          companyLabel: d.companyName,
-          eventLabel: TYPE_STYLES.dividend.label,
-          headline: `Upcoming dividend${details.amountPerShare != null ? ` of ${details.currency ?? "KES"} ${details.amountPerShare}` : ""} per share`,
-          description: d.exDate ? `Ex-date ${formatTimestamp(d.exDate)}` : "Ex-date to be confirmed.",
-        };
-      });
-
-    const earningsEvents: UpdateEvent[] = earnings
-      .filter((e) => relevant(e.symbol))
-      .map((e) => ({
-        id: `earnings-${e.id}`,
-        type: "earnings" as const,
-        timestamp: e.reportedDate,
-        symbol: e.symbol,
-        companyLabel: e.companyName,
-        eventLabel: TYPE_STYLES.earnings.label,
-        headline: `FY${e.fiscalYear}${e.fiscalQuarter ? ` Q${e.fiscalQuarter}` : ""} results reported`,
-        description: e.epsActual != null ? `Reported EPS of ${e.epsActual.toFixed(2)}.` : "Results filed with the exchange.",
-      }));
-
     return newsEvents
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
       .slice(0, limit);
-  }, [news, dividends, earnings, followedSymbols, limit]);
+  }, [news, limit]);
 
   const filtered = events;
 

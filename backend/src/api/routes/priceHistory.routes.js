@@ -70,6 +70,12 @@ async function hydrateStaleDailyCloses(security, from, to, existingRows) {
         });
         inFlightLiveHistory.set(symbol, job);
     }
+    // When stored closes already exist, never stall the HTTP response waiting for
+    // external scraping — refresh asynchronously in background and serve immediately.
+    if (existingRows.length > 0) {
+        void job;
+        return existingRows;
+    }
     const fetched = await job;
     if (!fetched.length) return existingRows;
     const byDate = new Map();
@@ -129,21 +135,39 @@ priceHistoryRoutes.get('/price-history/:symbol', validateQuery(schema), asyncHan
     const rows = await hydrateStaleDailyCloses(security, from, to, storedRows);
     res.json({data: rows, basis: 'daily_close_only', ohlcAvailable: false, missingVolumeIsZero: false});
 }));
+let observedDailyClosesPresentPromise;
+function hasObservedDailyClosesTable() {
+    if (!observedDailyClosesPresentPromise) {
+        observedDailyClosesPresentPromise = query("SELECT to_regclass('market.observed_daily_closes') IS NOT NULL AS present")
+            .then((res) => Boolean(res.rows[0]?.present))
+            .catch(() => {
+                observedDailyClosesPresentPromise = undefined;
+                return false;
+            });
+    }
+    return observedDailyClosesPresentPromise;
+}
+
 export async function dailyCloseHistory(securityId, from, to) {
-    return cache.getOrSet(`daily-close-v2:${securityId}:${from}:${to}`, 60000, async () => {
-        const exists = await query("SELECT to_regclass('market.observed_daily_closes') IS NOT NULL AS present");
-        const retained = exists.rows[0]?.present ? (await query(`SELECT c.security_id AS "securityId",to_char(c.observed_date,'YYYY-MM-DD') AS date,
+    return cache.getOrSet(`daily-close-v2:${securityId}:${from}:${to}`, 300_000, async () => {
+        const present = await hasObservedDailyClosesTable();
+        const [retainedRes, published, legacy] = await Promise.all([
+            present
+                ? query(`SELECT c.security_id AS "securityId",to_char(c.observed_date,'YYYY-MM-DD') AS date,
             c.close,c.volume,c.adjustment,c.source_url AS "sourceUrl",c.source_id AS "sourceId",'daily_close_only' AS basis,
             NULL::numeric AS open,NULL::numeric AS high,NULL::numeric AS low
             FROM market.observed_daily_closes c JOIN scraping.sources src ON src.id=c.source_id
             WHERE c.security_id=$1 AND c.observed_date BETWEEN $2::date AND $3::date AND src.enabled AND src.redistribution_allowed=true
             AND src.config->>'closeMappingApproved'='publisher-daily-close-v1'
-            AND length(trim(src.config->>'permissionReference')) BETWEEN 1 AND 200 ORDER BY c.observed_date,c.source_id LIMIT 10001`, [securityId, from, to])).rows : [];
-        const published = await query(publisherCloseQuery, [securityId, '1d', from, to + 'T23:59:59.999Z']);
-        // These two adapters historically stored closing-price observations as flat
-        // OHLC. Expose only the actually observed close; MyStocks volume was a
-        // placeholder, not a reported daily volume. No database rewrite is needed.
-        const legacy = await query(legacyProviderCloseQuery, [securityId,from,to]);
+            AND length(trim(src.config->>'permissionReference')) BETWEEN 1 AND 200 ORDER BY c.observed_date,c.source_id LIMIT 10001`, [securityId, from, to])
+                : Promise.resolve({ rows: [] }),
+            query(publisherCloseQuery, [securityId, '1d', from, to + 'T23:59:59.999Z']),
+            // These two adapters historically stored closing-price observations as flat
+            // OHLC. Expose only the actually observed close; MyStocks volume was a
+            // placeholder, not a reported daily volume. No database rewrite is needed.
+            query(legacyProviderCloseQuery, [securityId, from, to]),
+        ]);
+        const retained = retainedRes.rows;
         if (retained.length + published.rows.length + legacy.rows.length > 10000) throw new ApiError(503, 'Daily price history exceeds the bounded response limit');
         return [...retained, ...published.rows, ...legacy.rows];
     });

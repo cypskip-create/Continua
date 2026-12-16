@@ -190,7 +190,7 @@ export default function Markets() {
     }));
   const {symbols, metadata} = useStockDirectory();
   const { quotes } = useLiveQuotes(symbols, "NSE"),
-    { indices,refetch:refetchIndices } = useIndices();
+    { indices, isLoading: indicesLoading, refetch:refetchIndices } = useIndices();
   const { dividends, isLoading: divLoading } = useUpcomingDividends("NSE", 200);
   const needsIntelligence = (!section && tab === 'Overview') || ['heatmap','monitor'].includes(section ?? '');
   const needsRecords = (!section && tab === 'Overview') || ['Bonds','Derivatives','USP'].includes(tab) || ['ipos','economic','macro'].includes(section ?? '');
@@ -378,7 +378,18 @@ export default function Markets() {
         </div>
       ))}
       <NseActivityCards/>
-      {!indices.length && (
+      {!indices.length && indicesLoading && (
+        <div className="grid grid-cols-3 gap-3 w-full" aria-busy="true" aria-label="Loading NSE indices">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="space-y-2 rounded-xl border border-border/50 bg-muted/20 p-3">
+              <div className="skeleton h-3 w-12" />
+              <div className="skeleton h-6 w-20" />
+              <div className="skeleton h-3 w-14" />
+            </div>
+          ))}
+        </div>
+      )}
+      {!indices.length && !indicesLoading && (
         <Empty>Published NSE indices are not available yet.</Empty>
       )}
     </div>

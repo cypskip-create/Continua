@@ -3,6 +3,7 @@ import { newsRepository } from "../../storage/repositories/newsRepository.js";
 import { ApiError } from "../middleware/errorHandler.js";
 import { getQuery } from "../middleware/validateQuery.js";
 import { requestNewsCollection } from "../../workers/newsWorker.js";
+import { resolveFullArticleContent } from "../../services/news/articleContentFetcher.js";
 export const newsController = {
     /** GET /api/v1/news — the Media/TradersHub feed: everything recent, optionally filtered by category. */
     async listRecent(req, res) {
@@ -16,7 +17,8 @@ export const newsController = {
         const item = await newsRepository.getById(req.params.id);
         if (!item)
             throw new ApiError(404, "News item not found");
-        res.json({ data: item });
+        const enriched = await resolveFullArticleContent(item);
+        res.json({ data: enriched });
     },
     /** GET /api/v1/news/:symbol — news mentioning one specific security, for the stock research page. */
     async getForSymbol(req, res) {

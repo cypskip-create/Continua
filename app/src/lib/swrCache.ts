@@ -20,7 +20,7 @@ function getStorage(): Storage | null {
   }
 }
 
-export function readSwrCache<T>(key: string, maxAgeMs: number): T | undefined {
+export function readSwrCacheEntry<T>(key: string, maxAgeMs: number): { data: T; savedAt: number } | undefined {
   const storage = getStorage();
   if (!storage) return undefined;
   try {
@@ -30,10 +30,14 @@ export function readSwrCache<T>(key: string, maxAgeMs: number): T | undefined {
     if (!parsed || typeof parsed.t !== "number" || Date.now() - parsed.t > maxAgeMs) {
       return undefined;
     }
-    return parsed.d;
+    return { data: parsed.d, savedAt: parsed.t };
   } catch {
     return undefined;
   }
+}
+
+export function readSwrCache<T>(key: string, maxAgeMs: number): T | undefined {
+  return readSwrCacheEntry<T>(key, maxAgeMs)?.data;
 }
 
 function pruneOldest(storage: Storage, keep: number) {

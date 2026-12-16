@@ -8,7 +8,7 @@ const NEWS_CACHE = 'continua:financial-news:v1';
 function savedNews(): { items: NewsItem[]; savedAt: number } | undefined {
   try {
     const cached = JSON.parse(localStorage.getItem(NEWS_CACHE) ?? 'null');
-    if (cached && Array.isArray(cached.items) && cached.items.length <= 50 &&
+    if (cached && Array.isArray(cached.items) && cached.items.length <= 100 &&
         cached.items.every((item: NewsItem) => typeof item?.id === 'string' && typeof item?.headline === 'string' && Array.isArray(item?.symbols)) &&
         Number.isFinite(cached.savedAt) && cached.savedAt <= Date.now() && Date.now() - cached.savedAt < 86400000) return {...cached,items:cached.items.map(verifiedNewsItem).filter(financialNewsOnly)};
   } catch { /* Storage is optional. */ }
@@ -22,17 +22,17 @@ export function useMarketNews(category?: NewsItem["category"]) {
   const query = useQuery({
     queryKey: ["continua", "news", "recent", "all"],
     queryFn: async () => {
-      const items = await newsApi.listRecent();
-      try { localStorage.setItem(NEWS_CACHE, JSON.stringify({items, savedAt: Date.now()})); } catch { /* Quota/private browsing */ }
+      const items = await newsApi.listRecent({ limit: 100 });
+      try { localStorage.setItem(NEWS_CACHE, JSON.stringify({items: items.slice(0, 100), savedAt: Date.now()})); } catch { /* Quota/private browsing */ }
       return items;
     },
     initialData: snapshot?.items,
     initialDataUpdatedAt: snapshot?.savedAt,
-    refetchOnMount: 'always',
+    refetchOnMount: true,
     retry: 1,
     staleTime: 60_000,
-    refetchInterval: 60_000,
-    refetchOnWindowFocus: true,
+    refetchInterval: 2 * 60_000,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   });
 

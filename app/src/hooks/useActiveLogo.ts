@@ -22,21 +22,20 @@ function isCampaignActive(startRaw: string, endRaw: string, now: Date): boolean 
   return false;
 }
 
-/** Reads whether the currently-applied theme is dark (covers both "dark"
- *  and "amoled" — both should use the dark-mode art) directly off
+/** Reads whether the currently-applied theme is dark directly off
  *  <html>'s class, and stays in sync as the person switches theme in
  *  Settings. Reading the live class rather than the theme *setting* means
  *  "system" is handled for free — ThemeProvider already resolves "system"
  *  down to a concrete "light"/"dark" class on <html>. */
 function useIsDarkTheme(): boolean {
   const [isDark, setIsDark] = useState(
-    () => document.documentElement.classList.contains("dark") || document.documentElement.classList.contains("amoled")
+    () => document.documentElement.classList.contains("dark")
   );
 
   useEffect(() => {
     const read = () => {
       const root = document.documentElement;
-      setIsDark(root.classList.contains("dark") || root.classList.contains("amoled"));
+      setIsDark(root.classList.contains("dark"));
     };
     read();
     const observer = new MutationObserver(read);

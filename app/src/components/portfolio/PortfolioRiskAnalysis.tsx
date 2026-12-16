@@ -182,7 +182,7 @@ function RiskByHoldingList({ title, description, rows, extra, fmt, isLoading, ne
               <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
                 <div
                   className="h-full rounded-full"
-                  style={{ width: `${widthPct}%`, background: r.symbol === "Portfolio" ? "hsl(217 91% 60%)" : r.symbol === "Basket" ? "hsl(var(--muted-foreground))" : negative ? "hsl(var(--bull))" : "hsl(270 91% 65%)" }}
+                  style={{ width: `${widthPct}%`, background: r.symbol === "Portfolio" ? "hsl(var(--primary))" : r.symbol === "Basket" ? "hsl(var(--muted-foreground))" : negative ? "hsl(var(--bull))" : "hsl(var(--primary) / 0.72)" }}
                 />
               </div>
               <span className="text-[0.6875rem] font-semibold tabular w-14 text-right"><RollingNumber value={fmt(r.value)} /></span>

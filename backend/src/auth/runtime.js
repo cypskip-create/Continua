@@ -19,7 +19,7 @@ export function getIdentityRuntime(){
  // node-postgres connection-string SSL options otherwise replace the explicit
  // TLS object. Remove them only after requiring TLS, then enforce certificates.
  for(const key of ['sslmode','sslrootcert','sslcert','sslkey'])url.searchParams.delete(key);
- const database=new pg.Pool({connectionString:url.href,ssl:{rejectUnauthorized:true},max:3,idleTimeoutMillis:30000,connectionTimeoutMillis:10000,statement_timeout:10000,options:'-c search_path=app_identity,public',types:{getTypeParser:(oid,format)=>[20,1700].includes(oid)&&format!=='binary'?value=>value:pg.types.getTypeParser(oid,format)}});
+ const database=new pg.Pool({connectionString:url.href,ssl:{rejectUnauthorized:true},max:10,idleTimeoutMillis:30000,connectionTimeoutMillis:10000,statement_timeout:10000,options:'-c search_path=app_identity,public',types:{getTypeParser:(oid,format)=>[20,1700].includes(oid)&&format!=='binary'?value=>value:pg.types.getTypeParser(oid,format)}});
  observePool(database,'identity');
  observePoolErrors(database,{component:'identity-database',report:(fields,message)=>logger.error(fields,message)});
  if(env.AUTH_PROVIDER==='neon-managed'){runtime=createManagedRuntime({database,config:env});return runtime;}

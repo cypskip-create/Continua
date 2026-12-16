@@ -150,7 +150,7 @@ export function ContinuaScoreCard({
           <div className="relative h-2 rounded-full bg-muted">
             {signal.low != null && signal.high != null && (
               <div
-                className="absolute top-0 bottom-0 rounded-full bg-foreground/20"
+                className="absolute top-0 bottom-0 rounded-full bg-primary/25"
                 style={{
                   left: `${toPct(signal.low)}%`,
                   width: `${Math.max(4, toPct(signal.high) - toPct(signal.low))}%`,
@@ -159,12 +159,12 @@ export function ContinuaScoreCard({
             )}
             <div
               title="Model Fair Value"
-              className="absolute top-1/2 -translate-y-1/2 h-3.5 w-0.5 bg-foreground"
+              className="absolute top-1/2 -translate-y-1/2 h-3.5 w-0.5 bg-primary"
               style={{ left: `${toPct(signal.fair)}%` }}
             />
             <div
               title="Current Price"
-              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3 w-3 rounded-full border-2 border-background bg-foreground"
+              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3 w-3 rounded-full border-2 border-background bg-primary"
               style={{ left: `${toPct(signal.price)}%` }}
             />
           </div>
@@ -191,7 +191,7 @@ export function ContinuaScoreCard({
         </div>
       )}
 
-      {/* 7-Factor Breakdown — single restrained monochrome bar */}
+      {/* 7-Factor Breakdown — Continua purple accent bars */}
       <div className="space-y-2.5 pt-1">
         <div className="flex items-center justify-between text-[0.6875rem] text-muted-foreground">
           <span className="font-semibold text-foreground">Factor Breakdown</span>
@@ -210,7 +210,7 @@ export function ContinuaScoreCard({
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                 <div
-                  className="h-full rounded-full bg-foreground/75 transition-all"
+                  className="h-full rounded-full bg-primary transition-all"
                   style={{ width: `${value != null ? Math.max(4, Math.min(100, value)) : 0}%` }}
                 />
               </div>

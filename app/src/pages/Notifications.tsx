@@ -326,8 +326,18 @@ export default function Notifications() {
           </section>
         )}
         {loading ? (
-          <div className="flex justify-center py-16">
-            <div className="animate-spin rounded-full h-7 w-7 border-2 border-primary/30 border-t-primary" />
+          <div className="divide-y divide-border/50" role="status" aria-busy="true" aria-label="Loading notifications">
+            <div className="px-4 pt-4 pb-2"><div className="skeleton h-3 w-16" /></div>
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex items-start gap-3 px-4 py-3.5">
+                <div className="skeleton h-9 w-9 rounded-full shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="skeleton h-3.5 w-3/4" />
+                  <div className="skeleton h-3 w-1/2" />
+                </div>
+                <div className="skeleton h-3 w-8 shrink-0" />
+              </div>
+            ))}
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-16 text-center px-6">

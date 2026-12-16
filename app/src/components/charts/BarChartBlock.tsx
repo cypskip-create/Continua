@@ -113,7 +113,6 @@ export function BarChartBlock({
               if (s && typeof s.activeTooltipIndex === "number") setActive(s.activeTooltipIndex);
             }}
           >
-            <CartesianGrid {...gridStyle} />
             <XAxis dataKey={xKey} {...axisStyle} interval={0} />
             <YAxis {...axisStyle} tickFormatter={yFmt as any} width={44} />
             {series.map(s => (

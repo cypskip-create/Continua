@@ -11,7 +11,7 @@ import {
 import { supabase } from "@/integrations/continua/browserClient";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { SPACE_SIGNAL_PREFIX } from "@/components/rooms/RoomChatDialog";
+import { SPACE_SIGNAL_PREFIX } from "@/lib/spaceSignal";
 import {
   SPACE_AUDIO_SAMPLE_RATE,
   downsampleToTargetRate,

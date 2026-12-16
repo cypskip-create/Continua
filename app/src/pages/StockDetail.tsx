@@ -599,7 +599,7 @@ export default function StockDetail() {
         </div>
 
         {/* Moomoo Expandable Quote Matrix */}
-        {stock.isLive && (
+        {stock.isLive ? (
           <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5">
             <div className="grid grid-cols-4 gap-x-3 gap-y-2 text-[0.625rem] tabular-nums">
               {[
@@ -638,6 +638,20 @@ export default function StockDetail() {
               {statsExpanded ? "Hide details" : "Expand quote stats"}
               <ChevronDown className={`h-3 w-3 transition-transform ${statsExpanded ? "rotate-180" : ""}`} />
             </button>
+          </div>
+        ) : (
+          <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5" aria-busy="true">
+            <div className="grid grid-cols-4 gap-x-3 gap-y-2.5">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="space-y-1">
+                  <Skeleton className="h-2.5 w-9" />
+                  <Skeleton className="h-3.5 w-12" />
+                </div>
+              ))}
+            </div>
+            <div className="mt-2.5 border-t border-border/40 pt-1.5 flex justify-center">
+              <Skeleton className="h-2.5 w-24" />
+            </div>
           </div>
         )}
       </div>
@@ -699,6 +713,17 @@ export default function StockDetail() {
         <div className="px-1">
           {hasHistoricalData ? (
             priceCoverage.pointOnly?<div className="h-[280px]"><SingleObservation date={periodData[0].date} valueLabel={'KES '+periodData[0].price.toFixed(2)}/></div>:fullscreen ? <div className="h-[280px]" aria-hidden="true" /> : <StockPriceChart symbol={symbol} timeframe={selectedTimeframe} chartType={chartType} onHoverPrice={handleChartHover} data={periodData} indicators={indicatorSettings} mainHeight={280} />
+          ) : historyLoading ? (
+            <div className="h-[280px] flex items-stretch gap-3 px-3 py-4" role="status" aria-label="Loading price chart" aria-busy="true">
+              <div className="flex-1 rounded-xl bg-gradient-to-b from-primary/10 via-primary/[0.03] to-transparent animate-pulse motion-reduce:animate-none flex items-end p-3">
+                <Skeleton className="h-1 w-full rounded-full opacity-40" />
+              </div>
+              <div className="w-10 flex flex-col justify-between py-2">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <Skeleton key={i} className="h-2.5 w-9" />
+                ))}
+              </div>
+            </div>
           ) : (
             <div className="h-[280px] flex flex-col items-center justify-center px-8 text-center">
               <LineChartIcon className="h-7 w-7 text-muted-foreground/35 mb-2" />

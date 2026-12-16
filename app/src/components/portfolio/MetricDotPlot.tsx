@@ -82,8 +82,8 @@ export function MetricDotPlot({ points, portfolioValue, marketValue, marketLabel
         {marketValue != null && <span className="rounded-full border border-muted-foreground/70 px-3 py-1 text-xs font-bold text-foreground">{marketLabel} <RollingNumber value={fmt(marketValue)} /></span>}
         {outliers.size > 0 && (
           <label className="ml-auto flex cursor-pointer items-center gap-2 text-[0.6875rem] font-semibold text-muted-foreground">
-            <button type="button" role="switch" aria-checked={hideOutliers} onClick={() => setHideOutliers((value) => !value)} className={`relative h-5 w-9 rounded-full transition-colors ${hideOutliers ? "bg-primary" : "bg-muted"}`}>
-              <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-background shadow transition-transform ${hideOutliers ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+            <button type="button" role="switch" data-small-target aria-checked={hideOutliers} onClick={() => setHideOutliers((value) => !value)} className={`relative inline-flex h-6 w-11 min-h-0 shrink-0 items-center rounded-full transition-colors ${hideOutliers ? "bg-primary" : "bg-input"}`}>
+              <span className={`block h-[18px] w-[18px] rounded-full bg-white shadow transition-transform ${hideOutliers ? "translate-x-[23px]" : "translate-x-[3px]"}`} />
             </button>
             Hide <RollingNumber value={outliers.size} /> outlier{outliers.size === 1 ? "" : "s"}
           </label>

@@ -1,7 +1,7 @@
 import {createMutationIntent} from '../lib/mutationIntent.js';
 import { useRef, useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { readPrivateSnapshot, writePrivateSnapshot } from '@/lib/privateSnapshot';
+import { readPrivateSnapshotEntry, writePrivateSnapshot } from '@/lib/privateSnapshot';
 import type { SetStateAction } from 'react';
 import { usePageRefresh } from './usePageRefresh';
 import { supabase } from '@/integrations/continua/browserClient';
@@ -41,10 +41,12 @@ export function useWatchlist() {
   const queryClient = useQueryClient();
   const watchlistKey = ['continua', 'watchlist', user?.id];
   const foldersKey = ['continua', 'watchlist-folders', user?.id];
+  const watchlistSnapshot = useMemo(() => user ? readPrivateSnapshotEntry<WatchlistItem[]>('watchlist', user.id) : undefined, [user?.id]);
+  const foldersSnapshot = useMemo(() => user ? readPrivateSnapshotEntry<WatchlistFolder[]>('watchlist-folders', user.id) : undefined, [user?.id]);
   const watchlistQuery = useQuery({
     queryKey: watchlistKey,
-    initialData: () => user ? readPrivateSnapshot<WatchlistItem[]>('watchlist', user.id) : undefined,
-    initialDataUpdatedAt: 0,
+    initialData: watchlistSnapshot?.data,
+    initialDataUpdatedAt: watchlistSnapshot?.savedAt,
     enabled: !!user && !authLoading, staleTime: 60_000, retry: 1,
     queryFn: async ({signal}) => {
       const {data, error} = await supabase.from('watchlists').select('id, user_id, folder_id, symbol, name, created_at').eq('user_id', user!.id).order('created_at', {ascending: false}).abortSignal(signal);
@@ -56,6 +58,8 @@ export function useWatchlist() {
   });
   const foldersQuery = useQuery({
     queryKey: foldersKey,
+    initialData: foldersSnapshot?.data,
+    initialDataUpdatedAt: foldersSnapshot?.savedAt,
     enabled: !!user && !authLoading,
     staleTime: 60_000,
     retry: 1,
@@ -73,6 +77,7 @@ export function useWatchlist() {
         const { data: created, error: createErr } = await supabase.rpc('continua_ensure_default_watchlist', {});
         if (!createErr && created) list = [created as WatchlistFolder];
       }
+      writePrivateSnapshot('watchlist-folders', user!.id, list);
       return list;
     },
   });
@@ -81,7 +86,7 @@ export function useWatchlist() {
   const loading = authLoading || (!!user && watchlistQuery.isPending);
   const foldersLoading = authLoading || (!!user && foldersQuery.isPending);
   const setWatchlist = (next: SetStateAction<WatchlistItem[]>) => queryClient.setQueryData<WatchlistItem[]>(watchlistKey, previous => { const result = typeof next === 'function' ? next(previous ?? []) : next; if (user) writePrivateSnapshot('watchlist', user.id, result); return result; });
-  const setFolders = (next: SetStateAction<WatchlistFolder[]>) => queryClient.setQueryData<WatchlistFolder[]>(foldersKey, previous => typeof next === 'function' ? next(previous ?? []) : next);
+  const setFolders = (next: SetStateAction<WatchlistFolder[]>) => queryClient.setQueryData<WatchlistFolder[]>(foldersKey, previous => { const result = typeof next === 'function' ? next(previous ?? []) : next; if (user) writePrivateSnapshot('watchlist-folders', user.id, result); return result; });
 
   const isPremium = profile?.subscription_plan === 'premium' || profile?.subscription_plan === 'premium_plus';
   const folderLimit = isPremium ? PREMIUM_FOLDER_LIMIT : FREE_FOLDER_LIMIT;

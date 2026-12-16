@@ -128,7 +128,7 @@ export function PastPerformanceSection({ symbol, currency }: Props) {
               <Tooltip formatter={(v: number) => [`${currency}${v.toFixed(2)}B`, ""]} contentStyle={tooltipStyle} />
               <Bar barSize={FUNDAMENTAL_BAR_SIZE} dataKey="v" radius={[4, 4, 0, 0]}>
                 {["Earnings", "Operating CF", "Capex", "Free Cash Flow"].map((n, i) => (
-                  <Cell key={n} fill={[fx.earnings, fx.revenue, fx.negative, "#a855f7"][i]} />
+                  <Cell key={n} fill={[fx.earnings, fx.revenue, fx.negative, "hsl(var(--primary))"][i]} />
                 ))}
               </Bar>
             </BarChart>

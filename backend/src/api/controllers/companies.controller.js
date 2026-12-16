@@ -32,7 +32,7 @@ export const companiesController = {
             throw new ApiError(400, "Invalid stock symbol");
         }
         const { exchange } = getQuery(req);
-        const snapshot = await cache.getOrSet(`stock-snapshot-v1:${exchange}:${symbol}`, 20_000, async () => {
+        const snapshot = await cache.getOrSet(`stock-snapshot-v1:${exchange}:${symbol}`, 60_000, async () => {
             const profile = await securitiesRepository.getCompanyProfile(exchange, symbol);
             if (!profile) return null;
             const securityId = profile.id;

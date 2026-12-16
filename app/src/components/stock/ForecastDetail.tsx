@@ -200,16 +200,15 @@ function ForecastResearchWorkbench({ symbol, currency, events }: { symbol: strin
             <div className="h-56" role="img" aria-label="Historical prices with SMA 20 and SMA 50">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={priceContext.series}>
-                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
-                  <XAxis dataKey="date" minTickGap={55} tick={{ fontSize: "0.625rem" }} />
-                  <YAxis domain={["auto", "auto"]} width={50} tick={{ fontSize: "0.625rem" }} />
+                  <XAxis dataKey="date" minTickGap={55} tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} />
+                  <YAxis domain={["auto", "auto"]} width={50} tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} />
                   <Tooltip
                     formatter={(v: number) => financialNumber(v, currency)}
                     contentStyle={{ background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))", border: "1px solid hsl(var(--border))" }}
                   />
-                  <Line dataKey="close" name="Close" stroke="#4f7cf5" strokeWidth={1.75} dot={false} isAnimationActive={false} />
+                  <Line dataKey="close" name="Close" stroke="hsl(var(--primary))" strokeWidth={1.75} dot={false} isAnimationActive={false} />
                   <Line dataKey="sma20" name="SMA 20" stroke="#f59e0b" strokeWidth={1.3} dot={false} connectNulls={false} isAnimationActive={false} />
-                  <Line dataKey="sma50" name="SMA 50" stroke="#7c3aed" strokeWidth={1.3} strokeDasharray="4 3" dot={false} connectNulls={false} isAnimationActive={false} />
+                  <Line dataKey="sma50" name="SMA 50" stroke="#22c3d6" strokeWidth={1.3} strokeDasharray="4 3" dot={false} connectNulls={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

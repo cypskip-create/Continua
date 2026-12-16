@@ -78,7 +78,7 @@ interface StockPriceChartProps {
 const VOLUME_PANEL_HEIGHT = 56;
 const SUB_PANEL_HEIGHT = 84;
 
-export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line", onHoverPrice, data: liveData, indicators = DEFAULT_INDICATOR_SETTINGS, mainHeight, showPriceAxis = true, showGrid = true, pinCrosshair = false, activeDrawTool = null, onDrawToolComplete, hideDrawings = false, clearDrawSignal, onDrawingsChange }: StockPriceChartProps) => {
+export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line", onHoverPrice, data: liveData, indicators = DEFAULT_INDICATOR_SETTINGS, mainHeight, showPriceAxis = true, showGrid = false, pinCrosshair = false, activeDrawTool = null, onDrawToolComplete, hideDrawings = false, clearDrawSignal, onDrawingsChange }: StockPriceChartProps) => {
   // Recharts synchronizes charts sharing a syncId via a registry keyed by
   // that exact string, shared across the whole app -- not scoped per
   // component instance. A syncId built only from symbol+timeframe (as this
@@ -888,7 +888,6 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
               margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
               syncId={syncId}
             >
-              {showGrid && <CartesianGrid horizontal vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.4} strokeDasharray="3 3" />}
               <XAxis dataKey="timestamp" type="number" scale="time" domain={['dataMin', 'dataMax']} hide />
               <YAxis
                 hide={!showPriceAxis}
@@ -951,7 +950,6 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
                 <stop offset={1} stopColor={greyLineColor} />
               </linearGradient>
             </defs>
-            {showGrid && <CartesianGrid horizontal vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.7} strokeDasharray="3 5" />}
             <XAxis dataKey="timestamp" type="number" scale="time" domain={['dataMin', 'dataMax']} hide />
             <YAxis
               hide={!showPriceAxis}

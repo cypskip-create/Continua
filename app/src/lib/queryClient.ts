@@ -30,11 +30,15 @@ queryClient.getQueryCache().subscribe(event => {
     try {
       const state = dehydrate(queryClient, { shouldDehydrateQuery: q =>
         isPublishedQuery(q.queryKey) && q.state.data !== undefined && freshCacheTime(q.state.dataUpdatedAt) });
-      // Bounded cache. Evict older entries rather than grow without limit.
+      // Bounded cache. Estimate size once and trim cleanly instead of repeated JSON.stringify loops.
       const queries = state.queries.sort((a,b) => b.state.dataUpdatedAt-a.state.dataUpdatedAt).slice(0,100)
         .map(q=>({...q,state:{...q.state,status:'success',error:null,fetchStatus:'idle'}}));
-      while (queries.length && JSON.stringify(queries).length > 2_000_000) queries.pop();
-      localStorage.setItem(RESEARCH_CACHE_KEY, JSON.stringify({ version:1, queries }));
+      let payload = JSON.stringify({ version:1, queries });
+      while (queries.length > 1 && payload.length > 2_000_000) {
+        queries.length = Math.max(1, Math.floor(queries.length * 0.75));
+        payload = JSON.stringify({ version:1, queries });
+      }
+      if (payload.length <= 2_000_000) localStorage.setItem(RESEARCH_CACHE_KEY, payload);
     } catch { /* A full/private browser storage must never break the app. */ }
   }, 300);
 });

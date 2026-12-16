@@ -277,7 +277,18 @@ export default function PostDetail() {
           </div>
 
           {loadingComments ? (
-            <div className="flex justify-center py-10"><div className="h-6 w-6 rounded-full border-2 border-primary/30 border-t-primary animate-spin" /></div>
+            <div className="divide-y divide-border/40 py-2" role="status" aria-busy="true" aria-label="Loading comments">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex items-start gap-2.5 py-3">
+                  <div className="skeleton h-7 w-7 rounded-full shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="skeleton h-3 w-28" />
+                    <div className="skeleton h-3 w-full" />
+                    <div className="skeleton h-3 w-2/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : sorted.length === 0 ? (
             <p className="py-10 text-center text-[0.8125rem] text-muted-foreground">No comments yet. Start the discussion.</p>
           ) : (

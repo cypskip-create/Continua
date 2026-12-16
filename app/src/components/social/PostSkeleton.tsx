@@ -1,28 +1,46 @@
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+
 export function PostSkeleton() {
   return (
-    <div className="border-b border-border/60 px-4 py-3 animate-pulse">
-      <div className="flex gap-3">
-        <div className="h-10 w-10 rounded-full bg-muted/60 shrink-0" />
-        <div className="flex-1 space-y-2">
-          <div className="flex gap-2">
-            <div className="h-3 w-24 rounded bg-muted/60" />
-            <div className="h-3 w-16 rounded bg-muted/40" />
-          </div>
-          <div className="h-3 w-full rounded bg-muted/50" />
-          <div className="h-3 w-4/5 rounded bg-muted/50" />
-          <div className="h-3 w-2/3 rounded bg-muted/40" />
-          <div className="flex gap-6 pt-2">
-            <div className="h-3 w-10 rounded bg-muted/40" />
-            <div className="h-3 w-10 rounded bg-muted/40" />
-            <div className="h-3 w-10 rounded bg-muted/40" />
-            <div className="h-3 w-10 rounded bg-muted/40" />
+    <div className="border-b border-border/60 px-4 py-3.5 space-y-2.5">
+      {/* Header row: avatar + author/handle + Follow pill */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Skeleton className="h-9 w-9 rounded-full shrink-0" />
+          <div className="space-y-1.5">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-2.5 w-20" />
           </div>
         </div>
+        <Skeleton className="h-6 w-16 rounded-full shrink-0" />
+      </div>
+      {/* Full-width stacked body */}
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-11/12" />
+      </div>
+      {/* Topic/ticker pill */}
+      <div className="flex items-center gap-2 pt-0.5">
+        <Skeleton className="h-5 w-16 rounded-full" />
+        <Skeleton className="h-5 w-20 rounded-full" />
+      </div>
+      {/* 5-icon action bar */}
+      <div className="flex items-center justify-between pt-1">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} className="h-3.5 w-9 rounded" />
+        ))}
       </div>
     </div>
   );
 }
 
 export function PostSkeletonList({ count = 5 }: { count?: number }) {
-  return <div>{Array.from({ length: count }).map((_, i) => <PostSkeleton key={i} />)}</div>;
+  return (
+    <SkeletonRegion label="Loading posts">
+      {Array.from({ length: count }).map((_, i) => (
+        <PostSkeleton key={i} />
+      ))}
+    </SkeletonRegion>
+  );
 }

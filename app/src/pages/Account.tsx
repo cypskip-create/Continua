@@ -251,7 +251,7 @@ export default function Account() {
               <div>
                 <p className="text-sm font-medium">Theme</p>
                 <p className="text-[0.6875rem] text-muted-foreground">
-                  Light, Dark, or AMOLED for OLED screens
+                  Choose between Light and Dark mode
                 </p>
               </div>
               <ThemeToggle />

@@ -345,7 +345,6 @@ function BacktesterSection({ symbol }: { symbol: string }) {
                 <div className="h-44 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={equityPoints} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
-                      <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 4" vertical={false} />
                       <XAxis
                         dataKey="date"
                         minTickGap={40}
