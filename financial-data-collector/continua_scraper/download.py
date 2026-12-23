@@ -27,7 +27,7 @@ def cache_validator(value):
 
 def transient_source_error(error):
     if isinstance(error,(ssl.SSLCertVerificationError,PermissionError)):return False
-    if isinstance(error,SourceHTTPError):return error.status in (500,502,503,504)
+    if isinstance(error,SourceHTTPError):return error.status in (429,500,502,503,504)
     return isinstance(error,(TimeoutError,OSError))
 
 _host_next_request={}

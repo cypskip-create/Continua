@@ -1,9 +1,22 @@
 {
-  "reviewDate": "2026-10-25",
+  "reviewDate": "2026-12-23",
   "scope": "Every backend/Engine/scraper runtime module, operator script, Edge entrypoint and existing SQL migration",
   "method": "Workload-specific rationale, supported tooling and feature-preserving tests; not a universal fastest-language claim.",
   "runtimeImplementationsUseTypeScript": false,
   "features": [
+    {
+      "file": "financial-engine/continua_engine/strategy_builder.py",
+      "category": "Visual condition-card strategy backtester, exchange-wide quant signal scanner, single-subprocess F10 bundle, 4-tier order flow, collector extraction fixes, and Moomoo dark-theme/UI parity",
+      "language": "Python 3.12+ for financial-engine and financial-data-collector; existing Node.js ESM for compatibility API routes and Cloudflare Worker gateway; existing React/TypeScript for browser UI components",
+      "runtime": "Existing bounded Python subprocess worker, existing Render 512MB Node API with R2/in-memory snapshot caching, existing GitHub Actions collector; zero new runtimes, containers, or paid services",
+      "reason": "Implementing the Moomoo-style visual condition-card backtester (strategy_builder.py), exchange-wide quant signal scanner (scan_market_signals), single-subprocess f10_bundle (cutting 4 subprocess spawns per F10 request down to 1), SuperTrend indicator, and 4-tier order-size capital flow directly in Continua's existing Python financial-engine reuses the validated indicator/signal primitives with deterministic float/Decimal handling and zero IPC serialization duplication. Keeping backend routes in the existing Node ESM compatibility API preserves live session revocation (with settled verifiedCache removed), SQL/R2 snapshot caching, and Render 512MB memory limits while leaving the Go rewrite cleanly gated. Browser-only Paper Trading (KES 1,000,000 virtual NSE simulator with 2.1% fee model), Global Command Palette, multi-column Watchlist table, and Moomoo charcoal-slate dark theme (#0F1112 + #A490F4 Continua purple) require no server storage or paid services.",
+      "references": [
+        "docs/architecture/MOOMOO_ENGINE_BLUEPRINT.md",
+        "docs/engineering/PHASE2_ROUTE_SECURITY_MATRIX.md",
+        "https://docs.python.org/3/library/math.html",
+        "https://render.com/docs/free"
+      ]
+    },
     {
       "file": "financial-engine/continua_engine/moomoo_indicators.py",
       "category": "Moomoo reverse-engineered technical indicators, MyLang formula engine, Quant signals, pattern recognition, CYQ chips, capital flow, F10 analytics and upgraded NSE scraper",

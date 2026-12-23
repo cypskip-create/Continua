@@ -12,7 +12,8 @@ export const pricesRepository = {
          last_price = EXCLUDED.last_price, open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low,
          previous_close = EXCLUDED.previous_close, change = EXCLUDED.change, change_percent = EXCLUDED.change_percent,
          volume = EXCLUDED.volume, bid = EXCLUDED.bid, ask = EXCLUDED.ask, market_cap = EXCLUDED.market_cap,
-         status = EXCLUDED.status, event_timestamp = EXCLUDED.event_timestamp, source = EXCLUDED.source, updated_at = now()`, [q.securityId, q.symbol, q.exchange, q.lastPrice, q.open, q.high, q.low, q.previousClose,
+         status = EXCLUDED.status, event_timestamp = EXCLUDED.event_timestamp, source = EXCLUDED.source, updated_at = now()
+       WHERE EXCLUDED.event_timestamp >= market.live_quotes.event_timestamp`, [q.securityId, q.symbol, q.exchange, q.lastPrice, q.open, q.high, q.low, q.previousClose,
             q.change, q.changePercent, q.volume, q.bid ?? null, q.ask ?? null, q.marketCap ?? null,
             q.currency, q.status, q.timestamp, q.source]);
     },
@@ -37,7 +38,8 @@ export const pricesRepository = {
          last_price = EXCLUDED.last_price, open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low,
          previous_close = EXCLUDED.previous_close, change = EXCLUDED.change, change_percent = EXCLUDED.change_percent,
          volume = EXCLUDED.volume, bid = EXCLUDED.bid, ask = EXCLUDED.ask, market_cap = EXCLUDED.market_cap,
-         status = EXCLUDED.status, event_timestamp = EXCLUDED.event_timestamp, source = EXCLUDED.source, updated_at = now()`, values);
+         status = EXCLUDED.status, event_timestamp = EXCLUDED.event_timestamp, source = EXCLUDED.source, updated_at = now()
+       WHERE EXCLUDED.event_timestamp >= market.live_quotes.event_timestamp`, values);
     },
     async getQuote(securityId) {
         const res = await query(`SELECT security_id as "securityId", symbol, exchange, last_price as "lastPrice", open, high, low,

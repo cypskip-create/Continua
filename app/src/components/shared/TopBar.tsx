@@ -6,6 +6,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { Logo } from "./Logo";
 import { useNotifications } from "@/hooks/useNotifications";
 import { EngineLaunchButton } from "./EngineLaunchButton";
+import { openGlobalCommandPalette } from "./GlobalCommandPalette";
 
 interface TopBarProps {
   title: string;
@@ -70,29 +71,35 @@ export function TopBar({
         </div>
         
         <div className="flex items-center gap-1">
-          {(location.pathname === "/" || location.pathname === "/markets") && <EngineLaunchButton />}
-          {showSearch && location.pathname === '/markets' && (
-            <>
-              {searchOpen ? (
-                <form onSubmit={handleSearchSubmit} className="flex items-center gap-1">
-                  <Input 
-                    placeholder="Search..." 
-                    className="w-40 h-9 text-sm rounded-full bg-muted/50 border-0"
-                    autoFocus
-                    value={searchQuery}
-                    onChange={(e) => { setSearchQuery(e.target.value); onSearch?.(e.target.value); }}
-                    onBlur={() => { if (!searchQuery) setSearchOpen(false); }}
-                  />
-                  <Button type="button" variant="ghost" size="icon" className="h-9 w-9 rounded-full" aria-label="Close search" onClick={() => { setSearchQuery(""); onSearch?.(""); setSearchOpen(false); }}>
-                    <X className="h-4 w-4" />
+          {!location.pathname.startsWith("/engine") && <EngineLaunchButton />}
+          {showSearch && (
+            location.pathname === "/markets" && onSearch ? (
+              <>
+                {searchOpen ? (
+                  <form onSubmit={handleSearchSubmit} className="flex items-center gap-1">
+                    <Input 
+                      placeholder="Search NSE..." 
+                      className="w-40 h-9 text-sm rounded-full bg-muted/60 border border-border/60"
+                      autoFocus
+                      value={searchQuery}
+                      onChange={(e) => { setSearchQuery(e.target.value); onSearch?.(e.target.value); }}
+                      onBlur={() => { if (!searchQuery) setSearchOpen(false); }}
+                    />
+                    <Button type="button" variant="ghost" size="icon" className="h-9 w-9 rounded-full" aria-label="Close search" onClick={() => { setSearchQuery(""); onSearch?.(""); setSearchOpen(false); }}>
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </form>
+                ) : (
+                  <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full" aria-label="Search stocks" onClick={() => setSearchOpen(true)}>
+                    <Search className="h-[18px] w-[18px]" />
                   </Button>
-                </form>
-              ) : (
-                <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full" aria-label="Search stocks" onClick={() => setSearchOpen(true)}>
-                  <Search className="h-[18px] w-[18px]" />
-                </Button>
-              )}
-            </>
+                )}
+              </>
+            ) : (
+              <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full" aria-label="Quick search stocks and Engine tools" onClick={openGlobalCommandPalette}>
+                <Search className="h-[18px] w-[18px]" />
+              </Button>
+            )
           )}
           {showWidgetSettings && onWidgetSettingsClick && (
             <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full" aria-label="Settings" onClick={onWidgetSettingsClick}>

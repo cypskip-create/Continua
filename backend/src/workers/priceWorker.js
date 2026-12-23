@@ -85,27 +85,36 @@ async function ensureListingsSeeded(adapter) {
     seededExchanges.add(adapter.exchange);
 }
 let intervalHandle = null;
+let pricePassRunning = false;
 /** One full pass over every active symbol on every registered exchange.
  *  Exported separately from the interval loop so bootstrap can run it
  *  synchronously once (to populate live_quotes before anything downstream
  *  — like a first research computation — needs a price to work with). */
 export async function runPriceIngestionOnce(options = {}) {
-    const { respectTradingCalendar = true } = options;
-    for (const adapter of getAllAdapters()) {
-        try {
-            if (respectTradingCalendar && !isMarketOpen(adapter.exchange)) {
-                logger.debug({ exchange: adapter.exchange }, "Market closed — skipping price ingestion tick");
-                continue;
+    if (pricePassRunning)
+        return;
+    pricePassRunning = true;
+    try {
+        const { respectTradingCalendar = true } = options;
+        for (const adapter of getAllAdapters()) {
+            try {
+                if (respectTradingCalendar && !isMarketOpen(adapter.exchange)) {
+                    logger.debug({ exchange: adapter.exchange }, "Market closed — skipping price ingestion tick");
+                    continue;
+                }
+                await ensureListingsSeeded(adapter);
+                const securities = await securitiesRepository.listByExchange(adapter.exchange);
+                if (securities.length === 0)
+                    continue; // not bootstrapped yet
+                await runPriceIngestion(adapter, securities.map((s) => s.symbol));
             }
-            await ensureListingsSeeded(adapter);
-            const securities = await securitiesRepository.listByExchange(adapter.exchange);
-            if (securities.length === 0)
-                continue; // not bootstrapped yet
-            await runPriceIngestion(adapter, securities.map((s) => s.symbol));
+            catch (err) {
+                logger.error({ err, exchange: adapter.exchange }, "Price ingestion pass failed");
+            }
         }
-        catch (err) {
-            logger.error({ err, exchange: adapter.exchange }, "Price ingestion pass failed");
-        }
+    }
+    finally {
+        pricePassRunning = false;
     }
 }
 export function startPriceWorker() {

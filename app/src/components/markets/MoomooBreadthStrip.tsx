@@ -122,7 +122,7 @@ export function MoomooBreadthStrip() {
             <button
               key={p.id}
               type="button"
-              onClick={() => navigate(`/engine?tool=${encodeURIComponent("Market Monitor")}`)}
+              onClick={() => navigate(`/screener?preset=${encodeURIComponent(p.id)}`)}
               className="shrink-0 rounded-full bg-muted/50 px-2.5 py-1 text-[0.6875rem] font-medium text-foreground transition-colors hover:bg-primary/15 hover:text-primary"
             >
               {p.name}
@@ -130,7 +130,7 @@ export function MoomooBreadthStrip() {
           ))}
           <button
             type="button"
-            onClick={() => navigate("/engine?tool=Technicals")}
+            onClick={() => navigate("/engine?tool=Briefing")}
             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[0.6875rem] font-semibold text-primary-foreground"
           >
             <Zap className="h-3 w-3" /> Engine

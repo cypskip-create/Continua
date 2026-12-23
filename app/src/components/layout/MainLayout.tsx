@@ -7,6 +7,7 @@ import { ProtectedRoute } from "./ProtectedRoute";
 import { RouteSeo } from "@/components/shared/RouteSeo";
 import { PullToRefresh } from "./PullToRefresh";
 import { useAlertsWatcher } from "@/hooks/useAlertsWatcher";
+import { GlobalCommandPalette } from "@/components/shared/GlobalCommandPalette";
 
 export function MainLayout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
@@ -19,6 +20,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
   return (
     <ProtectedRoute>
       <RouteSeo />
+      <GlobalCommandPalette />
       <div className="app-shell page-canvas min-h-screen bg-background">
         <PullToRefresh>
           <div className="pb-20">

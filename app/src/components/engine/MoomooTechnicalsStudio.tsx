@@ -55,7 +55,26 @@ const SERIES_COLORS = [
   "#22C3D6",
   "#E02D48",
   "#A855F7",
+  "#F59E0B",
+  "#10B981",
+  "#6366F1",
+  "#EC4899",
+  "#14B8A6",
+  "#F97316",
 ];
+
+// Series that represent normalized oscillators, booleans, or direction flags (-1/0/1)
+// and should not be plotted on the same Y-axis as price-level overlays like BOLL/SAR/SUPERTREND.
+const INCOMPATIBLE_OVERLAY_KEYS = new Set([
+  "percentB",
+  "bandwidth",
+  "trend",
+  "direction",
+  "squeeze",
+  "squeezeOn",
+  "signal",
+  "regime",
+]);
 
 function ratingColor(rating: string) {
   if (/Strong Buy/i.test(rating)) return "#00A870";
@@ -169,19 +188,24 @@ export function MoomooTechnicalsStudio({
     const res = indicatorQuery.data;
     if (!res?.timestamps?.length) return { chartRows: [], seriesKeys: [] as string[] };
     const vals = res.values;
-    const keys: string[] = [];
+    const allKeys: string[] = [];
     const seriesMap: Record<string, (number | boolean | null)[]> = {};
     if (Array.isArray(vals)) {
-      keys.push(selectedIndicator);
+      allKeys.push(selectedIndicator);
       seriesMap[selectedIndicator] = vals;
     } else if (vals && typeof vals === "object") {
       for (const [k, arr] of Object.entries(vals)) {
         if (Array.isArray(arr) && arr.some((x) => typeof x === "number" && Number.isFinite(x))) {
-          keys.push(k);
+          allKeys.push(k);
           seriesMap[k] = arr;
         }
       }
     }
+    const filteredKeys =
+      allKeys.length > 1
+        ? allKeys.filter((k) => !INCOMPATIBLE_OVERLAY_KEYS.has(k))
+        : allKeys;
+    const plotKeys = (filteredKeys.length ? filteredKeys : allKeys).slice(0, 12);
     const start = Math.max(0, res.timestamps.length - 90);
     const rows = [];
     for (let i = start; i < res.timestamps.length; i++) {
@@ -189,7 +213,7 @@ export function MoomooTechnicalsStudio({
         date: String(res.timestamps[i]).slice(0, 10),
       };
       let hasAny = false;
-      for (const k of keys.slice(0, 6)) {
+      for (const k of plotKeys) {
         const raw = seriesMap[k]?.[i];
         const num = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
         row[k] = num;
@@ -197,7 +221,7 @@ export function MoomooTechnicalsStudio({
       }
       if (hasAny) rows.push(row);
     }
-    return { chartRows: rows, seriesKeys: keys.slice(0, 6) };
+    return { chartRows: rows, seriesKeys: plotKeys };
   }, [indicatorQuery.data, selectedIndicator]);
 
   const summary = summaryQuery.data as (Awaited<ReturnType<typeof fetchTechnicalSummary>> & { basis?: string; observations?: number }) | undefined;
@@ -241,9 +265,16 @@ export function MoomooTechnicalsStudio({
             Computing technical sentiment, 26 signals &amp; chart patterns…
           </div>
         ) : summaryQuery.isError ? (
-          <p className="text-xs text-muted-foreground">
-            Technical sentiment requires recorded daily prices for {symbol}.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-card/60 px-3.5 py-3 text-xs text-muted-foreground">
+            <span>Technical sentiment could not be loaded for {symbol}.</span>
+            <button
+              type="button"
+              onClick={() => void summaryQuery.refetch()}
+              className="font-semibold text-primary hover:underline"
+            >
+              Retry
+            </button>
+          </div>
         ) : summary ? (
           <>
             <div className="grid gap-4 md:grid-cols-12">
@@ -418,12 +449,12 @@ export function MoomooTechnicalsStudio({
         ) : null}
       </section>
 
-      {/* Section 2: 78-Indicator Library Explorer */}
+      {/* Section 2: 79-Indicator Library Explorer */}
       <section className="space-y-4 py-4" aria-label="Indicator Library Explorer">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
-              Indicator Library · 78 Studies
+              Indicator Library · 79 Studies
             </p>
             <h3 className="flex items-center gap-2 text-sm font-bold tracking-tight">
               <Activity className="h-4 w-4 text-primary" />
@@ -436,7 +467,7 @@ export function MoomooTechnicalsStudio({
               onClick={() => setShowExplorer((v) => !v)}
               className="text-xs font-semibold text-primary hover:underline"
             >
-              {showExplorer ? "Hide explorer ↑" : "Open 78 indicators ↓"}
+              {showExplorer ? "Hide explorer ↑" : "Open 79 indicators ↓"}
             </button>
           ) : null}
         </div>
@@ -450,7 +481,7 @@ export function MoomooTechnicalsStudio({
                   type="search"
                   value={indicatorSearch}
                   onChange={(e) => setIndicatorSearch(e.target.value)}
-                  placeholder="Filter e.g. KDJ, BOLL, SQUEEZE…"
+                  placeholder="Filter e.g. KDJ, BOLL, SUPERTREND…"
                   aria-label="Filter indicators"
                   className="h-8 w-full rounded-lg border border-border bg-background pl-8 pr-2.5 text-xs"
                 />
@@ -539,6 +570,19 @@ export function MoomooTechnicalsStudio({
                 <div className="flex h-44 items-center justify-center gap-2 text-xs text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin text-primary" />
                   Calculating {selectedIndicator}…
+                </div>
+              ) : indicatorQuery.isError ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-card/60 px-3.5 py-4 text-xs text-muted-foreground">
+                  <span>
+                    Could not compute {selectedIndicator}({period}) for {symbol}.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void indicatorQuery.refetch()}
+                    className="font-semibold text-primary hover:underline"
+                  >
+                    Retry
+                  </button>
                 </div>
               ) : chartRows.length >= 2 ? (
                 <div className="h-48 w-full">

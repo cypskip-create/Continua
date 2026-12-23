@@ -229,17 +229,30 @@ def nse_index_summary(html):
         stamp=datetime(year,month,int(match[1]),tzinfo=timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
     except (ValueError,OverflowError):return []
     codes={'NSE ALL SHARE INDEX':'NASI','N.A.S.I':'NASI','NASI':'NASI','NSE 20 SHARE INDEX':'NSE20','NSE 20':'NSE20','NSE 25 SHARE INDEX':'NSE25','NSE 25':'NSE25','NSE 10 SHARE INDEX':'NSE10','NSE 10':'NSE10'}
+    stats={'TOTAL SHARES TRADED':'SHARES','SHARES TRADED':'SHARES','EQUITY TURNOVER':'TURNOVER','EQUITY TURNOVER (KES)':'TURNOVER','ETF (U.T.D)':'ETF_UNITS','ETF (KES)':'ETF_KES'}
     rows={}
     for col in doc.select('.nse_statistics .stat_col'):
-        code=codes.get(''.join(_text(n) for n in col.select('.stat_head')).strip().upper())
-        if not code:continue
+        head=''.join(_text(n) for n in col.select('.stat_head')).strip().upper()
+        code=codes.get(head)
+        stat_code=stats.get(head)
+        if not code and not stat_code:continue
         figure=col.select_one('.stat_figures p')
         if not figure:continue
         change=''.join(_text(n) for n in figure.select('.stat_percent')).strip().replace(',','').replace('−','-',1)
         for n in figure.select('span'):n.decompose()
         level=_text(figure).strip().replace(',','')
-        if not re.fullmatch(r'[+-]?\d+(?:\.\d+)?',change) or not re.fullmatch(r'\d+(?:\.\d+)?',level):continue
-        value,delta=float(level),float(change)
-        if not math.isfinite(value) or not math.isfinite(delta) or value<=0 or value-delta<=0:continue
-        rows[code]={'kind':'nse_index','code':code,'value':value,'change':delta,'asOf':stamp}
+        if code:
+            if not re.fullmatch(r'[+-]?\d+(?:\.\d+)?',change) or not re.fullmatch(r'\d+(?:\.\d+)?',level):continue
+            value,delta=float(level),float(change)
+            if not math.isfinite(value) or not math.isfinite(delta) or value<=0 or value-delta<=0:continue
+            rows[code]={'kind':'nse_index','code':code,'value':value,'change':delta,'asOf':stamp}
+        elif stat_code:
+            clean_level=re.sub(r'[^0-9.]','',level)
+            if not re.fullmatch(r'\d+(?:\.\d+)?',clean_level):continue
+            value=float(clean_level)
+            if not math.isfinite(value) or value<0:continue
+            delta=float(change) if re.fullmatch(r'[+-]?\d+(?:\.\d+)?',change) else None
+            entry={'kind':'nse_statistic','code':stat_code,'value':value,'asOf':stamp}
+            if delta is not None and math.isfinite(delta):entry['change']=delta
+            rows['stat:'+stat_code]=entry
     return list(rows.values())

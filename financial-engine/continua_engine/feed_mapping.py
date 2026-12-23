@@ -192,11 +192,11 @@ def normalize_feed(kind,row):
         if row.get('operatingCashFlow') is not None:out['operatingCashFlow']=rounded(row['operatingCashFlow'])
         else:out.pop('operatingCashFlow',None)
         if row.get('freeCashFlow') is not None:out['freeCashFlow']=rounded(row['freeCashFlow'])
-        elif row.get('capex') is not None and row.get('operatingCashFlow') is not None:out['freeCashFlow']=rounded(row['operatingCashFlow']-row['capex'])
+        elif row.get('capex') is not None and row.get('operatingCashFlow') is not None:out['freeCashFlow']=rounded(row['operatingCashFlow']-abs(row['capex']))
         else:out.pop('freeCashFlow',None)
         return out
     if kind=='balance-integrity':
-        delta=abs(row['totalAssets']-(row['totalLiabilities']+row['totalEquity']));percent=delta/row['totalAssets']*100 if row['totalAssets'] else 0
+        delta=abs(row['totalAssets']-(row['totalLiabilities']+row['totalEquity']));percent=delta/row['totalAssets']*100 if row['totalAssets'] else (0 if delta==0 else 100)
         return {'ok':percent<=2,'deltaPercent':rounded(percent)}
     if kind=='company':
         for key in ('name','description','headquarters'):

@@ -12,6 +12,7 @@ import { ArrowLeft, Heart, TrendingUp, TrendingDown, AlarmClock, GitCompare, Mes
 import { MoomooTechnicalsStudio } from "@/components/engine/MoomooTechnicalsStudio";
 import { MoomooChipCapitalDesk } from "@/components/engine/MoomooChipCapitalDesk";
 import { StockNotesCard } from "@/components/engine/MoomooMarketMonitorDesk";
+import { openGlobalCommandPalette } from "@/components/shared/GlobalCommandPalette";
 import { Badge } from "@/components/ui/badge";
 import { StockPriceChart, type ChartType } from "@/components/stock/StockPriceChart";
 import { ChartIndicatorsSheet } from "@/components/stock/ChartIndicatorsSheet";
@@ -497,7 +498,7 @@ export default function StockDetail() {
               variant="ghost"
               size="icon"
               aria-label="Search another stock"
-              onClick={() => navigate("/markets")}
+              onClick={() => openGlobalCommandPalette()}
               className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
             >
               <Search className="h-4 w-4" />
@@ -617,9 +618,13 @@ export default function StockDetail() {
                       ["52W Low", stock.low52],
                       ["EPS", stock.eps !== "—" && stock.eps !== "N/A" ? stock.eps : "—"],
                       ["Div Yield", divYield != null ? `${divYield}%` : "—"],
+                      ["P/B", liveResearch?.ratios.pb != null ? `${liveResearch.ratios.pb.toFixed(2)}x` : "—"],
+                      ["Beta", stock.beta || "—"],
                       ["Bid", liveQuote?.bid != null ? Number(liveQuote.bid).toFixed(2) : "—"],
                       ["Ask", liveQuote?.ask != null ? Number(liveQuote.ask).toFixed(2) : "—"],
                       ["Amplitude", liveQuote?.high != null && liveQuote?.low != null && liveQuote?.previousClose ? `${(((liveQuote.high - liveQuote.low) / liveQuote.previousClose) * 100).toFixed(2)}%` : "—"],
+                      ["ROE", liveResearch?.ratios.roe != null ? `${(liveResearch.ratios.roe * 100).toFixed(1)}%` : "—"],
+                      ["Range Basis", statistics?.rangeBasis === "observed_closing_prices" ? "Close" : "OHLC"],
                       ["Exchange", stock.exchange],
                     ]
                   : []),
@@ -996,32 +1001,6 @@ export default function StockDetail() {
           )}
 
           <div>
-            <Eyebrow>Key Statistics</Eyebrow>
-            <div className="border-t border-border/60">
-              {([
-                ["Market Cap", stock.marketCap],
-                ["P/E Ratio", stock.pe],
-                ["EPS", stock.eps !== "—" && stock.eps !== "N/A" ? `KES ${stock.eps}` : "—"],
-                ["Dividend Yield", divYield != null ? `${divYield}%` : "—"],
-                [statistics?.rangeBasis === 'observed_closing_prices' ? '52W Observed Closing High' : '52W Observed High', stock.high52],
-                [statistics?.rangeBasis === 'observed_closing_prices' ? '52W Observed Closing Low' : '52W Observed Low', stock.low52],
-                ["Volume", stock.volume != null ? stock.volume.toLocaleString() : null],
-                ["Beta", stock.beta || "—"],
-              ] as [string, string | number | null][]).map(([k, v]) => (
-                <div key={k} className="flex items-center justify-between py-2.5 border-b border-border/40">
-                  <span className="text-xs text-muted-foreground">{k}</span>
-                  {v != null ? (
-                    <span className="text-xs font-semibold tabular">{v}</span>
-                  ) : (
-                    statisticsLoading ? <Skeleton className="h-3.5 w-14" /> : <span className="text-xs text-muted-foreground">—</span>
-                  )}
-                </div>
-              ))}
-            </div>
-
-          </div>
-
-          <div>
             <Eyebrow>Continua Score</Eyebrow>
             <ContinuaScoreCard
               scores={
@@ -1353,7 +1332,7 @@ export default function StockDetail() {
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Technicals`)}
+            onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Briefing`)}
             className="h-10 flex-col gap-0.5 px-2 text-[0.5625rem] font-semibold text-primary"
           >
             <Zap className="h-4 w-4" />

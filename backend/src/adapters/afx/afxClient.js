@@ -33,24 +33,39 @@ async function loadRobotsRules() {
         return robotsDisallowedPaths;
     try {
         const res = await fetch(`${BASE_URL}/robots.txt`, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(10_000) });
-        if (!res.ok) {
+        if (res.status === 404) {
             robotsDisallowedPaths = [];
             return robotsDisallowedPaths;
         }
+        if (!res.ok) {
+            logger.warn({ status: res.status }, "AfxClient: robots.txt non-OK response — failing closed");
+            return ["/"];
+        }
         const text = await res.text();
-        // Minimal parse: Disallow lines under a User-agent: * block (or no
-        // User-agent block at all). Good enough for a single-site, no-crawl-
-        // delay robots.txt; not a general-purpose robots.txt parser.
-        robotsDisallowedPaths = text
-            .split("\n")
-            .map((line) => line.trim())
-            .filter((line) => /^disallow:/i.test(line))
-            .map((line) => line.split(":").slice(1).join(":").trim())
-            .filter(Boolean);
+        let activeAgent = false;
+        const disallowed = [];
+        for (const rawLine of text.split("\n")) {
+            const line = rawLine.split("#")[0].trim();
+            if (!line)
+                continue;
+            const uaMatch = /^user-agent:\s*(.+)$/i.exec(line);
+            if (uaMatch) {
+                const agent = uaMatch[1].trim().toLowerCase();
+                activeAgent = agent === "*" || agent.includes("continuabot");
+                continue;
+            }
+            if (activeAgent) {
+                const disallowMatch = /^disallow:\s*(.*)$/i.exec(line);
+                if (disallowMatch && disallowMatch[1].trim()) {
+                    disallowed.push(disallowMatch[1].trim());
+                }
+            }
+        }
+        robotsDisallowedPaths = disallowed;
     }
     catch (err) {
-        logger.warn({ err }, "AfxClient: failed to fetch robots.txt — treating as no rules found, proceeding cautiously");
-        robotsDisallowedPaths = [];
+        logger.warn({ err }, "AfxClient: failed to fetch robots.txt — failing closed");
+        return ["/"];
     }
     return robotsDisallowedPaths;
 }
@@ -158,6 +173,10 @@ export class AfxClient {
             const openPx = quote.open ?? quote.lastTradedPrice;
             const highPx = quote.high ?? Math.max(openPx, quote.lastTradedPrice);
             const lowPx = quote.low ?? Math.min(openPx, quote.lastTradedPrice);
+            const parsedTradingDay = quote.asOfTradingDay ? Date.parse(quote.asOfTradingDay) : NaN;
+            const eventTimestamp = Number.isFinite(parsedTradingDay)
+                ? new Date(parsedTradingDay).toISOString()
+                : new Date().toISOString();
             results.push({
                 Symbol: quote.symbol,
                 LastTradedPrice: quote.lastTradedPrice,
@@ -171,7 +190,7 @@ export class AfxClient {
                 MarketCapMn: parseAfxSecurityProfile(html, symbol).marketCapMn ?? undefined,
                 Currency: quote.currency,
                 TradingStatus: "ACTIVE",
-                EventTimestamp: new Date().toISOString(),
+                EventTimestamp: eventTimestamp,
             });
         }
         return results;

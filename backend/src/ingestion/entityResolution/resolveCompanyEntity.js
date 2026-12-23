@@ -24,6 +24,27 @@ function normalize(name) {
         .join(" ")
         .trim();
 }
+const directoryCache = new Map();
+const DIRECTORY_TTL_MS = 5 * 60_000;
+export function clearCompanyEntityCache() {
+    directoryCache.clear();
+}
+async function loadDirectory(exchange) {
+    const cached = directoryCache.get(exchange);
+    if (cached && Date.now() - cached.loadedAt < DIRECTORY_TTL_MS)
+        return cached.rows;
+    const res = await query(`SELECT c.id as "companyId", c.name, s.id as "securityId"
+     FROM market.companies c
+     JOIN market.securities s ON s.company_id = c.id AND s.exchange = $1`, [exchange]);
+    const rows = res.rows.map((row) => ({ ...row, normalized: normalize(row.name) }));
+    directoryCache.set(exchange, { rows, loadedAt: Date.now() });
+    return rows;
+}
+function wordBoundaryContains(haystack, needle) {
+    if (!needle || needle.length < 4)
+        return false;
+    return ` ${haystack} `.includes(` ${needle} `);
+}
 /**
  * Attempts to resolve a raw source-provided company name against
  * market.companies. Returns null (unresolved) unless there is exactly
@@ -34,18 +55,11 @@ export async function resolveCompanyEntity(rawName, exchange) {
     const normalized = normalize(rawName);
     if (!normalized)
         return null;
-    const res = await query(`SELECT c.id as "companyId", c.name, s.id as "securityId"
-     FROM market.companies c
-     JOIN market.securities s ON s.company_id = c.id AND s.exchange = $1`, [exchange]);
-    const candidates = res.rows.filter((row) => {
-        const candidateNormalized = normalize(row.name);
-        return candidateNormalized === normalized || candidateNormalized.includes(normalized) || normalized.includes(candidateNormalized);
-    });
-    // Exact normalized match, if present, always wins even when a looser
-    // substring match also matched something else.
-    const exact = candidates.filter((c) => normalize(c.name) === normalized);
+    const rows = await loadDirectory(exchange);
+    const exact = rows.filter((row) => row.normalized === normalized);
     if (exact.length === 1)
         return { companyId: exact[0].companyId, securityId: exact[0].securityId };
+    const candidates = rows.filter((row) => wordBoundaryContains(row.normalized, normalized) || wordBoundaryContains(normalized, row.normalized));
     if (candidates.length === 1) {
         return { companyId: candidates[0].companyId, securityId: candidates[0].securityId };
     }

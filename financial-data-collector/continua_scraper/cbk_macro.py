@@ -12,7 +12,7 @@ RATE_ROWS={
  'inflation rate':('headline_inflation','monthly'), 'lending rate':('lending_rate','monthly'),
  'savings rate':('savings_rate','monthly'), 'deposit rate':('deposit_rate','monthly'),
 }
-MONTHS={name.lower():i for i,name in enumerate(calendar.month_name) if name}
+MONTHS={**{name.lower():i for i,name in enumerate(calendar.month_name) if name},**{name.lower():i for i,name in enumerate(calendar.month_abbr) if name}}
 
 def observation_date(text):
     text=text.strip()

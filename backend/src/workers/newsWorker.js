@@ -34,11 +34,6 @@ export function requestNewsCollection() {
             const response = await fetch(new URL("/news/refresh", collector), { method: "POST", signal: AbortSignal.timeout(25_000) }).catch(() => null);
             await response?.body?.cancel();
         }
-        // Direct lightweight RSS collection keeps news fresh even when the
-        // separate Render scraper service is asleep or in render-light mode.
-        if (env.NODE_ENV !== "test") {
-            await collectDirectRssNews("NSE").catch((err) => logger.warn({ err }, "Direct RSS refresh failed"));
-        }
         await runNewsBridgeOnce();
     })().catch(err => logger.warn({ err }, "Reader-triggered news collection failed")).finally(() => { readerRefresh = null; });
 }

@@ -81,7 +81,7 @@ export const ScreenerQuerySchema = ExchangeQuery.extend({
 export const IndicatorQuerySchema = ExchangeQuery.extend({
     type: z.enum([
         "SMA", "EMA", "WMA", "DEMA", "TEMA", "HMA", "VWMA", "BBI",
-        "BOLL", "BBIBOLL", "BBW", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT",
+        "BOLL", "BBIBOLL", "BBW", "KC", "DC", "ENE", "SAR", "SUPERTREND", "IC", "ALLIGAT",
         "VWAP", "TWAP", "NINE", "GMMA", "LSMA", "TSF", "CDP", "MIKE",
         "RSI", "MACD", "KDJ", "SLOWKD", "STOCHRSI", "SRSI", "CRSI", "RMI", "CCI", "WMSR", "DMI",
         "DMA", "CR", "ADTM", "DPO", "ARBR", "DDI", "PRICEOSC", "MI", "SRMI",
@@ -94,6 +94,16 @@ export const IndicatorQuerySchema = ExchangeQuery.extend({
     slow: z.coerce.number().int().positive().max(500).optional(),
     signal: z.coerce.number().int().positive().max(500).optional(),
     width: z.coerce.number().positive().max(10).optional(),
+    mult: z.coerce.number().positive().max(20).optional(),
+    step: z.coerce.number().positive().max(1).optional(),
+    maxStep: z.coerce.number().positive().max(1).optional(),
+    tenkan: z.coerce.number().int().positive().max(200).optional(),
+    kijun: z.coerce.number().int().positive().max(200).optional(),
+    senkouB: z.coerce.number().int().positive().max(300).optional(),
+    m1: z.coerce.number().int().positive().max(50).optional(),
+    m2: z.coerce.number().int().positive().max(50).optional(),
+    stochPeriod: z.coerce.number().int().positive().max(200).optional(),
+    adxPeriod: z.coerce.number().int().positive().max(200).optional(),
     from: isoDateString.optional(),
     to: isoDateString.optional(),
 });

@@ -36,22 +36,24 @@
   --shadow-card: none;
 }
 .dark {
-  --background: 0 0% 4%;
-  --foreground: 0 0% 96%;
-  --card: 0 0% 8%;
+  --background: 200 9% 6.5%;
+  --foreground: 216 20% 96%;
+  --card: 214 14% 10%;
   --card-foreground: var(--foreground);
-  --popover: 0 0% 9.5%;
+  --popover: 216 15% 13%;
   --popover-foreground: var(--foreground);
   --primary: 252 82% 76%;
-  --primary-foreground: 0 0% 6%;
-  --secondary: 0 0% 13.5%;
+  --primary-foreground: 216 24% 8%;
+  --secondary: 222 15% 16.5%;
   --secondary-foreground: var(--foreground);
   --muted: var(--secondary);
-  --muted-foreground: 0 0% 62%;
-  --accent: 252 28% 22%;
-  --accent-foreground: 0 0% 96%;
-  --border: 0 0% 16%;
-  --input: 0 0% 21%;
+  --muted-foreground: 218 11% 60%;
+  --accent: 252 34% 22%;
+  --accent-foreground: 216 20% 96%;
+  --bull: 152 100% 34%;
+  --bear: 351 74% 55%;
+  --border: 225 12% 19.5%;
+  --input: 218 14% 27%;
   --ring: var(--primary);
 }
 
@@ -306,7 +308,7 @@
   --illustration-paper: #faf7f1;
   --skeleton-fill: hsl(var(--muted) / .7);
 }
-.dark { --module-surface: 20 20 20; --module-border: 255 255 255 / .08; --module-shadow: none; }
+.dark { --module-surface: 22 25 29; --module-border: 60 67 79 / .48; --module-shadow: none; }
 [data-surface="soft"] {
   background: rgb(var(--module-surface));
   border: 1px solid rgb(var(--module-border));
@@ -393,6 +395,6 @@
 .skeleton-instrument {display:flex;align-items:center;gap:12px;padding:6px 0;}
 .skeleton-instrument > div {display:grid;gap:8px;flex:1;}
 .skeleton-bottom {position:fixed;left:50%;bottom:max(env(safe-area-inset-bottom,0px),12px);transform:translateX(-50%);width:min(calc(100% - 24px),420px);height:60px;padding:6px;border-radius:9999px;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:hsl(var(--background) / .92);border:1px solid hsl(var(--border) / .85);}
-.dark .skeleton-bottom {background:rgba(28,28,28,.92);border-color:rgba(255,255,255,.09);}
+.dark .skeleton-bottom {background:rgba(22,25,29,.94);border-color:rgba(60,67,79,.65);}
 .skeleton-bottom i {width:22px;height:22px;margin:auto;background:var(--skeleton-fill);border-radius:7px;}
 .app-shell .skeleton-bottom {display:none;}

@@ -14,7 +14,7 @@ from continua_engine.portfolio_workspace import snapshot_plan,portfolio_workspac
 from continua_engine.calculated_answer import calculated_answer,assistant_answer,assistant_evidence,validate_assistant_answer
 from continua_engine.feed_mapping import map_feed,normalize_feed,map_fundamentals,normalize_fundamentals_bundle,map_nse_batch,map_nse_fundamentals
 from continua_engine.execution import simulate_execution, backtest, volume_profile
-from continua_engine import indicators, ratios, valuation, preferences, monitoring, dividends, portfolio, reported, candles, publisher, risk, analytics, publication, reports, briefing, safaricom, registered_reports, cbk, document_plan, readiness, research_components, bundle, news, valuation_models, research_snapshot, moomoo_indicators, mylang, signals_patterns, chip_capital_flow, f10_analytics
+from continua_engine import indicators, ratios, valuation, preferences, monitoring, dividends, portfolio, reported, candles, publisher, risk, analytics, publication, reports, briefing, safaricom, registered_reports, cbk, document_plan, readiness, research_components, bundle, news, valuation_models, research_snapshot, moomoo_indicators, mylang, signals_patterns, chip_capital_flow, f10_analytics, strategy_builder
 
 OPERATIONS = {"investment_research":run_investment,"stock_risk":stock_risk,"risk_simulation":simulate_risk,"market_statistics":market_statistics,"simulate_execution":simulate_execution,"backtest":backtest,"volume_profile":volume_profile,"filing_draft":filing_draft,"sma":indicators.sma,"ema":indicators.ema,"rsi":indicators.rsi,
               "macd":indicators.macd,"crossover":indicators.latest_crossover,
@@ -80,6 +80,9 @@ OPERATIONS.update({
     'operational_efficiency': f10_analytics.operational_efficiency,
     'valuation_bands': f10_analytics.valuation_bands,
     'moat_health': f10_analytics.moat_and_health_summary,
+    'f10_bundle': f10_analytics.f10_bundle,
+    'market_signal_scanner': signals_patterns.scan_market_signals,
+    'visual_strategy': strategy_builder.run_visual_strategy,
 })
 
 def execute(operation, args):

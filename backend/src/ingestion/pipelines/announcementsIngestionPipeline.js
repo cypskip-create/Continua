@@ -25,16 +25,18 @@ import { ingestionLogRepository } from "../../storage/repositories/ingestionLogR
 import { logger } from "../../monitoring/logger.js";
 const EXCERPT_LENGTH = 500;
 async function fetchPendingExtractions(limit) {
-    const res = await query(`SELECT e.id as "extractionId", e.confidence, e.needs_review as "needsReview", e.text, e.entity,
+    const res = await query(`SELECT e.id as "extractionId", e.confidence, e.needs_review as "needsReview", left(e.text, $2) as text, e.entity,
             a.id as "artifactId", a.document_url as "documentUrl", a.title, a.source_id as "sourceId"
      FROM scraping.extractions e
      JOIN scraping.raw_artifacts a ON a.id = e.artifact_id
-     WHERE a.adapter != 'rss'
+     JOIN scraping.sources s ON s.id = a.source_id
+     WHERE s.enabled = true
+       AND (a.adapter = 'nse' OR a.source_id LIKE '%-filings')
        AND NOT EXISTS (
        SELECT 1 FROM market.company_announcements ca WHERE ca.scraped_extraction_id = e.id
      )
      ORDER BY e.extracted_at ASC
-     LIMIT $1`, [limit]);
+     LIMIT $1`, [limit, EXCERPT_LENGTH]);
     return res.rows;
 }
 export async function runAnnouncementsBridge(exchange = "NSE", batchSize = 100) {
@@ -46,7 +48,15 @@ export async function runAnnouncementsBridge(exchange = "NSE", batchSize = 100) 
         summary.processed++;
         try {
             const rawCompanyName = row.entity?.companyName ?? row.title ?? null;
-            const resolved = rawCompanyName ? await resolveCompanyEntity(rawCompanyName, exchange) : null;
+            let resolved = null;
+            const rawTicker = typeof row.entity?.ticker === "string" ? row.entity.ticker.trim().toUpperCase() : "";
+            if (rawTicker) {
+                const secRes = await query(`SELECT company_id as "companyId", id as "securityId" FROM market.securities WHERE exchange = $1 AND symbol = $2 LIMIT 1`, [exchange, rawTicker]);
+                resolved = secRes.rows[0] ?? null;
+            }
+            if (!resolved && rawCompanyName) {
+                resolved = await resolveCompanyEntity(rawCompanyName, exchange);
+            }
             if (resolved)
                 summary.resolved++;
             else

@@ -10,9 +10,19 @@ let running = false;
 async function publishExchangeSnapshots(exchange) {
     try {
         const [intelRows, screenerRows] = await Promise.all([
-            query(`SELECT s.symbol, c.name AS sector, q.last_price AS "lastPrice", q.change_percent AS "changePercent", q.volume, q.market_cap AS "marketCap", q.event_timestamp AS timestamp
+            query(`SELECT s.symbol, c.name AS sector, q.last_price AS "lastPrice", q.open, q.high, q.low,
+                   q.previous_close AS "previousClose", q.change_percent AS "changePercent", q.volume, q.market_cap AS "marketCap",
+                   q.event_timestamp AS timestamp, stats.avg_vol_20d AS "avgVolume20d", stats.w52_high AS "week52High", stats.w52_low AS "week52Low"
                    FROM market.live_quotes q JOIN market.securities s ON s.id=q.security_id
                    JOIN market.companies co ON co.id=s.company_id LEFT JOIN market.sectors c ON c.id=co.sector_id
+                   LEFT JOIN LATERAL (
+                       SELECT
+                           AVG(CASE WHEN cd.bar_time >= now() - interval '35 days' AND cd.volume > 0 THEN cd.volume END) AS avg_vol_20d,
+                           MAX(cd.high) AS w52_high,
+                           MIN(NULLIF(cd.low, 0)) AS w52_low
+                       FROM market.candles cd
+                       WHERE cd.security_id = s.id AND cd.interval = '1d' AND cd.bar_time >= now() - interval '370 days'
+                   ) stats ON true
                    WHERE s.exchange=$1 AND s.status='active' AND q.last_price > 0`, [exchange]),
             screeningService.screen({ exchange, sortBy: 'afriScore', sortDirection: 'desc', limit: 100 }),
         ]);

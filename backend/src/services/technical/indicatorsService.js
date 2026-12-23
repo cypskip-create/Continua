@@ -2,9 +2,9 @@ import { loadTechnicalBars } from "./technicalBars.js";
 import { sma, ema, rsi, macd } from "./indicators.js";
 import { moomooEngineService, MOOMOO_EXTRA_INDICATORS } from "./moomooEngineService.js";
 export const indicatorsService = {
-    async compute(req, observations) {
+    async compute(req, observations, basisOverride) {
         const loaded = observations
-            ? { bars: observations, basis: "ohlc_candles" }
+            ? { bars: observations, basis: basisOverride ?? "ohlc_candles" }
             : await loadTechnicalBars(req.exchange, req.symbol, req.from, req.to);
         const candles = loaded.bars;
         if (candles.length === 0)
@@ -36,11 +36,9 @@ export const indicatorsService = {
                 if (!MOOMOO_EXTRA_INDICATORS.has(req.type))
                     return null;
                 const params = {};
-                if (req.period != null) params.period = req.period;
-                if (req.fast != null) params.fast = req.fast;
-                if (req.slow != null) params.slow = req.slow;
-                if (req.signal != null) params.signal = req.signal;
-                if (req.width != null) params.width = req.width;
+                for (const key of ["period", "fast", "slow", "signal", "width", "mult", "step", "maxStep", "tenkan", "kijun", "senkouB", "m1", "m2", "stochPeriod", "adxPeriod"]) {
+                    if (req[key] != null) params[key] = req[key];
+                }
                 const { values, latest } = await moomooEngineService.computeIndicator(candles, req.type, params);
                 return { symbol: req.symbol, exchange: req.exchange, type: req.type, basis, timestamps, values, latest };
             }
@@ -75,7 +73,7 @@ export const indicatorsService = {
             const key=JSON.stringify([req.exchange,req.symbol,req.from,req.to]);
             if(!pending.has(key))pending.set(key,loadTechnicalBars(req.exchange,req.symbol,req.from,req.to));
             const loaded = await pending.get(key);
-            return indicatorsService.compute(req, loaded.bars);
+            return indicatorsService.compute(req, loaded.bars, loaded.basis);
         }));
     },
 };

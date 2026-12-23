@@ -260,7 +260,7 @@ export default function Home() {
         <CommandCenterSections />
 
         {/* Upgrade banner (free) */}
-        {user && profile?.subscription_plan !== 'premium' && (
+        {user && !["premium", "premium_plus"].includes(profile?.subscription_plan ?? "") && (
           <button
             data-small-target
             className="grouped-card w-full flex items-center justify-between gap-3 p-4 rounded-2xl border border-primary/25 bg-primary/5 text-left"

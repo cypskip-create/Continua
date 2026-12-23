@@ -19,10 +19,10 @@ import { engineWorkspaceApi } from "@/api/engineWorkspaceApi";
 import { ResearchJournal } from "@/components/engine/ResearchJournal";
 import { mediaStoryUrl } from "@/lib/mediaRoute";
 import { useStickyHeights } from "@/hooks/useStickyHeights";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bell, RefreshCw, Search, X, Zap } from "lucide-react";
+import { ArrowLeft, Bell, ChevronDown, RefreshCw, Search, X, Zap } from "lucide-react";
 import { ContinuaScoreCard } from "@/components/stock/ContinuaScore";
 import type { ContinuaScores } from "@/components/stock/ContinuaScore";
 import { useResearch } from "@/hooks/useResearch";
@@ -32,6 +32,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { useExchange } from "@/hooks/useExchange";
 import { useInstruments } from "@/hooks/useInstruments";
+import { useLiveQuotes } from "@/hooks/useLiveQuotes";
 import { navigateBack } from "@/lib/navigation";
 import { TechnicalsTab } from "@/components/stock/tabs/TechnicalsTab";
 import { StockAlertDialog } from "@/components/alerts/StockAlertDialog";
@@ -52,6 +53,8 @@ import { MoomooTechnicalsStudio, MyLangFormulaStudio } from "@/components/engine
 import { MoomooChipCapitalDesk } from "@/components/engine/MoomooChipCapitalDesk";
 import { MoomooF10Desk } from "@/components/engine/MoomooF10Desk";
 import { MoomooMarketMonitorDesk, StockNotesCard } from "@/components/engine/MoomooMarketMonitorDesk";
+import { MoomooStrategyBuilder } from "@/components/engine/MoomooStrategyBuilder";
+import { openGlobalCommandPalette } from "@/components/shared/GlobalCommandPalette";
 
 const QUICK_NSE_TICKERS = ["SCOM", "EQTY", "KCB", "COOP", "NCBA", "EABL", "ABSA", "SCBK", "BAT"];
 
@@ -66,6 +69,7 @@ const tools = [
   "Technicals",
   "Chips & Flow",
   "MyLang Studio",
+  "Strategy Lab",
   "Market Monitor",
   "Scenario lab",
   "Risk lab",
@@ -110,6 +114,7 @@ const groups: { name: string; tools: Tool[] }[] = [
       "Technicals",
       "Chips & Flow",
       "MyLang Studio",
+      "Strategy Lab",
       "Market Monitor",
       "Backtesting",
       "Evidence",
@@ -131,9 +136,10 @@ const groups: { name: string; tools: Tool[] }[] = [
 ];
 const toolHelp: Record<Tool, string> = {
   "F10 Deep": "DuPont 3/5-factor ROE decomposition, operational efficiency, 5-year historical valuation bands, and moat health.",
-  "Chips & Flow": "Holder cost distribution, profit ratio, 70%/90% concentration bands, and CLV/CMF20 capital inflows.",
+  "Chips & Flow": "Holder cost distribution, profit ratio, 70%/90% concentration bands, and 4-tier order-size capital inflows.",
   "MyLang Studio": "Write and execute custom technical indicator formulas against recorded NSE bars.",
-  "Market Monitor": "Live exchange breadth (ADD/ADR), session price/volume anomalies, and one-click quantitative screener presets.",
+  "Strategy Lab": "Visual condition-card algo strategy builder with stop-loss, take-profit, NSE fees, equity curve, and trade ledger.",
+  "Market Monitor": "Live exchange breadth (ADD/ADR), session price/volume anomalies, quant signal scanner, and screener presets.",
   "Monte Carlo": "Simulate source-backed owned portfolio paths, tail losses and explicit stress assumptions.",
   Liquidity: "Inspect reported trading activity, missing observations and hypothetical position capacity.",
   "Exposure Graph": "Explore dated verified relationships separately from hypothetical shock propagation.",
@@ -162,7 +168,7 @@ const toolHelp: Record<Tool, string> = {
   'Research questions':'Record private probabilities, fixed resolution rules and evidence. Review calibration without betting, rewards or rankings.',
 };
 function toolFromParam(value: string | null): Tool {
-  if (value === "Ask Engine") return "Events";
+  if (value === "Ask Engine") return "Briefing";
   if (value === "Focus") return "Forecast";
   if (value === "Earnings & forecasts") return "Earnings & Reports";
   return tools.includes(value as Tool) ? (value as Tool) : "Briefing";
@@ -188,6 +194,54 @@ export default function Engine() {
   const [goalDraft, setGoalDraft] = useState<{ base: string; value: string } | null>(null);
   const [toolSearch, setToolSearch] = useState("");
   const [toolFinderOpen, setToolFinderOpen] = useState(false);
+  const [tickerPickerOpen, setTickerPickerOpen] = useState(false);
+  const [tickerQuery, setTickerQuery] = useState("");
+  const tickerPickerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!tickerPickerOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (tickerPickerRef.current && !tickerPickerRef.current.contains(e.target as Node)) {
+        setTickerPickerOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [tickerPickerOpen]);
+  const allInstrumentSymbols = useMemo(
+    () => (instruments.length ? instruments.map((item) => item.symbol) : QUICK_NSE_TICKERS),
+    [instruments],
+  );
+  const { quotes: engineQuotes } = useLiveQuotes(
+    tickerPickerOpen ? allInstrumentSymbols : [symbol],
+    exchange,
+  );
+  const filteredInstruments = useMemo(() => {
+    const q = tickerQuery.trim().toLowerCase();
+    const list = instruments.length
+      ? instruments.map((item) => ({
+          symbol: item.symbol,
+          name: item.companyName || item.symbol,
+          sector: item.sector ?? null,
+        }))
+      : QUICK_NSE_TICKERS.map((tk) => ({ symbol: tk, name: tk, sector: null as string | null }));
+    if (!q) return list.slice(0, 65);
+    return list.filter(
+      (item) =>
+        item.symbol.toLowerCase().includes(q) ||
+        item.name.toLowerCase().includes(q) ||
+        (item.sector || "").toLowerCase().includes(q),
+    );
+  }, [instruments, tickerQuery]);
+  const activeInstrument = useMemo(() => {
+    const found = instruments.find((item) => item.symbol === symbol);
+    const q = engineQuotes[symbol];
+    return {
+      symbol,
+      name: found?.companyName ?? null,
+      price: q?.lastPrice ?? null,
+      changePercent: q?.changePercent ?? null,
+    };
+  }, [instruments, symbol, engineQuotes]);
   const tool = toolFromParam(params.get("tool"));
   const { research: symbolResearch } = useResearch(symbol);
   const symbolScores: ContinuaScores =
@@ -240,12 +294,15 @@ export default function Engine() {
       setRefreshing(false);
     }
   };
-  const paid = ["premium", "premium_plus"].includes(
-    profile?.subscription_plan ?? "",
-  );
-  const fullEngine = profile?.subscription_plan === "premium_plus";
-  const toolAllowed = canUseEngineTool(profile?.subscription_plan, tool);
-  const query = useEngineBundle(symbol,exchange,toolAllowed&&group.name!=='My workspace'&&tool!=='Risk lab'&&tool!=='Risk Intelligence'&&!['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case','Market Monitor'].includes(tool),tool==='News');
+  const subscriptionNotExpired =
+    !profile?.subscription_expires_at ||
+    Number.isNaN(Date.parse(profile.subscription_expires_at)) ||
+    Date.parse(profile.subscription_expires_at) > Date.now();
+  const effectivePlan = subscriptionNotExpired ? profile?.subscription_plan : null;
+  const paid = ["premium", "premium_plus"].includes(effectivePlan ?? "");
+  const fullEngine = effectivePlan === "premium_plus";
+  const toolAllowed = canUseEngineTool(effectivePlan, tool);
+  const query = useEngineBundle(symbol,exchange,toolAllowed&&group.name!=='My workspace'&&tool!=='Risk lab'&&tool!=='Risk Intelligence'&&!['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case','Market Monitor','Strategy Lab'].includes(tool),tool==='News');
   const data = query.data;
   const {
     settings: researchPreferences,
@@ -298,6 +355,16 @@ export default function Engine() {
             </p>
           </div>
           <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Quick search (⌘K)"
+              onClick={() => openGlobalCommandPalette()}
+              className="hidden sm:inline-flex items-center gap-1.5 h-8 rounded-full border border-border/70 bg-muted/40 px-2.5 text-[0.6875rem] font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 transition-colors"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Search</span>
+              <kbd className="rounded bg-background/80 px-1 text-[0.625rem] font-mono">⌘K</kbd>
+            </button>
             {paid && (
               <>
                 <button
@@ -357,8 +424,8 @@ export default function Engine() {
           </p>
         ) : user && !profile && profileError ? (
           <section className="py-6"><p>Your account could not be loaded. Your subscription has not been changed.</p><button className="mt-3 text-primary" onClick={()=>void retryProfile()}>Retry account connection</button></section>
-        ) : !paid && !["Macro","Events"].includes(tool) ? (
-          <section className="py-6 space-y-5"><div className="flex flex-wrap gap-3"><Link className="text-primary font-semibold" to="/engine?tool=Macro">Free macro overview →</Link><Link className="text-primary font-semibold" to="/engine?tool=Events">Free event calendar →</Link></div>
+        ) : !paid && !["Macro","Events","Liquidity"].includes(tool) ? (
+          <section className="py-6 space-y-5"><div className="flex flex-wrap gap-3"><Link className="text-primary font-semibold" to="/engine?tool=Macro">Free macro overview →</Link><Link className="text-primary font-semibold" to="/engine?tool=Events">Free event calendar →</Link><Link className="text-primary font-semibold" to="/engine?tool=Liquidity">Free liquidity check →</Link></div>
             <h3 className="text-lg font-semibold">
               Full Engine is included with Premium Plus
             </h3>
@@ -398,30 +465,108 @@ export default function Engine() {
             {!fullEngine && <p className="py-4 text-sm text-muted-foreground">Premium includes all company research and the Evidence ledger. Premium Plus adds technical analysis, scenario labs, peer comparisons and personal workspace tools.</p>}
             <section className="space-y-2.5 border-b border-border/70 py-3">
               <div className="flex items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                  <span>{exchangeMeta.code}</span>
-                  <select
+                <div ref={tickerPickerRef} className="relative">
+                  <button
+                    type="button"
                     aria-label="Engine stock"
-                    value={symbol}
-                    onChange={(event) => {
-                      const next = new URLSearchParams(params);
-                      next.set("symbol", event.target.value);
-                      setParams(next);
+                    aria-expanded={tickerPickerOpen}
+                    onClick={() => {
+                      setTickerPickerOpen((prev) => !prev);
+                      setTickerQuery("");
                     }}
-                    className="max-w-44 rounded-lg border border-border/80 bg-muted/35 px-2.5 py-1 text-xs font-bold text-foreground"
+                    className="inline-flex items-center gap-2 rounded-xl border border-border/80 bg-card px-3 py-1.5 text-xs hover:border-primary/60 transition-colors"
                   >
-                    {[
-                      ...new Set([
-                        symbol,
-                        ...instruments.map((item) => item.symbol),
-                      ]),
-                    ].map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <span className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {exchangeMeta.code}
+                    </span>
+                    <span className="font-mono font-bold text-primary">{symbol}</span>
+                    {activeInstrument?.name && (
+                      <span className="hidden sm:inline max-w-[160px] truncate text-foreground font-medium">
+                        {activeInstrument.name}
+                      </span>
+                    )}
+                    {typeof activeInstrument?.price === "number" && Number.isFinite(activeInstrument.price) && (
+                      <span className="tabular font-semibold text-foreground">
+                        {activeInstrument.price.toFixed(2)}
+                      </span>
+                    )}
+                    {typeof activeInstrument?.changePercent === "number" && Number.isFinite(activeInstrument.changePercent) && (
+                      <span
+                        className={`tabular font-semibold text-[0.6875rem] ${
+                          activeInstrument.changePercent > 0
+                            ? "text-bull"
+                            : activeInstrument.changePercent < 0
+                              ? "text-bear"
+                              : "text-muted-foreground"
+                        }`}
+                      >
+                        {activeInstrument.changePercent > 0 ? "+" : ""}
+                        {activeInstrument.changePercent.toFixed(2)}%
+                      </span>
+                    )}
+                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                  {tickerPickerOpen && (
+                    <div className="absolute left-0 top-full z-40 mt-1.5 w-72 sm:w-80 rounded-xl border border-border bg-popover p-2 shadow-xl animate-fade-in">
+                      <div className="relative mb-2">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <input
+                          type="search"
+                          autoFocus
+                          value={tickerQuery}
+                          onChange={(e) => setTickerQuery(e.target.value)}
+                          placeholder="Search NSE ticker or company…"
+                          aria-label="Search NSE ticker"
+                          className="h-8 w-full rounded-lg border border-border bg-background pl-8 pr-2.5 text-xs text-foreground"
+                        />
+                      </div>
+                      <div className="max-h-64 overflow-y-auto divide-y divide-border/40">
+                        {filteredInstruments.length === 0 ? (
+                          <p className="py-4 text-center text-xs text-muted-foreground">
+                            No matching NSE ticker.
+                          </p>
+                        ) : (
+                          filteredInstruments.map((item) => {
+                            const q = engineQuotes[item.symbol];
+                            const pct = q?.changePercent;
+                            const hasPct = typeof pct === "number" && Number.isFinite(pct);
+                            return (
+                              <button
+                                key={item.symbol}
+                                type="button"
+                                onClick={() => {
+                                  const next = new URLSearchParams(params);
+                                  next.set("symbol", item.symbol);
+                                  setParams(next);
+                                  setTickerPickerOpen(false);
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 px-2 py-2 text-left text-xs transition-colors hover:bg-muted/50 rounded-md ${
+                                  item.symbol === symbol ? "bg-primary/10" : ""
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-mono font-bold text-primary">{item.symbol}</span>
+                                  <p className="truncate text-[0.6875rem] text-muted-foreground">{item.name}</p>
+                                </div>
+                                <div className="shrink-0 text-right tabular">
+                                  {typeof q?.lastPrice === "number" && Number.isFinite(q.lastPrice) ? (
+                                    <p className="font-semibold text-foreground">{q.lastPrice.toFixed(2)}</p>
+                                  ) : null}
+                                  {hasPct ? (
+                                    <p className={`text-[0.65rem] font-semibold ${pct > 0 ? "text-bull" : pct < 0 ? "text-bear" : "text-muted-foreground"}`}>
+                                      {pct > 0 ? "+" : ""}
+                                      {pct.toFixed(2)}%
+                                    </p>
+                                  ) : null}
+                                </div>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   aria-label="Refresh Engine analysis"
@@ -535,11 +680,11 @@ export default function Engine() {
                           }}
                         >
                           {t}
-                          {!canUseEngineTool(profile?.subscription_plan, t) ? " · Plus" : ""}
+                          {!canUseEngineTool(effectivePlan, t) ? " · Plus" : ""}
                         </button>
                       ))}
                     {!tools.some((t) => `${t} ${toolHelp[t]}`.toLowerCase().includes(toolSearch.trim().toLowerCase())) && (
-                      <p className="text-xs text-muted-foreground">No matching tool. Try “F10”, “Valuation”, “Technicals” or “Risk”.</p>
+                      <p className="text-xs text-muted-foreground">No matching tool. Try “F10”, “Valuation”, “Technicals”, “Strategy Lab” or “Risk”.</p>
                     )}
                   </div>
                 ) : (
@@ -548,8 +693,9 @@ export default function Engine() {
                       ["Check Evidence", "Evidence"],
                       ["F10 & Moat", "F10 Deep"],
                       ["Technicals & Signals", "Technicals"],
+                      ["Strategy Lab (Algo)", "Strategy Lab"],
                       ["Cost & Money Flow", "Chips & Flow"],
-                      ["Scenario Lab", "Scenario lab"],
+                      ["Market Radar", "Market Monitor"],
                     ].map(([label, target]) => (
                       <button
                         key={target}
@@ -560,14 +706,14 @@ export default function Engine() {
                           setToolFinderOpen(false);
                         }}
                       >
-                        {label} →{!canUseEngineTool(profile?.subscription_plan, target) ? " Plus" : ""}
+                        {label} →{!canUseEngineTool(effectivePlan, target) ? " Plus" : ""}
                       </button>
                     ))}
                   </div>
                 )}
               </section>
             )}
-            {!toolAllowed ? <section className="py-6 space-y-3"><h3 className="text-lg font-semibold">{tool} is included with Premium Plus</h3><p className="text-sm text-muted-foreground">Your Premium company research and all expanded Fundamentals Forecast details remain available.</p><Link to="/upgrade" className="text-primary font-semibold">Explore Premium Plus →</Link></section> : group.name === "My workspace" || (tool==='Risk lab'||tool==='Risk Intelligence'||['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case','Market Monitor'].includes(tool)) ? null : query.isLoading ? (
+            {!toolAllowed ? <section className="py-6 space-y-3"><h3 className="text-lg font-semibold">{tool} is included with Premium Plus</h3><p className="text-sm text-muted-foreground">Your Premium company research and all expanded Fundamentals Forecast details remain available.</p><Link to="/upgrade" className="text-primary font-semibold">Explore Premium Plus →</Link></section> : group.name === "My workspace" || (tool==='Risk lab'||tool==='Risk Intelligence'||['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case','Market Monitor','Strategy Lab'].includes(tool)) ? null : query.isLoading ? (
               <p role="status" className="py-10 text-sm text-muted-foreground">
                 Preparing your analysis…
               </p>
@@ -640,6 +786,9 @@ export default function Engine() {
                       <div className="flex gap-2 overflow-x-auto border-y border-border/60 py-2.5 text-xs font-medium text-foreground scrollbar-hide" aria-label="Briefing next steps">
                         <button className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-3 py-1 hover:bg-muted/60" onClick={() => setTool("Technicals")}>
                           Technical Sentiment &amp; Signals →
+                        </button>
+                        <button className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-3 py-1 hover:bg-muted/60" onClick={() => setTool("Strategy Lab")}>
+                          Visual Strategy Lab →
                         </button>
                         <button className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-3 py-1 hover:bg-muted/60" onClick={() => setTool("F10 Deep")}>
                           DuPont &amp; Valuation Bands →
@@ -764,6 +913,13 @@ export default function Engine() {
                         <button
                           type="button"
                           className="rounded-full border border-primary/50 px-4 py-2.5 text-sm font-semibold text-primary"
+                          onClick={() => setTool("Strategy Lab")}
+                        >
+                          Backtest in Strategy Lab →
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-full border border-primary/50 px-4 py-2.5 text-sm font-semibold text-primary"
                           onClick={() => setTool("Chips & Flow")}
                         >
                           Open Cost &amp; Money Flow →
@@ -791,6 +947,7 @@ export default function Engine() {
               )
             )}
             {[
+              "Strategy Lab",
               "Market Monitor",
               "Peers",
               "Portfolio",
@@ -811,6 +968,14 @@ export default function Engine() {
               "Research questions",
             ].includes(tool) && toolAllowed && (
               <div className="py-5">
+                {tool === "Strategy Lab" && (
+                  <MoomooStrategyBuilder
+                    key={`strategy:${exchange}:${symbol}`}
+                    symbol={symbol}
+                    exchange={exchange}
+                    currency={exchangeMeta.currency}
+                  />
+                )}
                 {tool === "Market Monitor" && (
                   <MoomooMarketMonitorDesk
                     symbol={symbol}
@@ -818,7 +983,7 @@ export default function Engine() {
                     onSelectSymbol={(sym) => {
                       const next = new URLSearchParams(params);
                       next.set("symbol", sym);
-                      next.set("tool", "Technicals");
+                      next.set("tool", fullEngine ? "Technicals" : "Briefing");
                       setParams(next);
                     }}
                   />

@@ -8,19 +8,21 @@ import { moomooEngineService } from "../technical/moomooEngineService.js";
 import { ApiError } from "../../api/middleware/errorHandler.js";
 
 export async function getF10Analytics(symbol, exchange = "NSE") {
-    const security = await securitiesRepository.getBySymbol(exchange, symbol);
+    const profile = await securitiesRepository.getCompanyProfile(exchange, symbol);
+    const security = profile?.security ?? (await securitiesRepository.getBySymbol(exchange, symbol));
     if (!security)
         throw new ApiError(404, `Security ${symbol} not found on ${exchange}`);
     const securityId = security.id;
+    const rawSector = String(profile?.sector?.name ?? profile?.company?.sectorName ?? "").toLowerCase();
+    const sectorKind = /bank|insur|financ/.test(rawSector) ? "financial" : "general";
     const [periods, peHist, pbHist, psHist] = await Promise.all([
         financialsRepository.getHistoricalPeriods(securityId, "annual", 15),
         valuationHistory(exchange, symbol, "pe", 5).catch(() => null),
         valuationHistory(exchange, symbol, "pb", 5).catch(() => null),
         valuationHistory(exchange, symbol, "ps", 5).catch(() => null),
     ]);
-    const [moatHealth, peBands, pbBands, psBands] = await Promise.all([
-        moomooEngineService.f10MoatHealth(periods),
-        peHist?.points?.length ? moomooEngineService.valuationBands(peHist.points) : null,
+    const [bundle, pbBands, psBands] = await Promise.all([
+        moomooEngineService.f10Bundle(periods, peHist?.points ?? [], sectorKind),
         pbHist?.points?.length ? moomooEngineService.valuationBands(pbHist.points) : null,
         psHist?.points?.length ? moomooEngineService.valuationBands(psHist.points) : null,
     ]);
@@ -28,9 +30,9 @@ export async function getF10Analytics(symbol, exchange = "NSE") {
         symbol,
         exchange,
         generatedAt: new Date().toISOString(),
-        ...moatHealth,
+        ...bundle.moatHealth,
         valuationBands: {
-            pe: peBands,
+            pe: peHist?.points?.length ? bundle.valuationBands : null,
             pb: pbBands,
             ps: psBands,
         },

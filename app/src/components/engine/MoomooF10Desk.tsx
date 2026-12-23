@@ -135,13 +135,18 @@ export function MoomooF10Desk({
   if (query.isError || !query.data) {
     if (mode !== "all") return null;
     return (
-      <p className="py-3 text-xs text-muted-foreground">
-        Deep fundamentals are not available yet for {symbol}. Ensure annual financial statements are recorded.
-      </p>
+      <div className="flex items-center justify-between gap-2 py-3 text-xs text-muted-foreground">
+        <span>Deep fundamentals are not available yet for {symbol}. Ensure annual financial statements are recorded.</span>
+        {query.isError && (
+          <button type="button" onClick={() => query.refetch()} className="text-primary font-semibold hover:underline shrink-0">
+            Retry
+          </button>
+        )}
+      </div>
     );
   }
 
-  const data = query.data;
+  const data = query.data as typeof query.data & { sectorKind?: string; bullsSay?: string[]; bearsSay?: string[] };
   const dupontRows = [...(data.dupont ?? [])].reverse();
   const latestDupont = dupontRows[0] ?? null;
   const latestEff = (data.efficiency ?? []).at(-1) ?? null;
@@ -149,6 +154,8 @@ export function MoomooF10Desk({
     (entry): entry is [string, BandMetric] =>
       entry[1] != null && (entry[1].current != null || entry[1].median != null),
   );
+  const bullsSay = Array.isArray(data.bullsSay) ? data.bullsSay : [];
+  const bearsSay = Array.isArray(data.bearsSay) ? data.bearsSay : [];
 
   const showMoat = mode === "all" || mode === "moat";
   const showBands = mode === "all" || mode === "bands";
@@ -162,7 +169,7 @@ export function MoomooF10Desk({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
-                Quality &amp; Moat Diagnostics
+                Quality &amp; Moat Diagnostics {data.sectorKind === "financial" ? "· Banking / Financial Model" : ""}
               </p>
               <h3 className="flex items-center gap-2 text-sm font-bold tracking-tight">
                 <Building2 className="h-4 w-4 text-primary" />
@@ -189,6 +196,31 @@ export function MoomooF10Desk({
               </div>
             ))}
           </div>
+
+          {(bullsSay.length > 0 || bearsSay.length > 0) && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-bull/25 bg-bull/5 p-3 space-y-1.5">
+                <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-bull">Bulls Say (Recorded Strengths)</p>
+                {bullsSay.length > 0 ? (
+                  <ul className="space-y-1 text-xs text-foreground/90 list-disc pl-4">
+                    {bullsSay.map((point, idx) => <li key={idx}>{point}</li>)}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No standout multi-year bull criteria met yet.</p>
+                )}
+              </div>
+              <div className="rounded-xl border border-bear/25 bg-bear/5 p-3 space-y-1.5">
+                <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-bear">Bears Say (Recorded Risks)</p>
+                {bearsSay.length > 0 ? (
+                  <ul className="space-y-1 text-xs text-foreground/90 list-disc pl-4">
+                    {bearsSay.map((point, idx) => <li key={idx}>{point}</li>)}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No structural multi-year risk flags triggered.</p>
+                )}
+              </div>
+            </div>
+          )}
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-y border-border/50 py-3 sm:grid-cols-4">
             {[

@@ -1,7 +1,7 @@
 import { AnimatedEmptyScene } from "@/components/shared/AnimatedEmptyScene";
 import { useStickyHeights } from "@/hooks/useStickyHeights";
 import { RollingNumber } from "@/components/shared/RollingNumber";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { refreshPageData } from "@/lib/pageRefresh";
 import { usePageState } from "@/hooks/usePageState";
@@ -28,7 +28,7 @@ import {
   Share,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { usePortfolioEngine } from "@/hooks/usePortfolioEngine";
 import {
@@ -54,6 +54,7 @@ import { PortfolioScorecard } from "@/components/portfolio/PortfolioScorecard";
 
 import {RiskIntelligence} from "@/components/engine/RiskIntelligence";
 import { ShareDilution } from "@/components/portfolio/ShareDilution";
+import { PaperTradingDesk } from "@/components/portfolio/PaperTradingDesk";
 import { useProfile } from "@/hooks/useProfile";
 import { HoldingsList } from "@/components/portfolio/HoldingsList";
 import { PortfolioVisibilityToggles } from "@/components/portfolio/PortfolioVisibilityToggles";
@@ -76,6 +77,7 @@ type SortKey = "value" | "gain" | "day" | "name";
 type HoldingFilter = "all" | "gainers" | "losers";
 type PortfolioTab =
   | "holdings"
+  | "paper"
   | "returns"
   | "updates"
   | "valuations"
@@ -84,6 +86,7 @@ type PortfolioTab =
 
 const PORTFOLIO_TABS: { id: PortfolioTab; label: string }[] = [
   { id: "holdings", label: "Holdings" },
+  { id: "paper", label: "Paper Trading" },
   { id: "returns", label: "Returns" },
   { id: "updates", label: "Updates" },
   { id: "valuations", label: "Valuations" },
@@ -95,6 +98,7 @@ export default function TrackInvestments() {
   const stickyRoot = useStickyHeights();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { profile, updateProfile } = useProfile();
   const isPremium =
@@ -116,6 +120,12 @@ export default function TrackInvestments() {
     "portfolio:tab",
     "holdings",
   );
+  useEffect(() => {
+    const tabParam = searchParams.get("tab") as PortfolioTab | null;
+    if (tabParam && PORTFOLIO_TABS.some((t) => t.id === tabParam)) {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams, setActiveTab]);
   const isPremiumPlus = profile?.subscription_plan === "premium_plus";
   const engine = usePortfolioEngine(isPremium, activeTab === "analysis", isPremiumPlus,activeTab);
   const {
@@ -1200,6 +1210,9 @@ export default function TrackInvestments() {
                 </div>
               </div>
             )}
+          </TabsContent>
+          <TabsContent value="paper" className="mt-4">
+            <PaperTradingDesk />
           </TabsContent>
         </Tabs>
       </div>

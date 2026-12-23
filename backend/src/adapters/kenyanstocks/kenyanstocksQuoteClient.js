@@ -18,7 +18,7 @@ import { logger } from "../../monitoring/logger.js";
 import { isMarketOpen } from "../../config/tradingCalendar.js";
 
 const BASE_URL = "https://kenyanstocks.com";
-const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+const USER_AGENT = "ContinuaBot/1.0 (+https://github.com/cypskip-create/Continua)";
 
 const ALL_STOCKS_CACHE_TTL_MS = 30_000;
 const ALL_STOCKS_STALE_TTL_MS = 10 * 60_000;
@@ -29,6 +29,8 @@ const CANONICAL_TO_KS = {
     DTB: "DTK",
     STANBIC: "SBIC",
     HFCB: "HFCK",
+    WTK: "WTKL",
+    XPRS: "XPLC",
 };
 
 /** KenyanStocks symbol -> canonical Continua ticker */
@@ -36,6 +38,8 @@ const KS_TO_CANONICAL = {
     DTK: "DTB",
     SBIC: "STANBIC",
     HFCK: "HFCB",
+    WTKL: "WTK",
+    XPLC: "XPRS",
 };
 
 export function toKenyanStocksSlug(symbol) {

@@ -380,7 +380,7 @@ export class MyStocksClient {
         }
         // Secondary fallback to AFX for any remaining missing tickers (bounded).
         missing = targets.filter((s) => !fetchedSymbols.has(s.toUpperCase()));
-        if (missing.length > 0 && missing.length <= 15 && now >= mystocksCircuitOpenUntil) {
+        if (missing.length > 0 && missing.length <= 15) {
             try {
                 const fallbackQuotes = await afxFallback.fetchQuotes(missing);
                 for (const q of fallbackQuotes) {

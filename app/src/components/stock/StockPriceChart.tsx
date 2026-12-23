@@ -3,7 +3,7 @@ import {
   AreaChart, Area, ComposedChart, Bar, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, ReferenceLine, Cell, CartesianGrid
 } from "recharts";
 import { useMemo, useCallback, useState, useRef, useEffect, useId } from "react";
-import { sma, ema, bollingerBands, rsi, macd, parabolicSAR, kdj, williamsR, cci, DEFAULT_INDICATOR_SETTINGS, type IndicatorSettings } from "@/lib/technicalIndicators";
+import { sma, ema, bollingerBands, rsi, macd, parabolicSAR, kdj, williamsR, cci, vwap, superTrend, DEFAULT_INDICATOR_SETTINGS, type IndicatorSettings } from "@/lib/technicalIndicators";
 import { DRAW_TOOL_LOOKUP, type DrawToolId, type DrawPoint, type Drawing } from "@/lib/drawingTools";
 import type { ChartPoint } from "@/hooks/useHistoricalCandles";
 
@@ -109,6 +109,8 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
     const { macdLine, signal, histogram } = macd(data, 12, 26, 9);
     const absent = data.map(() => null);
     const sar = hasOHLC ? parabolicSAR(data) : absent;
+    const vwapVals = vwap(data);
+    const stVals = hasOHLC ? superTrend(data, 10, 3) : absent;
     const { k: kdjK, d: kdjD, j: kdjJ } = hasOHLC ? kdj(data) : {k: absent, d: absent, j: absent};
     const wr = hasOHLC ? williamsR(data) : absent;
     const cciVals = hasOHLC ? cci(data) : absent;
@@ -120,6 +122,8 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
       rsi: rsiVals[i],
       macdLine: macdLine[i], macdSignal: signal[i], macdHist: histogram[i],
       sar: sar[i],
+      vwap: vwapVals[i],
+      supertrend: stVals[i],
       kdjK: kdjK[i], kdjD: kdjD[i], kdjJ: kdjJ[i],
       wr: wr[i],
       cci: cciVals[i],
@@ -130,10 +134,12 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
   const minPrice = Math.min(
     ...data.map(d => d.low ?? d.price),
     ...(indicators.overlays.boll ? chartData.map(d => d.bollLower ?? Infinity).filter(Number.isFinite) : []),
+    ...(indicators.overlays.supertrend ? chartData.map(d => d.supertrend ?? Infinity).filter(Number.isFinite) : []),
   );
   const maxPrice = Math.max(
     ...data.map(d => d.high ?? d.price),
     ...(indicators.overlays.boll ? chartData.map(d => d.bollUpper ?? -Infinity).filter(Number.isFinite) : []),
+    ...(indicators.overlays.supertrend ? chartData.map(d => d.supertrend ?? -Infinity).filter(Number.isFinite) : []),
   );
   const padding = Math.max((maxPrice - minPrice) * 0.15, Math.abs(lastPrice) * .005, .0001);
 
@@ -173,7 +179,7 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
   // domain/margins — guaranteeing the dot always sits exactly on the price line. This same
   // handler is wired to both onMouseMove (desktop) and onTouchMove (mobile drag) — v3
   // requires touch to be wired explicitly, it is no longer inferred from onMouseMove.
-  const [crosshair, setCrosshair] = useState<{ x: number; y: number; fraction: number } | null>(null);
+  const [crosshair, setCrosshair] = useState<{ x: number; y: number; fraction: number; index: number } | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
   const scrubPointerId = useRef<number | null>(null);
   const PLOT_MARGIN_TOP = 8;
@@ -196,7 +202,7 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
         ? PLOT_MARGIN_TOP + plotHeight / 2
         : PLOT_MARGIN_TOP + (1 - (point.price - domainMin) / (domainMax - domainMin)) * plotHeight;
       const plotWidth = rect?.width || 1;
-      setCrosshair({ x: coord.x, y: priceY, fraction: Math.min(1, Math.max(0, coord.x / plotWidth)) });
+      setCrosshair({ x: coord.x, y: priceY, fraction: Math.min(1, Math.max(0, coord.x / plotWidth)), index: idx });
       // Change is always relative to the first point of the currently selected
       // timeframe, so scrubbing a 1M chart shows gain/loss vs. a month ago, not vs. today.
       const pointChangePercent = firstPrice ? ((point.price - firstPrice) / firstPrice) * 100 : 0;
@@ -659,19 +665,60 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
 
   // Price line is two-tone: the actual bull/bear color up to the crosshair, and grey
   // beyond it — the fraction defaults to 1 (fully colored) when nothing is being dragged.
-  const crosshairGradId = `ch-${symbol}-${timeframe}`;
+  const crosshairGradId = `ch-${instanceId}-${symbol}-${timeframe}`;
   const greyLineColor = "hsl(var(--muted-foreground))";
   const crosshairFraction = crosshair ? crosshair.fraction : 1;
 
   const renderCrosshair = () => {
-    if (!crosshair) return null;
+    const activePoint = crosshair != null ? chartData[crosshair.index] : chartData[chartData.length - 1];
+    const hasOverlayActive =
+      indicators.overlays.ma ||
+      indicators.overlays.ema ||
+      indicators.overlays.boll ||
+      indicators.overlays.vwap ||
+      indicators.overlays.supertrend;
+    const showStrip = Boolean(crosshair || hasOverlayActive);
     return (
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute w-px bg-foreground/30" style={{ left: crosshair.x, top: 0, bottom: 0 }} />
-        <div
-          className="absolute h-2.5 w-2.5 rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-background"
-          style={{ left: crosshair.x, top: crosshair.y, backgroundColor: lineColor }}
-        />
+        {showStrip && activePoint && (
+          <div className="absolute left-1 top-0.5 z-10 flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded bg-background/80 px-1.5 py-0.5 text-[0.5625rem] tabular-nums backdrop-blur-xs">
+            {crosshair && hasOHLC && (
+              <>
+                <span className="text-muted-foreground">O <b className="text-foreground">{Number(activePoint.open).toFixed(2)}</b></span>
+                <span className="text-muted-foreground">H <b className="text-bull">{Number(activePoint.high).toFixed(2)}</b></span>
+                <span className="text-muted-foreground">L <b className="text-bear">{Number(activePoint.low).toFixed(2)}</b></span>
+                <span className="text-muted-foreground">C <b className="text-foreground">{Number(activePoint.close ?? activePoint.price).toFixed(2)}</b></span>
+                {activePoint.volume != null && (
+                  <span className="text-muted-foreground">V <b className="text-foreground">{Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(activePoint.volume)}</b></span>
+                )}
+              </>
+            )}
+            {indicators.overlays.ma && activePoint.ma5 != null && (
+              <span style={{ color: OVERLAY_COLORS.ma5 }}>MA5:{activePoint.ma5.toFixed(2)}</span>
+            )}
+            {indicators.overlays.ma && activePoint.ma20 != null && (
+              <span style={{ color: OVERLAY_COLORS.ma20 }}>MA20:{activePoint.ma20.toFixed(2)}</span>
+            )}
+            {indicators.overlays.ema && activePoint.ema12 != null && (
+              <span style={{ color: OVERLAY_COLORS.ema12 }}>EMA12:{activePoint.ema12.toFixed(2)}</span>
+            )}
+            {indicators.overlays.vwap && activePoint.vwap != null && (
+              <span style={{ color: OVERLAY_COLORS.vwap }}>VWAP:{activePoint.vwap.toFixed(2)}</span>
+            )}
+            {indicators.overlays.supertrend && activePoint.supertrend != null && (
+              <span style={{ color: OVERLAY_COLORS.supertrend }}>ST:{activePoint.supertrend.toFixed(2)}</span>
+            )}
+          </div>
+        )}
+        {crosshair && (
+          <>
+            <div className="absolute w-px bg-foreground/30" style={{ left: crosshair.x, top: 0, bottom: 0 }} />
+            <div
+              className="absolute h-2.5 w-2.5 rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-background"
+              style={{ left: crosshair.x, top: crosshair.y, backgroundColor: lineColor }}
+            />
+          </>
+        )}
       </div>
     );
   };
@@ -716,9 +763,9 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
     />
   );
 
-  // Overlay lines share one distinct palette so MA/EMA/BOLL stay visually
+  // Overlay lines share one distinct palette so MA/EMA/BOLL/VWAP/SuperTrend stay visually
   // separable from each other and from the price series itself.
-  const OVERLAY_COLORS = { ma5: "#f59e0b", ma20: "#3b82f6", ma50: "#8b5cf6", ema12: "#14b8a6", ema26: "#ec4899", boll: "#94a3b8", sar: "#f59e0b" };
+  const OVERLAY_COLORS = { ma5: "#f59e0b", ma20: "#3b82f6", ma50: "#8b5cf6", ema12: "#14b8a6", ema26: "#ec4899", boll: "#94a3b8", sar: "#f59e0b", vwap: "#a855f7", supertrend: "#22c55e" };
 
   const renderOverlays = () => (
     <>
@@ -749,6 +796,31 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
           stroke={OVERLAY_COLORS.sar}
           strokeWidth={0}
           dot={{ r: 1.6, fill: OVERLAY_COLORS.sar, strokeWidth: 0 }}
+          activeDot={false}
+          isAnimationActive={false}
+          connectNulls
+        />
+      )}
+      {indicators.overlays.vwap && (
+        <Line
+          type="linear"
+          dataKey="vwap"
+          stroke={OVERLAY_COLORS.vwap}
+          strokeWidth={1.3}
+          strokeDasharray="4 2"
+          dot={false}
+          activeDot={false}
+          isAnimationActive={false}
+          connectNulls
+        />
+      )}
+      {indicators.overlays.supertrend && hasOHLC && (
+        <Line
+          type="linear"
+          dataKey="supertrend"
+          stroke={OVERLAY_COLORS.supertrend}
+          strokeWidth={1.4}
+          dot={false}
           activeDot={false}
           isAnimationActive={false}
           connectNulls

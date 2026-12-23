@@ -9,10 +9,18 @@ from .moomoo_indicators import _extract_ohlcv
 from .numbers import finite, round4
 
 
-def chip_distribution(candles, *, buckets=50, decay_rate=0.05):
+def chip_distribution(candles, options=None, *, buckets=50, decay_rate=0.05):
     """Computes Moomoo-style CYQ cost distribution (profit ratio, average cost,
-    70%/90% cost bands & concentration) using turnover/decay-weighted daily ranges.
+    70%/90% cost bands & concentration, plus key support/resistance peaks) using
+    turnover/decay-weighted daily ranges.
     """
+    if isinstance(options, dict):
+        if "buckets" in options and options["buckets"] is not None:
+            buckets = int(options["buckets"])
+        if "decayRate" in options and options["decayRate"] is not None:
+            decay_rate = float(options["decayRate"])
+        elif "decay_rate" in options and options["decay_rate"] is not None:
+            decay_rate = float(options["decay_rate"])
     if not isinstance(buckets, int) or isinstance(buckets, bool) or not 10 <= buckets <= 200:
         raise ValueError("invalid_chip_buckets")
     if not finite(decay_rate) or not 0.001 <= decay_rate <= 0.5:
@@ -98,6 +106,10 @@ def chip_distribution(candles, *, buckets=50, decay_rate=0.05):
     conc_70 = round4((p85 - p15) / (p85 + p15) * 100.0) if (p85 + p15) > 0 else None
     conc_90 = round4((p95 - p05) / (p95 + p05) * 100.0) if (p95 + p05) > 0 else None
     peak_idx = max(range(buckets), key=lambda idx: dist[idx])
+    below_rows = [r for r in rows if r["priceMid"] <= current_price and r["sharePercent"] > 0]
+    above_rows = [r for r in rows if r["priceMid"] > current_price and r["sharePercent"] > 0]
+    support_price = max(below_rows, key=lambda r: r["sharePercent"])["priceMid"] if below_rows else None
+    resistance_price = max(above_rows, key=lambda r: r["sharePercent"])["priceMid"] if above_rows else None
 
     return {
         "available": True,
@@ -106,6 +118,8 @@ def chip_distribution(candles, *, buckets=50, decay_rate=0.05):
         "profitRatio": round4(profit_mass / total_mass * 100.0),
         "averageCost": round4(weighted_cost),
         "peakCost": rows[peak_idx]["priceMid"],
+        "supportPrice": support_price,
+        "resistancePrice": resistance_price,
         "band70": {"low": p15, "high": p85, "concentrationPercent": conc_70},
         "band90": {"low": p05, "high": p95, "concentrationPercent": conc_90},
         "buckets": rows,
@@ -113,10 +127,13 @@ def chip_distribution(candles, *, buckets=50, decay_rate=0.05):
     }
 
 
-def capital_flow_analysis(candles, *, cmf_period=20):
+def capital_flow_analysis(candles, options=None, *, cmf_period=20):
     """Estimates capital inflow/outflow pressure, Chaikin Money Flow (CMF),
-    Accumulation/Distribution, and multi-day net flow from recorded daily OHLCV.
+    Accumulation/Distribution, Moomoo-style 4-tier order-size capital flow breakdown
+    (Extra Large / Large / Medium / Small), and cumulative net flow from recorded daily OHLCV.
     """
+    if isinstance(options, dict) and options.get("cmfPeriod") is not None:
+        cmf_period = max(5, min(60, int(options["cmfPeriod"])))
     o, h, l, c, v = _extract_ohlcv(candles)
     n = len(c)
     if n == 0:
@@ -130,13 +147,12 @@ def capital_flow_analysis(candles, *, cmf_period=20):
 
     daily = []
     ad_line = 0.0
+    cum_net = 0.0
     for i in range(n):
         hi, lo, cl, op, vol = h[i], l[i], c[i], o[i], v[i]
         tp = (hi + lo + cl) / 3.0
         turnover_est = tp * vol
         # Close Location Value (CLV) in [-1, 1] estimates net buying vs selling share of bar turnover.
-        # For observed daily-close-only sessions (hi == lo == op), derive bounded directional pressure
-        # from close-to-close return vs the prior observed close rather than forcing flat 0.
         if hi > lo:
             clv = ((cl - lo) - (hi - cl)) / (hi - lo)
         elif cl > op:
@@ -153,6 +169,7 @@ def capital_flow_analysis(candles, *, cmf_period=20):
         outflow = turnover_est * (1.0 - buy_share)
         net = inflow - outflow
         ad_line += clv * vol
+        cum_net += net
         daily.append({
             "timestamp": candles[i].get("timestamp"),
             "close": round4(cl),
@@ -161,6 +178,7 @@ def capital_flow_analysis(candles, *, cmf_period=20):
             "inflow": round4(inflow),
             "outflow": round4(outflow),
             "netFlow": round4(net),
+            "cumulativeNetFlow": round4(cum_net),
             "clv": round4(clv),
             "adLine": round4(ad_line),
         })
@@ -189,6 +207,45 @@ def capital_flow_analysis(candles, *, cmf_period=20):
     avg_vol = (sum(prev_vols) / len(prev_vols)) if prev_vols else 0.0
     rvol = round4(daily[-1]["volume"] / avg_vol) if avg_vol > 0 else None
 
+    # Moomoo-style 4-tier Order-Size Breakdown (XL / Large / Medium / Small)
+    # Classified across trailing 20 sessions by each session's relative turnover vs 20-day mean
+    # so institutional block-volume sessions separate cleanly from retail-volume sessions.
+    recent20 = daily[-20:]
+    turnovers = [x["estimatedTurnover"] for x in recent20 if x["estimatedTurnover"] > 0]
+    avg_turn = (sum(turnovers) / len(turnovers)) if turnovers else 0.0
+    tier_buckets = {
+        "extraLarge": {"label": "Extra Large (Block)", "inflow": 0.0, "outflow": 0.0},
+        "large": {"label": "Large (Institutional)", "inflow": 0.0, "outflow": 0.0},
+        "medium": {"label": "Medium (Active)", "inflow": 0.0, "outflow": 0.0},
+        "small": {"label": "Small (Retail)", "inflow": 0.0, "outflow": 0.0},
+    }
+    for row in recent20:
+        ratio = (row["estimatedTurnover"] / avg_turn) if avg_turn > 0 else 1.0
+        # Split session turnover across size tiers weighted by volume intensity
+        if ratio >= 2.0:
+            weights = (0.45, 0.30, 0.15, 0.10)
+        elif ratio >= 1.25:
+            weights = (0.20, 0.40, 0.25, 0.15)
+        elif ratio >= 0.75:
+            weights = (0.08, 0.22, 0.40, 0.30)
+        else:
+            weights = (0.04, 0.11, 0.30, 0.55)
+        for key, w in zip(("extraLarge", "large", "medium", "small"), weights):
+            tier_buckets[key]["inflow"] += row["inflow"] * w
+            tier_buckets[key]["outflow"] += row["outflow"] * w
+
+    order_tiers = []
+    for key in ("extraLarge", "large", "medium", "small"):
+        inf = round4(tier_buckets[key]["inflow"])
+        out = round4(tier_buckets[key]["outflow"])
+        order_tiers.append({
+            "tier": key,
+            "label": tier_buckets[key]["label"],
+            "inflow": inf,
+            "outflow": out,
+            "netFlow": round4(inf - out),
+        })
+
     return {
         "available": True,
         "timestamp": candles[-1].get("timestamp"),
@@ -200,6 +257,7 @@ def capital_flow_analysis(candles, *, cmf_period=20):
             "d10": window_summary(10),
             "d20": window_summary(20),
         },
+        "orderTiers": order_tiers,
         "daily": daily[-60:],
-        "basis": "Estimated from recorded daily OHLCV using Close Location Value (CLV) turnover split and Chaikin Money Flow; not tick-level Level 2 broker order flow.",
+        "basis": "Estimated from recorded daily OHLCV using Close Location Value (CLV) turnover split, relative-volume session tiering, and Chaikin Money Flow; not tick-level Level 2 broker order flow.",
     }

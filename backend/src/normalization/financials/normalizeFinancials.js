@@ -15,7 +15,7 @@ export function normalizeIncomeStatement(s) {
 export function checkBalanceSheetIntegrity(b) {
     const computed = b.totalLiabilities + b.totalEquity;
     const delta = Math.abs(b.totalAssets - computed);
-    const deltaPercent = b.totalAssets !== 0 ? (delta / b.totalAssets) * 100 : 0;
+    const deltaPercent = b.totalAssets !== 0 ? (delta / b.totalAssets) * 100 : (delta === 0 ? 0 : 100);
     return { ok: deltaPercent <= 2, deltaPercent: round2(deltaPercent) };
 }
 export function normalizeCashFlow(c) {
@@ -29,7 +29,7 @@ export function normalizeCashFlow(c) {
         freeCashFlow: c.freeCashFlow != null
             ? round2(c.freeCashFlow)
             : c.capex != null && c.operatingCashFlow != null
-                ? round2(c.operatingCashFlow - c.capex)
+                ? round2(c.operatingCashFlow - Math.abs(c.capex))
                 : undefined,
     };
 }

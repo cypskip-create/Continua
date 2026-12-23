@@ -111,7 +111,8 @@ async def settle_completed_reservations(tx,*,migration=False):
     ledger='scraping.cloud_migration_transfer_days' if migration else 'scraping.scheduled_transfer_days'
     scope="id LIKE 'cloud-migration-%%'" if migration else "id NOT LIKE 'cloud-migration-%%'"
     rows=await tx.query(f"""SELECT id,receipt FROM scraping.scheduled_runs
-      WHERE status='completed' AND started_at >= date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+      WHERE (status='completed' OR (status='budget-paused' AND receipt->>'pauseReason'='run-time-budget'))
+        AND started_at >= date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
         AND {scope}
         AND id NOT LIKE 'render-index-%%' AND NOT(receipt ? 'reservationSettlement')
         AND receipt ? 'limitBytes' AND receipt ? 'downloadBytes' AND receipt ? 'uploadBytes'

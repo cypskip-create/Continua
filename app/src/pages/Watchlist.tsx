@@ -15,10 +15,12 @@ import {
   Lock,
   LayoutList,
   LayoutGrid,
+  Table2,
   Flame,
   SlidersHorizontal,
   History,
   Check,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,7 +43,7 @@ import { SparklineChart } from "@/components/shared/SparklineChart";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-type ViewMode = "list" | "multi" | "heatmap";
+type ViewMode = "list" | "table" | "multi" | "heatmap";
 type DataBlockMetric = "pct" | "abs" | "vol" | "mktcap";
 
 interface WatchlistPrefs {
@@ -420,7 +422,7 @@ export default function Watchlist() {
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {/* Switch View (List · Multi-Watch · Heatmap) */}
+            {/* Switch View (List · Table · Multi-Watch · Heatmap) */}
             <div
               className="flex items-center rounded-full bg-muted/50 p-0.5"
               role="group"
@@ -429,6 +431,7 @@ export default function Watchlist() {
               {(
                 [
                   ["list", LayoutList, "List view"],
+                  ["table", Table2, "Multi-column table"],
                   ["multi", LayoutGrid, "Multi-watch grid"],
                   ["heatmap", Flame, "Performance heatmap"],
                 ] as const
@@ -610,6 +613,119 @@ export default function Watchlist() {
         <p className="px-6 py-12 text-center text-xs text-muted-foreground">
           No symbols in this watchlist match "{inlineFilter}".
         </p>
+      ) : prefs.viewMode === "table" ? (
+        /* MOOMOO MULTI-COLUMN SWIPEABLE QUOTE TABLE (sticky symbol column) */
+        <div className="overflow-x-auto border-b border-border/50">
+          <table className="w-full text-xs tabular-nums border-collapse" style={{ minWidth: "640px" }}>
+            <thead>
+              <tr className="border-b border-border/60 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+                <th className="sticky left-0 z-10 bg-background px-4 py-2.5 text-left">Symbol</th>
+                <th className="px-3 py-2.5 text-right">
+                  <button type="button" onClick={() => toggleSort("price")} className="hover:text-foreground">
+                    Price{sortCol === "price" ? (sortDesc ? " ↓" : " ↑") : ""}
+                  </button>
+                </th>
+                <th className="px-3 py-2.5 text-right">
+                  <button type="button" onClick={() => toggleSort("change")} className="hover:text-foreground">
+                    Chg %{sortCol === "change" ? (sortDesc ? " ↓" : " ↑") : ""}
+                  </button>
+                </th>
+                <th className="px-3 py-2.5 text-right">Chg</th>
+                <th className="px-3 py-2.5 text-right">Volume</th>
+                <th className="px-3 py-2.5 text-right">Turnover</th>
+                <th className="px-3 py-2.5 text-right">Mkt Cap</th>
+                <th className="px-3 py-2.5 text-right">Engine</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/40">
+              {rows.map((stock) => {
+                const pct = stock.changePercent ?? 0;
+                const turnover =
+                  stock.isLive && stock.volume != null && stock.price != null
+                    ? stock.volume * stock.price
+                    : null;
+                return (
+                  <tr
+                    key={stock.symbol}
+                    onClick={() => navigate(`/stock/${stock.symbol}`)}
+                    className="cursor-pointer hover:bg-muted/30 transition-colors"
+                  >
+                    <td className="sticky left-0 z-10 bg-background px-4 py-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono font-bold text-foreground">{stock.symbol}</span>
+                        {prefs.showMarketTag && (
+                          <span className="rounded bg-primary/12 px-1 py-0.5 text-[0.5rem] font-bold text-primary">
+                            NSE
+                          </span>
+                        )}
+                      </div>
+                      {prefs.showCompanyName && (
+                        <p className="max-w-[115px] truncate text-[0.625rem] text-muted-foreground">{stock.name}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-foreground">
+                      {stock.isLive ? stock.price!.toFixed(2) : "—"}
+                    </td>
+                    <td
+                      className={cn(
+                        "px-3 py-2.5 text-right font-bold",
+                        !stock.isLive || pct === 0
+                          ? "text-muted-foreground"
+                          : pct > 0
+                            ? "text-bull"
+                            : "text-bear",
+                      )}
+                    >
+                      {stock.isLive ? `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%` : "—"}
+                    </td>
+                    <td
+                      className={cn(
+                        "px-3 py-2.5 text-right",
+                        !stock.isLive || (stock.change ?? 0) === 0
+                          ? "text-muted-foreground"
+                          : (stock.change ?? 0) > 0
+                            ? "text-bull"
+                            : "text-bear",
+                      )}
+                    >
+                      {stock.isLive && stock.change != null
+                        ? `${stock.change > 0 ? "+" : ""}${stock.change.toFixed(2)}`
+                        : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-muted-foreground">
+                      {stock.volume != null
+                        ? Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.volume)
+                        : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-muted-foreground">
+                      {turnover != null
+                        ? Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(turnover)
+                        : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-muted-foreground">
+                      {stock.marketCap != null
+                        ? Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.marketCap)
+                        : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <button
+                        type="button"
+                        aria-label={`Analyze ${stock.symbol} in Engine`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/engine?symbol=${encodeURIComponent(stock.symbol)}&tool=Briefing`);
+                        }}
+                        className="inline-flex items-center gap-0.5 rounded-full bg-primary/12 px-2 py-1 text-[0.625rem] font-semibold text-primary hover:bg-primary/20"
+                      >
+                        <Zap className="h-3 w-3" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : prefs.viewMode === "multi" ? (
         /* MULTI-WATCH MINI-CHART GRID VIEW (flat hairline cells, zero cards) */
         <div className="grid grid-cols-2 divide-x divide-y divide-border/50 border-b border-border/50">
@@ -677,21 +793,23 @@ export default function Watchlist() {
             .map((stock) => {
               const pct = stock.changePercent ?? 0;
               const intensity = Math.min(1, Math.abs(pct) / 5);
+              const isColored = stock.isLive && pct !== 0;
               const bg =
-                !stock.isLive
+                !isColored
                   ? "hsl(var(--muted))"
                   : pct > 0
-                    ? `rgba(0, 168, 112, ${0.28 + intensity * 0.62})`
-                    : pct < 0
-                      ? `rgba(224, 45, 72, ${0.28 + intensity * 0.62})`
-                      : "hsl(var(--muted))";
+                    ? `rgba(0, 168, 112, ${0.32 + intensity * 0.6})`
+                    : `rgba(224, 45, 72, ${0.32 + intensity * 0.6})`;
               return (
                 <button
                   key={stock.symbol}
                   type="button"
                   onClick={() => navigate(`/stock/${stock.symbol}`)}
                   style={{ backgroundColor: bg }}
-                  className="flex flex-col items-center justify-center rounded-md px-2 py-4 text-center text-white transition-opacity active:opacity-80"
+                  className={cn(
+                    "flex flex-col items-center justify-center rounded-md px-2 py-4 text-center transition-opacity active:opacity-80",
+                    isColored ? "text-white" : "text-foreground",
+                  )}
                 >
                   <span className="text-xs font-bold tracking-tight">{stock.symbol}</span>
                   <span className="mt-0.5 text-[0.75rem] font-bold tabular-nums">

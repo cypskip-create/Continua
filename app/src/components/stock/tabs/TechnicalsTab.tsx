@@ -128,11 +128,13 @@ function VolumeProfileSection({ symbol, currency }: { symbol: string; currency: 
       </div>
     );
   }
-  if (!profile) {
+  if (!profile || profile.pointOfControl == null || profile.valueAreaLow == null || profile.valueAreaHigh == null || !profile.buckets?.length) {
     return (
       <div>
         <Eyebrow>Volume Profile (90 days)</Eyebrow>
-        <p className="text-xs text-muted-foreground border-t border-border/60 pt-3">Not enough candle history on file for {symbol} yet.</p>
+        <p className="text-xs text-muted-foreground border-t border-border/60 pt-3">
+          {profile?.caveat || `Not enough recorded trading volume on file for ${symbol} yet.`}
+        </p>
       </div>
     );
   }
@@ -140,20 +142,23 @@ function VolumeProfileSection({ symbol, currency }: { symbol: string; currency: 
   const maxVolume = Math.max(...profile.buckets.map((b) => b.volume), 1);
   // Highest price bucket first, so it reads top-to-bottom like a price axis.
   const orderedBuckets = [...profile.buckets].reverse();
+  const poc = profile.pointOfControl;
+  const vaLow = profile.valueAreaLow;
+  const vaHigh = profile.valueAreaHigh;
 
   return (
     <div>
       <Eyebrow>Volume Profile (90 days)</Eyebrow>
       <div className="border-t border-border/60 pt-3">
         <div className="flex items-center justify-between mb-3 text-[0.625rem] text-muted-foreground">
-          <span>Point of control: <span className="font-semibold text-foreground tabular">{currency} <RollingNumber value={profile.pointOfControl.toFixed(2)} /></span></span>
-          <span>Value area: <span className="font-semibold text-foreground tabular">{currency} <RollingNumber value={profile.valueAreaLow.toFixed(2)} />–<RollingNumber value={profile.valueAreaHigh.toFixed(2)} /></span></span>
+          <span>Point of control: <span className="font-semibold text-foreground tabular">{currency} <RollingNumber value={poc.toFixed(2)} /></span></span>
+          <span>Value area: <span className="font-semibold text-foreground tabular">{currency} <RollingNumber value={vaLow.toFixed(2)} />–<RollingNumber value={vaHigh.toFixed(2)} /></span></span>
         </div>
         <div className="space-y-0.5">
           {orderedBuckets.map((b) => {
             const widthPct = Math.max(2, (b.volume / maxVolume) * 100);
-            const inValueArea = b.priceMid >= profile.valueAreaLow && b.priceMid <= profile.valueAreaHigh;
-            const isPoc = Math.abs(b.priceMid - profile.pointOfControl) < 1e-6;
+            const inValueArea = b.priceMid >= vaLow && b.priceMid <= vaHigh;
+            const isPoc = Math.abs(b.priceMid - poc) < 1e-6;
             return (
               <div key={`${b.priceLow}-${b.priceHigh}`} className="flex items-center gap-2 h-4">
                 <span className="text-[0.5625rem] tabular text-muted-foreground w-14 text-right shrink-0"><RollingNumber value={b.priceMid.toFixed(2)} /></span>

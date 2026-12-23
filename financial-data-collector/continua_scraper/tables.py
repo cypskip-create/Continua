@@ -132,8 +132,10 @@ def _text_row(line):
         if NUMERIC.fullmatch(tokens[i]):split=i
         else:break
     values,label=tokens[split:],tokens[:split]
-    if not values or not label or any(NUMERIC.fullmatch(t) for t in label):return None
-    return {'label':' '.join(label),'values':values}
+    label_text=' '.join(label)
+    if not values or not label or not re.search(r'[A-Za-z]',label_text):return None
+    if len(label)==1 and NUMERIC.fullmatch(label[0]):return None
+    return {'label':label_text,'values':values}
 
 def text_tables(text):
     lines=[line.strip() for line in text.split('\n')];tables=[];current=[];start=-1

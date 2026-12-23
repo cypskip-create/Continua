@@ -14,7 +14,7 @@ VERSION = 'collected-research-v1'
 DESTINATIONS = {'Summary': 'overview', 'Financials': 'financials', 'Statistics': 'statistics',
                 'News': 'news', 'Corporate Actions': 'corporateActions', 'Historical Data': 'history',
                 'Holders': 'ownership', 'Files': 'documents', 'Document': 'documents'}
-ALIASES = {'DTK': 'DTB', 'SBIC': 'STANBIC', 'HFCK': 'HFCB'}
+ALIASES = {'DTK': 'DTB', 'SBIC': 'STANBIC', 'HFCK': 'HFCB', 'WTKL': 'WTK', 'XPLC': 'XPRS'}
 MAX_ROWS = 20000
 
 
@@ -25,7 +25,7 @@ def number(raw):
     # Financial reports commonly put the suffix inside the negative brackets.
     if value.startswith('(') and value.endswith(')') and re.fullmatch(r'\(\d+(?:\.\d+)?\s*[KMBT%]\)',value,re.I):
         value='-'+value[1:-1]
-    match = re.fullmatch(r'(KES\s*)?(\(?-?\d+(?:\.\d+)?\)?)\s*([KMBT%])?', value, re.I)
+    match = re.fullmatch(r'(KES\s*)?(\(?-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\)?)\s*([KMBT%])?', value, re.I)
     if not match or match[2].count('(') != match[2].count(')'):
         return None
     negative = match[2].startswith('(')

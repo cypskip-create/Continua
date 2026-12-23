@@ -94,56 +94,57 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
   }
 
   .dark {
-    /* DARK — T3 Code deep obsidian (#0A0A0A) with neutral elevated surfaces & Continua #A490F4 purple */
-    --background: 0 0% 4%;
-    --gradient-hero: linear-gradient(160deg, hsl(0 0% 7%) 0%, hsl(0 0% 4%) 50%, hsl(0 0% 4%) 100%);
-    --foreground: 0 0% 96%;
+    /* DARK — Moomoo charcoal-slate terminal surfaces (#0F1112 canvas, #16191D cards, #2C2F38/#3C434F hairlines)
+       with Continua's signature purple (#A490F4) preserved as primary brand accent. */
+    --background: 200 9% 6.5%;
+    --gradient-hero: linear-gradient(160deg, hsl(214 14% 10%) 0%, hsl(200 9% 6.5%) 55%, hsl(200 9% 6.5%) 100%);
+    --foreground: 216 20% 96%;
 
-    --card: 0 0% 8%;
-    --card-foreground: 0 0% 96%;
+    --card: 214 14% 10%;
+    --card-foreground: 216 20% 96%;
 
-    --popover: 0 0% 9.5%;
-    --popover-foreground: 0 0% 96%;
+    --popover: 216 15% 13%;
+    --popover-foreground: 216 20% 96%;
 
     --primary: 252 82% 76%;
-    --primary-foreground: 0 0% 6%;
+    --primary-foreground: 216 24% 8%;
 
-    --secondary: 0 0% 13.5%;
-    --secondary-foreground: 0 0% 96%;
+    --secondary: 222 15% 16.5%;
+    --secondary-foreground: 216 20% 96%;
 
-    --muted: 0 0% 13.5%;
-    --muted-foreground: 0 0% 62%;
+    --muted: 222 15% 16.5%;
+    --muted-foreground: 218 11% 60%;
 
-    --accent: 252 28% 22%;
-    --accent-foreground: 0 0% 96%;
+    --accent: 252 34% 22%;
+    --accent-foreground: 216 20% 96%;
 
-    --bull: 152 62% 48%;
-    --bear: 4 80% 58%;
-    --neutral: 0 0% 62%;
+    --bull: 152 100% 34%;
+    --bear: 351 74% 55%;
+    --neutral: 218 11% 60%;
 
-    --destructive: 4 80% 58%;
+    --destructive: 351 74% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 0 0% 16%;
-    --input: 0 0% 21%;
+    --border: 225 12% 19.5%;
+    --input: 218 14% 27%;
     --ring: 252 82% 76%;
 
     --chart-1: 252 82% 76%;
     --chart-2: 252 55% 60%;
-    --chart-3: 152 62% 48%;
+    --chart-3: 152 100% 34%;
     --chart-4: 38 92% 55%;
-    --chart-5: 4 80% 58%;
+    --chart-5: 351 74% 55%;
 
-    --shadow-card: 0 1px 0 hsl(0 0% 100% / 0.04);
-    --shadow-lg: 0 12px 40px -12px hsl(0 0% 0% / 0.75);
+    --shadow-card: 0 1px 0 hsl(216 20% 96% / 0.04);
+    --shadow-lg: 0 12px 40px -12px hsl(210 20% 2% / 0.8);
 
-    --sidebar-background: 0 0% 4%;
-    --sidebar-foreground: 0 0% 96%;
+    --sidebar-background: 200 9% 6.5%;
+    --sidebar-foreground: 216 20% 96%;
     --sidebar-primary: 252 82% 76%;
-    --sidebar-primary-foreground: 0 0% 6%;
-    --sidebar-accent: 0 0% 13.5%;
-    --sidebar-accent-foreground: 0 0% 96%;
-    --sidebar-border: 0 0% 16%;
+    --sidebar-primary-foreground: 216 24% 8%;
+    --sidebar-accent: 222 15% 16.5%;
+    --sidebar-accent-foreground: 216 20% 96%;
+    --sidebar-border: 225 12% 19.5%;
     --sidebar-ring: 252 82% 76%;
   }
 }
@@ -278,9 +279,9 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     isolation: isolate;
   }
   .dark .bottom-nav {
-    background: rgba(28, 28, 28, 0.92);
-    border-color: rgba(255, 255, 255, 0.09);
-    box-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.72);
+    background: rgba(22, 25, 29, 0.94);
+    border-color: rgba(60, 67, 79, 0.65);
+    box-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.78);
   }
 
   .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 8px); }
@@ -300,8 +301,8 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     color: hsl(var(--primary));
   }
   .dark .tab-item.active {
-    background: #0A0A0A;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    background: #0F1112;
+    box-shadow: inset 0 0 0 1px rgba(164, 144, 244, 0.24);
     color: hsl(var(--primary));
   }
   .tab-item.inactive { @apply text-muted-foreground hover:text-foreground; }
@@ -496,15 +497,22 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
   .research-flow > *:first-child { margin-top: 0; }
   .research-flow h3, .research-flow h4 { margin-bottom: 0.75rem; }
 
-  /* Dark mode surfaces — clean obsidian overlays matching T3 Code dark mode. */
+  /* Dark mode surfaces — Moomoo charcoal-slate elevated panels & overlays. */
   .dark [role="dialog"] {
-    background-color: hsl(0 0% 8%);
-    border-color: hsl(0 0% 17%);
+    background-color: hsl(216 15% 13%);
+    border-color: hsl(218 14% 24%);
   }
-  .dark .grouped-card {
-    background-color: hsl(0 0% 8%);
-    border-color: hsl(0 0% 16%);
+  .dark .grouped-card,
+  .dark .moomoo-panel {
+    background-color: hsl(214 14% 10%) !important;
+    border: 1px solid hsl(225 12% 19.5%) !important;
+    border-radius: 14px !important;
     box-shadow: none;
+  }
+  .moomoo-panel {
+    background-color: hsl(var(--card)) !important;
+    border: 1px solid hsl(var(--border) / 0.8) !important;
+    border-radius: 14px !important;
   }
 
   /* No decorative AI glow — shadows only survive on real overlays. */

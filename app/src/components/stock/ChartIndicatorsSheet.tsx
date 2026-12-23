@@ -14,6 +14,8 @@ const OVERLAY_ROWS: { key: keyof IndicatorSettings["overlays"]; label: string; d
   { key: "ema", label: "EMA", detail: "Exponential moving averages · 12 / 26", swatch: "#14b8a6" },
   { key: "boll", label: "BOLL", detail: "Bollinger Bands · 20, 2σ", swatch: "#94a3b8" },
   { key: "sar", label: "SAR", detail: "Parabolic SAR · stop & reverse", swatch: "#f59e0b" },
+  { key: "vwap", label: "VWAP", detail: "Volume-Weighted Average Price", swatch: "#a855f7" },
+  { key: "supertrend", label: "SUPERTREND", detail: "ATR trailing trend · 10, 3×", swatch: "#22c55e" },
 ];
 
 const SUB_PANEL_ROWS: { key: Exclude<IndicatorSettings["subPanel"], "none">; label: string; detail: string; swatch: string }[] = [

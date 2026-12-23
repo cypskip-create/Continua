@@ -86,14 +86,22 @@ export function validateNativeAnnualReport(text, issuer, securityId) {
                         throw new Error('Balance totals fail rounding-level check');
             }
             else if (type === 'income') {
-                mapped.revenue = find(/^(?:Revenue|Total operating income)$/i);
-                mapped.netIncome = find(/^(?:Profit|Loss|Profit\/\(loss\)) (?:after tax|for the year)$/i);
+                mapped.revenue = find(/^(?:Revenue|Total operating income|Net interest income|Insurance revenue|Total income)$/i);
+                mapped.netIncome = find(/^(?:Profit|Loss|Profit\/\(loss\)) (?:after (?:income )?tax|for the year)$/i);
                 // Per-share unit must be explicit: never scale EPS by a table multiplier.
                 mapped.eps = find(/^(?:Basic )?Earnings per share \((?:KES|KShs?\.?)\)$/i);
-                const before = find(/^Profit before tax$/i), tax = find(/^Income tax expense$/i);
-                for (let i = 0; i < years.length; i++)
-                    if (mapped.revenue[i] <= 0 || Math.abs(before[i] - Math.abs(tax[i]) - mapped.netIncome[i]) > 3)
+                const before = find(/^(?:Profit|Loss|Profit\/\(loss\)) before (?:income )?tax$/i);
+                const taxMatch = rows.filter(r => /^Income tax (?:expense|\(expense\)\/credit|credit|\(charge\)\/credit)$/i.test(r.label));
+                if (taxMatch.length !== 1)
+                    throw new Error('Missing or duplicate accounting label');
+                const taxIsMixedOrCredit = /credit/i.test(taxMatch[0].label);
+                const tax = taxMatch[0].values.map(number);
+                for (let i = 0; i < years.length; i++) {
+                    const expenseMatch = Math.abs(before[i] - Math.abs(tax[i]) - mapped.netIncome[i]) <= 3;
+                    const creditMatch = taxIsMixedOrCredit && Math.abs(before[i] + tax[i] - mapped.netIncome[i]) <= 3;
+                    if (mapped.revenue[i] <= 0 || (!expenseMatch && !creditMatch))
                         throw new Error('Income tax reconciliation failed');
+                }
             }
             else {
                 mapped.operatingCashFlow = find(/^Net cash (?:generated from|used in|from) operating activities$/i);
@@ -104,8 +112,13 @@ export function validateNativeAnnualReport(text, issuer, securityId) {
                     if (Math.abs(mapped.operatingCashFlow[i] + mapped.investingCashFlow[i] + mapped.financingCashFlow[i] - change[i]) > 3)
                         throw new Error('Cash-flow reconciliation failed');
             }
+            const safeEndDate = (dayStr, monthStr, yr) => {
+                const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+                const clampedDay = monthStr.toLowerCase() === 'february' && Number(dayStr) === 29 && !isLeap(Number(yr)) ? '28' : dayStr;
+                return date(clampedDay, monthStr, yr);
+            };
             const confirmation = HistoricalConfirmSchema.parse({ securityId, statementType: type, unitsVerified: true, periods: years.map((year, columnIndex) => ({
-                    columnIndex, period: { periodType: 'annual', fiscalYear: Number(year), periodEnd: date(period[1], period[2], year), reportedAt, currency: 'KES' },
+                    columnIndex, period: { periodType: 'annual', fiscalYear: Number(year), periodEnd: safeEndDate(period[1], period[2], year), reportedAt, currency: 'KES' },
                     [type]: Object.fromEntries(Object.entries(mapped).map(([field, values]) => [field, values[columnIndex] * (field === 'eps' ? 1 : multiplier)])),
                     sourcePage: pageIndex + 1, note: `Automatic ${NATIVE_ANNUAL_VERSION}: exact issuer, consolidated annual scope, dated columns, KES ${units[0]}, approval date and accounting reconciliation. EPS is unscaled.`,
                 })) });

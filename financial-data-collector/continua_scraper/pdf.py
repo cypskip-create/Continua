@@ -30,7 +30,7 @@ def select_ocr_pages(total_pages, toc_text=None, limit=15):
         for m in STATEMENT_TOC_RE.finditer(toc_text):
             page_num = int(m.group(1))
             if 1 <= page_num <= total_pages:
-                for p in (page_num, page_num + 1):
+                for p in (page_num, page_num + 1, page_num + 2):
                     if p <= total_pages and p not in targeted:
                         targeted.append(p)
     # Keep first 5 pages (cover/highlights/TOC) + prioritized statement pages up to limit
@@ -147,7 +147,7 @@ class PdfExtractor:
                         chunks.append(text)
                     finally:image.unlink(missing_ok=True)
             text='\n\n-- page break --\n\n'.join(chunks).strip()
-            return dict(empty,text=text or None,confidence=min(.85,sum(confidences)/len(confidences)/100) if confidences else 0)
+            return dict(empty,text=text or None,tables=text_tables(text) if text else [],confidence=min(.85,sum(confidences)/len(confidences)/100) if confidences else 0)
         except Exception:return empty
 
     async def _extract(self,path):

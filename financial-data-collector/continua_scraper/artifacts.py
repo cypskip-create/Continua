@@ -107,7 +107,7 @@ class EvidenceRepository:
           FROM scraping.raw_artifacts a LEFT JOIN LATERAL (
             SELECT e.id,e.text FROM scraping.extractions e WHERE e.artifact_id=a.id ORDER BY e.extracted_at DESC,e.id DESC LIMIT 1) e ON true
           WHERE (e.id IS NULL OR (a.content_type ILIKE '%%pdf%%' AND length(trim(coalesce(e.text,'')))<50))
-            AND (a.content_type ILIKE '%%pdf%%' OR a.content_type ILIKE '%%html%%')
+            AND (a.content_type ILIKE '%%pdf%%' OR a.content_type ILIKE '%%html%%' OR a.content_type ILIKE '%%csv%%' OR a.content_type ILIKE '%%spreadsheetml%%')
             AND ("""+availability+""")
             AND NOT EXISTS(SELECT 1 FROM scraping.dead_letters d WHERE d.source_id=a.source_id AND d.url=a.document_url
               AND d.stage='parse' AND d.last_failed>now()-interval '1 hour')

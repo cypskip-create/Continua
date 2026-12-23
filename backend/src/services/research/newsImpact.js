@@ -11,5 +11,8 @@ export function newsImpact(headline, excerpt, symbols) {
         [/\b(acquisition|merger|expansion|partnership|stake|rights issue)\b/i, "Company development", "May affect the company's growth, ownership or capital requirements."],
     ];
     const match = topics.find(([pattern]) => pattern.test(text));
-    return { topic: match?.[1] ?? "Company news", reason: match?.[2] ?? "The article mentions this holding or a known company brand; assess the source before drawing conclusions.", symbols, methodology: "Issuer/brand matching and rule-based topic classification. Relevance is not a directional price prediction." };
+    const posHits = (text.match(/\b(surge|soar|rally|record profit|profit jumps?|profit rises?|dividend hike|higher dividend|upgrade|expansion|growth|beats?|strong earnings|outperform)\b/gi) ?? []).length;
+    const negHits = (text.match(/\b(plunge|slump|loss|profit warns?|profit warning|drops?|falls?|declines?|cuts? dividend|default|fraud|lawsuit|grounded|downgrade|deficit|layoffs?)\b/gi) ?? []).length;
+    const sentiment = posHits > negHits ? "positive" : negHits > posHits ? "negative" : "neutral";
+    return { topic: match?.[1] ?? "Company news", sentiment, reason: match?.[2] ?? "The article mentions this holding or a known company brand; assess the source before drawing conclusions.", symbols, methodology: "Issuer/brand matching and rule-based topic/tone classification. Relevance is not a directional price prediction." };
 }

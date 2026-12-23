@@ -56,7 +56,7 @@ export function ThemeProvider({
       root.style.colorScheme = resolved;
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
-        meta.setAttribute("content", resolved === "dark" ? "#0A0A0A" : "#FFFFFF");
+        meta.setAttribute("content", resolved === "dark" ? "#0F1112" : "#FFFFFF");
       }
     };
     apply();

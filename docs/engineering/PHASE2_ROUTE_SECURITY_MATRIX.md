@@ -16,6 +16,7 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | POST | `/:roomId/sync` | Verified owner; live Space session & host role checks | [spaces.routes.js:55](../../backend/src/api/routes/spaces.routes.js#L55) |
 | GET | `/announcements/:symbol` | Public project API key; public market/research data | [announcements.routes.js:7](../../backend/src/api/routes/announcements.routes.js#L7) |
 | POST | `/backtest` | Verified owner; fresh Premium or Plus | [backtest.routes.js:9](../../backend/src/api/routes/backtest.routes.js#L9) |
+| POST | `/backtest/visual` | Verified owner; fresh Premium or Plus | [backtest.routes.js:10](../../backend/src/api/routes/backtest.routes.js#L10) |
 | POST | `/billing/checkout` | Verified owner; any plan | [billing.routes.js:46](../../backend/src/api/routes/billing.routes.js#L46) |
 | POST | `/billing/native-checkout` | Verified owner; any plan | [billing.routes.js:25](../../backend/src/api/routes/billing.routes.js#L25) |
 | GET | `/billing/native-verify/:reference` | Verified owner; any plan | [billing.routes.js:32](../../backend/src/api/routes/billing.routes.js#L32) |
@@ -108,9 +109,10 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/indicators/:symbol/summary` | Public project API key; public market/research data | [indicators.routes.js:10](../../backend/src/api/routes/indicators.routes.js#L10) |
 | GET | `/indices` | Public project API key; public market/research data | [indices.routes.js:16](../../backend/src/api/routes/indices.routes.js#L16) |
 | GET | `/instruments` | Public project API key; public market/research data | [instruments.routes.js:7](../../backend/src/api/routes/instruments.routes.js#L7) |
-| GET | `/market-research/earnings` | Public project API key; public market/research data | [marketResearch.routes.js:39](../../backend/src/api/routes/marketResearch.routes.js#L39) |
-| GET | `/market-research/intelligence` | Public project API key; public market/research data | [marketResearch.routes.js:8](../../backend/src/api/routes/marketResearch.routes.js#L8) |
-| GET | `/market-research/records` | Public project API key; public market/research data | [marketResearch.routes.js:23](../../backend/src/api/routes/marketResearch.routes.js#L23) |
+| GET | `/market-research/earnings` | Public project API key; public market/research data | [marketResearch.routes.js:88](../../backend/src/api/routes/marketResearch.routes.js#L88) |
+| GET | `/market-research/intelligence` | Public project API key; public market/research data | [marketResearch.routes.js:29](../../backend/src/api/routes/marketResearch.routes.js#L29) |
+| GET | `/market-research/records` | Public project API key; public market/research data | [marketResearch.routes.js:72](../../backend/src/api/routes/marketResearch.routes.js#L72) |
+| GET | `/market-research/scanner` | Public project API key; public market/research data | [marketResearch.routes.js:42](../../backend/src/api/routes/marketResearch.routes.js#L42) |
 | GET | `/market-statistics` | Public project API key; public market/research data | [indices.routes.js:17](../../backend/src/api/routes/indices.routes.js#L17) |
 | GET | `/models` | Public project API key; public market/research data | [admin.routes.js:22](../../backend/src/api/routes/admin.routes.js#L22) |
 | POST | `/models/:id/status` | Public project API key; public market/research data | [admin.routes.js:23](../../backend/src/api/routes/admin.routes.js#L23) |

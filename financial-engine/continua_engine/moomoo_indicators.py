@@ -524,8 +524,8 @@ def aroon(candles, period=25):
     for i in range(period, n):
         hw = h[i - period : i + 1]
         lw = l[i - period : i + 1]
-        bars_since_high = period - max(range(len(hw)), key=lambda idx: hw[idx])
-        bars_since_low = period - min(range(len(lw)), key=lambda idx: lw[idx])
+        bars_since_high = period - max(range(len(hw)), key=lambda idx: (hw[idx], idx))
+        bars_since_low = period - min(range(len(lw)), key=lambda idx: (lw[idx], -idx))
         u = (period - bars_since_high) / period * 100.0
         d = (period - bars_since_low) / period * 100.0
         up[i] = round4(u)
@@ -899,7 +899,7 @@ def ddi(candles, period=13, smooth=30, signal=5):
         sf = sum(dmf[i - period + 1 : i + 1])
         tot = sz + sf
         line[i] = round4((sz - sf) / tot) if tot > 0 else 0.0
-    addi = _rma_series(line, min(smooth, max(2, period)))
+    addi = _rma_series(line, max(2, smooth))
     ad = _sma_series(addi, signal)
     return {"ddi": line, "addi": addi, "ad": ad}
 
@@ -995,15 +995,21 @@ def rci(candles, period=9):
     denom = period * (period * period - 1)
     for i in range(period - 1, n):
         win = c[i - period + 1 : i + 1]
-        # Rank descending (1 = highest), ties get average rank
+        # Rank descending (1 = highest), ties get average rank in O(p log p)
         sorted_vals = sorted(win, reverse=True)
+        ranks = {}
+        j = 0
+        while j < period:
+            val = sorted_vals[j]
+            k = j + 1
+            while k < period and sorted_vals[k] == val:
+                k += 1
+            ranks[val] = (j + 1 + k) / 2.0
+            j = k
         d2 = 0.0
         for idx, price in enumerate(win):
             time_rank = period - idx
-            first = sorted_vals.index(price) + 1
-            count = sorted_vals.count(price)
-            price_rank = first + (count - 1) / 2.0
-            d2 += (time_rank - price_rank) ** 2
+            d2 += (time_rank - ranks[price]) ** 2
         out[i] = round4((1.0 - 6.0 * d2 / denom) * 100.0)
     return out
 
@@ -1150,9 +1156,50 @@ def vstd(candles, period=10):
     return _std_series(v, period, ddof=0)
 
 
+def supertrend(candles, period=10, mult=3.0):
+    """Moomoo-style SuperTrend ATR trend-following overlay (line + bullish/bearish direction)."""
+    _validate_period(period)
+    if not finite(mult) or mult <= 0 or mult > 20:
+        raise ValueError("invalid_supertrend_mult")
+    _, h, l, c, _ = _extract_ohlcv(candles)
+    n = len(c)
+    atr_vals = atr(candles, period)["atr"]
+    upper_band = [None] * n
+    lower_band = [None] * n
+    st_line = [None] * n
+    direction = [None] * n
+    for i in range(n):
+        a = atr_vals[i]
+        if a is None:
+            continue
+        hl2 = (h[i] + l[i]) / 2.0
+        basic_up = hl2 + mult * a
+        basic_lo = hl2 - mult * a
+        if i == 0 or upper_band[i - 1] is None:
+            upper_band[i] = basic_up
+            lower_band[i] = basic_lo
+            direction[i] = 1 if c[i] >= hl2 else -1
+            st_line[i] = round4(lower_band[i] if direction[i] == 1 else upper_band[i])
+            continue
+        prev_up, prev_lo, prev_dir = upper_band[i - 1], lower_band[i - 1], direction[i - 1]
+        upper_band[i] = basic_up if (basic_up < prev_up or c[i - 1] > prev_up) else prev_up
+        lower_band[i] = basic_lo if (basic_lo > prev_lo or c[i - 1] < prev_lo) else prev_lo
+        if prev_dir == 1:
+            direction[i] = -1 if c[i] < lower_band[i] else 1
+        else:
+            direction[i] = 1 if c[i] > upper_band[i] else -1
+        st_line[i] = round4(lower_band[i] if direction[i] == 1 else upper_band[i])
+    return {
+        "supertrend": st_line,
+        "upper": [round4(x) if x is not None else None for x in upper_band],
+        "lower": [round4(x) if x is not None else None for x in lower_band],
+        "direction": direction,
+    }
+
+
 SUPPORTED_INDICATORS = (
     "SMA", "EMA", "WMA", "DEMA", "TEMA", "HMA", "VWMA", "BBI",
-    "BOLL", "BBIBOLL", "BBW", "KC", "DC", "ENE", "SAR", "IC", "ALLIGAT",
+    "BOLL", "BBIBOLL", "BBW", "KC", "DC", "ENE", "SAR", "SUPERTREND", "IC", "ALLIGAT",
     "VWAP", "TWAP", "NINE", "GMMA", "LSMA", "TSF", "CDP", "MIKE",
     "RSI", "MACD", "KDJ", "SLOWKD", "STOCHRSI", "SRSI", "CRSI", "RMI", "CCI", "WMSR", "DMI",
     "DMA", "CR", "ADTM", "DPO", "ARBR", "DDI", "PRICEOSC", "MI", "SRMI",
@@ -1180,6 +1227,7 @@ def compute_indicator(candles, indicator_type, params=None):
     if t == "DC": return donchian_channel(candles, int(params.get("period", 20)))
     if t == "ENE": return envelope(candles, int(params.get("period", 10)))
     if t == "SAR": return parabolic_sar(candles, float(params.get("step", 0.02)), float(params.get("maxStep", 0.2)))
+    if t == "SUPERTREND": return supertrend(candles, int(params.get("period", 10)), float(params.get("mult", 3.0)))
     if t == "IC": return ichimoku(candles, int(params.get("tenkan", 9)), int(params.get("kijun", 26)), int(params.get("senkouB", 52)))
     if t == "ALLIGAT": return alligator(candles)
     if t == "VWAP": return vwap(candles)

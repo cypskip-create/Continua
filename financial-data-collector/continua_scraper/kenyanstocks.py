@@ -105,14 +105,14 @@ def _extract_nuxt_structured(html, tab):
                 'volumeApproximate': False, 'valid': True,
                 'raw': [stamp, str(o), str(l), str(h), str(c), str(int(round(v)))],
             })
-        if observations:
+        if observations and tab in ('Historical Data', 'Summary'):
             tables.append({
                 'kind': 'publisher_ohlcv', 'tab': tab,
                 'columns': ['Date', 'Open', 'Low', 'High', 'Close', 'Volume'],
                 'observations': observations, 'adjustment': 'unknown', 'confidence': 0.85,
             })
     fin = detail.get('financial_analysis')
-    if isinstance(fin, list) and fin:
+    if isinstance(fin, list) and fin and tab in ('Financials', 'Summary'):
         valid_years = [f for f in fin if isinstance(f, dict) and isinstance(f.get('end_date'), str) and len(f['end_date']) >= 4]
         valid_years.sort(key=lambda x: str(x.get('end_date')), reverse=True)
         if valid_years:
@@ -132,7 +132,13 @@ def _extract_nuxt_structured(html, tab):
                     num = float(val) if isinstance(val, (int, float)) and math.isfinite(val) else None
                     if num is not None:
                         has_any = True
-                    cells.append({'raw': '' if num is None else str(num), 'value': num, 'unit': 'KES' if key != 'shares_issued' else None, 'approximate': False})
+                    unit = 'KES' if key != 'shares_issued' else None
+                    if num is None:
+                        raw_str = ''
+                    else:
+                        plain = f"{num:.6f}".rstrip('0').rstrip('.')
+                        raw_str = f"KES {plain}" if unit == 'KES' else plain
+                    cells.append({'raw': raw_str, 'value': num, 'unit': unit, 'approximate': False})
                 if has_any:
                     rows.append({'rowKind': 'item', 'group': 'Financial Analysis', 'label': label, 'cells': cells})
             if rows:
@@ -163,7 +169,7 @@ class KenyanStocksAdapter:
     claim_lanes=('Financials','Financials','Financials','Financials','Financials','Summary','Statistics','News','Corporate Actions','Historical Data','Holders','Files','PDF')
     def __init__(self,io,jobs,renderer,pdf,*,universe=()):
         self.io,self.jobs,self.renderer,self.pdf=io,jobs,renderer,pdf;self.id=io.source['id']
-        aliases={'DTB':'DTK','STANBIC':'SBIC','HFCB':'HFCK'}
+        aliases={'DTB':'DTK','STANBIC':'SBIC','HFCB':'HFCK','WTK':'WTKL','XPRS':'XPLC'}
         configured=(io.source.get('config') or {}).get('tickers',[])
         self.tickers=list(dict.fromkeys(aliases.get(t.upper(),t.upper()) for t in [*configured,*universe] if isinstance(t,str) and re.fullmatch(r'[A-Za-z0-9-]+',t)))
 

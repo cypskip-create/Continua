@@ -7,3 +7,4 @@ export const backtestRoutes = Router();
 // params), not a resource fetch — matches how /screener's more complex
 // filter shape is handled elsewhere in this API where relevant.
 backtestRoutes.post("/backtest", requireSubscriber, asyncHandler(backtestController.run));
+backtestRoutes.post("/backtest/visual", requireSubscriber, asyncHandler(backtestController.runVisual));

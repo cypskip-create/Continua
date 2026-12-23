@@ -152,9 +152,66 @@ class MoomooEngineTests(unittest.TestCase):
     def test_worker_dispatch_all_new_operations(self):
         candles = _sample_candles(45)
         self.assertEqual(len(worker.execute("moomoo_indicator", [candles, "BOLL", {"period": 20}])["upper"]), 45)
+        self.assertEqual(len(worker.execute("moomoo_indicator", [candles, "SUPERTREND", {"period": 10, "mult": 3.0}])["supertrend"]), 45)
         self.assertEqual(worker.execute("mylang_formula", [candles, "X:MA(C,5);"])["outputs"][0]["name"], "X")
         self.assertEqual(len(worker.execute("quant_signals", [candles])["signals"]), 26)
         self.assertIn("rating", worker.execute("technical_summary", [candles]))
+
+    def test_mylang_extended_builtins_and_equality(self):
+        candles = _sample_candles(60)
+        res = mylang.evaluate_mylang(candles, "R:RSI(C,14);BU:BOLL_UP(20,2);V:MA(VOLUME,5);COND:C>=MA(C,5) And R==R;B:BARSLAST(COND);EX:EXIST(COND,5);")
+        names = [o["name"] for o in res["outputs"]]
+        self.assertEqual(names, ["R", "BU", "V", "COND", "B", "EX"])
+        self.assertIsNotNone(res["outputs"][0]["latest"])
+        self.assertIsNotNone(res["outputs"][1]["latest"])
+
+    def test_cyq_support_resistance_and_order_tiers(self):
+        candles = _sample_candles(80)
+        chips = ccf.chip_distribution(candles, {"buckets": 30, "decayRate": 0.04})
+        self.assertTrue(chips["available"])
+        self.assertEqual(len(chips["buckets"]), 30)
+        self.assertIn("supportPrice", chips)
+        self.assertIn("resistancePrice", chips)
+        flow = ccf.capital_flow_analysis(candles)
+        self.assertEqual(len(flow["orderTiers"]), 4)
+        self.assertIn("cumulativeNetFlow", flow["daily"][-1])
+
+    def test_f10_bundle_respects_financial_sector_for_banks(self):
+        bank_periods = [
+            {"fiscalYear": 2022, "periodEnd": "2022-12-31", "currency": "KES", "revenue": 1000, "operatingIncome": 400, "profitBeforeTax": 380, "netIncome": 280, "totalAssets": 10000, "totalEquity": 1400, "operatingCashFlow": 300, "capex": 20, "totalDebt": 8500, "cash": 1200, "dividendsPaid": 90},
+            {"fiscalYear": 2023, "periodEnd": "2023-12-31", "currency": "KES", "revenue": 1150, "operatingIncome": 460, "profitBeforeTax": 440, "netIncome": 320, "totalAssets": 11000, "totalEquity": 1600, "operatingCashFlow": 350, "capex": 25, "totalDebt": 9200, "cash": 1350, "dividendsPaid": 110},
+            {"fiscalYear": 2024, "periodEnd": "2024-12-31", "currency": "KES", "revenue": 1300, "operatingIncome": 520, "profitBeforeTax": 500, "netIncome": 370, "totalAssets": 12000, "totalEquity": 1850, "operatingCashFlow": 410, "capex": 30, "totalDebt": 9900, "cash": 1500, "dividendsPaid": 130},
+        ]
+        bundle = worker.execute("f10_bundle", [bank_periods, [{"ratio": 5.5}, {"ratio": 6.2}, {"ratio": 5.8}], "Banking"])
+        self.assertEqual(bundle["moatHealth"]["sectorKind"], "financial")
+        self.assertEqual(bundle["moatHealth"]["financialHealth"], "Strong")
+        self.assertFalse(any("Elevated leverage" in b for b in bundle["moatHealth"]["bearsSay"]))
+
+    def test_market_signal_scanner_and_visual_strategy_builder(self):
+        c1 = _sample_candles(90)
+        c2 = _sample_candles(90)
+        scan = worker.execute("market_signal_scanner", [[{"symbol": "SCOM", "name": "Safaricom", "candles": c1}, {"symbol": "EQTY", "name": "Equity Group", "candles": c2}]])
+        self.assertEqual(scan["scanned"], 2)
+        self.assertEqual(len(scan["all"]), 2)
+        strat = worker.execute("visual_strategy", [c1, {
+            "name": "RSI + SMA Trend",
+            "entryLogic": "ALL",
+            "exitLogic": "ANY",
+            "entryConditions": [
+                {"left": {"field": "PRICE"}, "op": ">", "right": {"field": "SMA", "period": 10}},
+                {"left": {"field": "RSI", "period": 14}, "op": "<", "right": {"value": 75}},
+            ],
+            "exitConditions": [
+                {"left": {"field": "PRICE"}, "op": "<", "right": {"field": "SMA", "period": 10}},
+            ],
+            "stopLossPercent": 8,
+            "takeProfitPercent": 15,
+            "initialCapital": 100000,
+        }])
+        self.assertEqual(strat["barsEvaluated"], 90)
+        self.assertIn("sharpeRatio", strat)
+        self.assertIn("equityCurve", strat)
+        self.assertGreater(len(strat["equityCurve"]), 10)
 
 
 if __name__ == "__main__":

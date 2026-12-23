@@ -34,7 +34,9 @@ export async function loadTechnicalBars(exchange, symbol, from, to) {
     const rawTo = toIsoDate(to, 0);
     const toDate = rawTo > today ? today : rawTo;
     const rawFrom = toIsoDate(from, -365);
-    const fromDate = rawFrom > toDate ? toIsoDate(toDate, -365) : rawFrom;
+    const fromDate = rawFrom > toDate
+        ? new Date(Date.parse(`${toDate}T00:00:00.000Z`) - 365 * 86_400_000).toISOString().slice(0, 10)
+        : rawFrom;
 
     let closes = [];
     try {

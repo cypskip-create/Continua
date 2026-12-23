@@ -101,6 +101,13 @@ export function MoomooChipCapitalDesk({
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
               Computing session capital inflows and outflows…
             </div>
+          ) : flowQuery.isError ? (
+            <div className="flex items-center justify-between gap-2 py-2 text-xs text-muted-foreground">
+              <span>Unable to load capital flow for {symbol} right now.</span>
+              <button type="button" onClick={() => flowQuery.refetch()} className="text-primary font-semibold hover:underline">
+                Retry
+              </button>
+            </div>
           ) : !flow?.available ? (
             <p className="py-2 text-xs text-muted-foreground">
               Money flow requires recorded daily trading volume for {symbol}.
@@ -158,6 +165,40 @@ export function MoomooChipCapitalDesk({
                 </div>
               )}
 
+              {/* Moomoo 4-Tier Order-Size Capital Flow Breakdown */}
+              {flow.orderTiers && flow.orderTiers.length > 0 && (
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-foreground">Order-Size Capital Breakdown (20D)</p>
+                    <span className="text-[0.625rem] text-muted-foreground">Inflow vs Outflow by Size Tier</span>
+                  </div>
+                  <div className="space-y-2">
+                    {flow.orderTiers.map((tier) => {
+                      const tot = tier.inflow + tier.outflow;
+                      const inPct = tot > 0 ? (tier.inflow / tot) * 100 : 50;
+                      const pos = tier.netFlow >= 0;
+                      return (
+                        <div key={tier.tier} className="space-y-1">
+                          <div className="flex items-center justify-between text-[0.6875rem] tabular-nums">
+                            <span className="font-medium text-foreground">{tier.label}</span>
+                            <span className={`font-semibold ${pos ? "text-bull" : "text-bear"}`}>
+                              {pos ? "+" : ""}{compactMoney(tier.netFlow, currency)}
+                            </span>
+                          </div>
+                          <div className="flex h-2 w-full overflow-hidden rounded-full bg-bear/35">
+                            <div className="bg-bull transition-all" style={{ width: `${Math.max(2, Math.min(98, inPct))}%` }} />
+                          </div>
+                          <div className="flex justify-between text-[0.625rem] text-muted-foreground tabular-nums">
+                            <span>In: {compactMoney(tier.inflow, currency)} ({inPct.toFixed(0)}%)</span>
+                            <span>Out: {compactMoney(tier.outflow, currency)} ({(100 - inPct).toFixed(0)}%)</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {dailyFlow.length >= 2 && (
                 <div>
                   <p className="mb-2 text-xs font-medium text-muted-foreground">
@@ -195,7 +236,7 @@ export function MoomooChipCapitalDesk({
                           {dailyFlow.map((entry, idx) => (
                             <Cell
                               key={`${entry.date}-${idx}`}
-                              fill={entry.netFlow >= 0 ? "#00A870" : "#E02D48"}
+                              fill={entry.netFlow >= 0 ? "#00A357" : "#E02D48"}
                             />
                           ))}
                         </Bar>
@@ -224,9 +265,21 @@ export function MoomooChipCapitalDesk({
               </h3>
             </div>
             {chips?.available && chips.currentPrice != null && (
-              <span className="text-xs font-semibold tabular-nums text-muted-foreground">
-                Last {currency} {chips.currentPrice.toFixed(2)}
-              </span>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
+                {chips.supportPrice != null && (
+                  <span className="rounded-full bg-bull/12 px-2 py-0.5 text-[0.6875rem] text-bull">
+                    Support {currency} {chips.supportPrice.toFixed(2)}
+                  </span>
+                )}
+                {chips.resistancePrice != null && (
+                  <span className="rounded-full bg-bear/12 px-2 py-0.5 text-[0.6875rem] text-bear">
+                    Resistance {currency} {chips.resistancePrice.toFixed(2)}
+                  </span>
+                )}
+                <span className="text-muted-foreground">
+                  Last {currency} {chips.currentPrice.toFixed(2)}
+                </span>
+              </div>
             )}
           </div>
 
@@ -234,6 +287,13 @@ export function MoomooChipCapitalDesk({
             <div className="flex items-center gap-2 py-5 text-xs text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
               Estimating historical cost distribution…
+            </div>
+          ) : chipsQuery.isError ? (
+            <div className="flex items-center justify-between gap-2 py-2 text-xs text-muted-foreground">
+              <span>Unable to load cost distribution for {symbol} right now.</span>
+              <button type="button" onClick={() => chipsQuery.refetch()} className="text-primary font-semibold hover:underline">
+                Retry
+              </button>
             </div>
           ) : !chips?.available ? (
             <p className="py-2 text-xs text-muted-foreground">

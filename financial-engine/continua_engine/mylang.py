@@ -24,7 +24,7 @@ STYLE_TOKENS = {
 TOKEN_RE = re.compile(
     r"\s*(?:"
     r"(?P<NUMBER>\d+(?:\.\d+)?)"
-    r"|(?P<OP>:=|<=|>=|<>|!=|&&|\|\||[+\-*/<>=(),;:])"
+    r"|(?P<OP>:=|==|<=|>=|<>|!=|&&|\|\||[+\-*/<>=(),;:])"
     r"|(?P<IDENT>[A-Za-z_][A-Za-z0-9_]*)"
     r")"
 )
@@ -126,7 +126,7 @@ class _Parser:
     def _parse_or(self):
         self._enter()
         left = self._parse_and()
-        while self.peek()[1] in ("||", "OR", "or"):
+        while self.peek()[1] is not None and (self.peek()[1] == "||" or self.peek()[1].upper() == "OR"):
             self.consume()
             right = self._parse_and()
             left = self._binop(left, right, lambda a, b: 1.0 if (a != 0 or b != 0) else 0.0)
@@ -136,7 +136,7 @@ class _Parser:
     def _parse_and(self):
         self._enter()
         left = self._parse_cmp()
-        while self.peek()[1] in ("&&", "AND", "and"):
+        while self.peek()[1] is not None and (self.peek()[1] == "&&" or self.peek()[1].upper() == "AND"):
             self.consume()
             right = self._parse_cmp()
             left = self._binop(left, right, lambda a, b: 1.0 if (a != 0 and b != 0) else 0.0)
@@ -146,14 +146,14 @@ class _Parser:
     def _parse_cmp(self):
         self._enter()
         left = self._parse_add()
-        while self.peek()[1] in ("<", ">", "<=", ">=", "=", "!=", "<>"):
+        while self.peek()[1] in ("<", ">", "<=", ">=", "=", "==", "!=", "<>"):
             op = self.consume()[1]
             right = self._parse_add()
             if op == "<": left = self._binop(left, right, lambda a, b: 1.0 if a < b else 0.0)
             elif op == ">": left = self._binop(left, right, lambda a, b: 1.0 if a > b else 0.0)
             elif op == "<=": left = self._binop(left, right, lambda a, b: 1.0 if a <= b else 0.0)
             elif op == ">=": left = self._binop(left, right, lambda a, b: 1.0 if a >= b else 0.0)
-            elif op == "=": left = self._binop(left, right, lambda a, b: 1.0 if a == b else 0.0)
+            elif op in ("=", "=="): left = self._binop(left, right, lambda a, b: 1.0 if a == b else 0.0)
             else: left = self._binop(left, right, lambda a, b: 1.0 if a != b else 0.0)
         self._exit()
         return left
@@ -280,9 +280,60 @@ class _Parser:
                 win = s[i - p + 1 : i + 1]
                 if any(x is None for x in win):
                     continue
-                idx = max(range(p), key=lambda k: win[k]) if name == "HHVBARS" else min(range(p), key=lambda k: win[k])
+                idx = max(range(p), key=lambda k: (win[k], k)) if name == "HHVBARS" else min(range(p), key=lambda k: (win[k], -k))
                 out[i] = float(p - 1 - idx)
             return out
+        if name == "BARSLAST" and len(args) == 1:
+            s = _to_series(args[0], n)
+            out = [None] * n
+            last_hit = None
+            for i in range(n):
+                if s[i] is not None and s[i] != 0:
+                    last_hit = i
+                if last_hit is not None:
+                    out[i] = float(i - last_hit)
+            return out
+        if name in ("EXIST", "EVERY") and len(args) == 2:
+            s = _to_series(args[0], n)
+            p = self._int_arg(args[1])
+            out = [None] * n
+            for i in range(p - 1, n):
+                win = s[i - p + 1 : i + 1]
+                if any(x is None for x in win):
+                    continue
+                ok = any(x != 0 for x in win) if name == "EXIST" else all(x != 0 for x in win)
+                out[i] = 1.0 if ok else 0.0
+            return out
+        if name == "RSI" and len(args) == 2:
+            s = _to_series(args[0], n)
+            p = self._int_arg(args[1])
+            gains = [None] * n
+            losses = [None] * n
+            for i in range(1, n):
+                if s[i] is not None and s[i - 1] is not None:
+                    d = s[i] - s[i - 1]
+                    gains[i] = max(d, 0.0)
+                    losses[i] = max(-d, 0.0)
+            ag = _sma_series(gains, p)
+            al = _sma_series(losses, p)
+            out = [None] * n
+            for i in range(n):
+                if ag[i] is None or al[i] is None:
+                    continue
+                if al[i] == 0:
+                    out[i] = 100.0 if ag[i] > 0 else 50.0
+                else:
+                    rs = ag[i] / al[i]
+                    out[i] = round4(100.0 - 100.0 / (1.0 + rs))
+            return out
+        if name in ("BOLL_UP", "BOLL_LO") and len(args) == 2:
+            p = self._int_arg(args[0])
+            k = float(args[1]) if not isinstance(args[1], list) else float(next((x for x in args[1] if x is not None), 2.0))
+            close_s = self.env["CLOSE"]
+            mid = _sma_series(close_s, p)
+            sd = _std_series(close_s, p, ddof=0)
+            sign = 1.0 if name == "BOLL_UP" else -1.0
+            return [round4(m + sign * k * s) if m is not None and s is not None else None for m, s in zip(mid, sd)]
         if name == "SUM" and len(args) == 2:
             s = _to_series(args[0], n)
             p = self._int_arg(args[1])
@@ -371,7 +422,7 @@ def evaluate_mylang(candles, formula, params=None):
         "HIGH": h, "H": h,
         "LOW": l, "L": l,
         "CLOSE": c, "C": c,
-        "VOL": v, "V": v, "VOLA": v,
+        "VOL": v, "V": v, "VOLA": v, "VOLUME": v,
         "AMOUNT": amt,
     }
     if isinstance(params, dict):

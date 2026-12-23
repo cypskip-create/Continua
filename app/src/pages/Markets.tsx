@@ -194,8 +194,8 @@ export default function Markets() {
   const { dividends, isLoading: divLoading } = useUpcomingDividends("NSE", 200);
   const needsIntelligence = (!section && tab === 'Overview') || ['heatmap','monitor'].includes(section ?? '');
   const needsRecords = (!section && tab === 'Overview') || ['Bonds','Derivatives','USP'].includes(tab) || ['ipos','economic','macro'].includes(section ?? '');
-  const needsEarnings = ['earnings','earnings-beat'].includes(section ?? '');
-  const needsRatios = section === 'dividends';
+  const needsEarnings = (!section && tab === 'Overview') || ['earnings','earnings-beat'].includes(section ?? '');
+  const needsRatios = (!section && tab === 'Overview') || section === 'dividends';
   const intelligence = useQuery({
     queryKey: ["continua", "market-intelligence"],
     queryFn: marketResearchApi.intelligence,
@@ -1151,43 +1151,6 @@ export default function Markets() {
                     ))}
                 {
                   <>
-                    <section className="market-section">
-                      <h2 className="mb-2">Market breadth</h2>
-                      <div className="market-breadth">
-                        {marketSnapshot?.distribution.map((d, i) => (
-                          <div key={d.label}>
-                            <strong><RollingNumber value={d.count} /></strong>
-                            <div
-                              style={{
-                                height: Math.max(
-                                  2,
-                                  (d.count /
-                                    (Math.max(
-                                      ...marketSnapshot!.distribution.map(
-                                        (d) => d.count,
-                                      ),
-                                    ) || 1)) *
-                                    110,
-                                ),
-                                background:
-                                  i < 4
-                                    ? "hsl(var(--bear))"
-                                    : i === 4
-                                      ? "hsl(var(--muted-foreground))"
-                                      : "hsl(var(--bull))",
-                              }}
-                            />
-                            <small>{d.label}</small>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="market-note">
-                        {marketSnapshot ? `${marketSnapshot.coverage} covered issuers · ${marketSnapshot.advancing} advancing · ${marketSnapshot.declining} declining` : intelligence.isPending ? 'Loading the latest market snapshot…' : 'Market snapshot is temporarily unavailable. Quotes remain available above.'}
-                      </p>
-                      <p className="market-note">
-                        {marketSnapshot?.methodology}
-                      </p>
-                    </section>
                     <section className="market-section">
                       <h2>Kenyan sectors</h2>
                       {marketSnapshot?.sectors.map((s) => (

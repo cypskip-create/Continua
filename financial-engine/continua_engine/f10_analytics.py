@@ -142,11 +142,12 @@ def valuation_bands(points):
     }
 
 
-def moat_and_health_summary(periods, *, sector_kind="general"):
+def moat_and_health_summary(periods, sector_kind="general"):
     """Clean-room evidence-gated Economic Moat, Financial Health, Capital Allocation,
     and Uncertainty assessment (inspired by Moomoo morningstar_rating_svr).
     Withholds verdicts when recorded history is sparse — never fabricates ratings.
     """
+    sector_kind = "financial" if str(sector_kind or "").strip().lower() in ("financial", "banking", "bank", "insurance", "financial services") else "general"
     dupont = dupont_analysis(periods)
     eff = operational_efficiency(periods)
     roes = [d["roePercent"] for d in dupont if finite(d.get("roePercent"))]
@@ -279,4 +280,16 @@ def moat_and_health_summary(periods, *, sector_kind="general"):
         "dupont": dupont,
         "efficiency": eff,
         "basis": "Derived strictly from recorded annual statements; ratings require multi-year filing coverage and are withheld when history is incomplete.",
+    }
+
+
+def f10_bundle(periods, prices=None, sector_kind="general"):
+    """Single-subprocess F10 bundle combining DuPont, efficiency, 5Y valuation bands, and sector-aware moat/health."""
+    moat = moat_and_health_summary(periods, sector_kind=sector_kind)
+    bands = valuation_bands(prices or [])
+    return {
+        "dupont": moat["dupont"],
+        "efficiency": moat["efficiency"],
+        "valuationBands": bands,
+        "moatHealth": moat,
     }

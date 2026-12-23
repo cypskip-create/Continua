@@ -404,20 +404,26 @@ export default function StockCompare() {
                     KES <RollingNumber value={stock.price == null ? "—" : stock.price.toFixed(2)} />
                   </div>
                   <div
-                    className={`text-[0.6875rem] flex items-center gap-0.5 tabular ${stock.change >= 0 ? "text-bull" : "text-bear"}`}
+                    className={`text-[0.6875rem] flex items-center gap-0.5 tabular ${
+                      stock.change == null || stock.change === 0
+                        ? "text-muted-foreground"
+                        : stock.change > 0
+                          ? "text-bull"
+                          : "text-bear"
+                    }`}
                   >
-                    {stock.change >= 0 ? (
+                    {stock.change != null && stock.change > 0 ? (
                       <TrendingUp className="h-3 w-3" />
-                    ) : (
+                    ) : stock.change != null && stock.change < 0 ? (
                       <TrendingDown className="h-3 w-3" />
-                    )}
+                    ) : null}
                     <RollingNumber value={stock.change == null
                       ? "—"
                       : `${stock.change > 0 ? "+" : ""}${stock.change.toFixed(2)}%`} />
                   </div>
                   <div className="mt-2">
                     <SparklineChart
-                      isPositive={stock.change >= 0}
+                      isPositive={(stock.change ?? 0) >= 0}
                       width={130}
                       height={26}
                       data={getSparkline(stock.symbol)}

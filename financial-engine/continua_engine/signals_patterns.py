@@ -308,7 +308,16 @@ def technical_summary(candles):
     kdj_r = mi.kdj(candles, 9, 3, 3)
     if kdj_r["k"][-1] is not None and kdj_r["d"][-1] is not None:
         kv, dv = kdj_r["k"][-1], kdj_r["d"][-1]
-        act = "buy" if kv < 20 or kv > dv else "sell" if kv > 80 or kv < dv else "neutral"
+        if kv > 80:
+            act = "sell"
+        elif kv < 20:
+            act = "buy"
+        elif kv > dv:
+            act = "buy"
+        elif kv < dv:
+            act = "sell"
+        else:
+            act = "neutral"
         osc_votes.append({"name": "KDJ(9,3,3)", "value": kv, "action": act})
     cci14 = mi.cci(candles, 14)[-1]
     if cci14 is not None:
@@ -354,4 +363,60 @@ def technical_summary(candles):
         "oscillators": tally(osc_votes),
         "signals": detect_quant_signals(candles),
         "patterns": detect_chart_patterns(candles),
+    }
+
+
+def scan_market_signals(universe_candles):
+    """Moomoo-style Market-Wide Signal & Pattern Scanner across NSE symbols.
+    Accepts a dict mapping symbol -> list of OHLCV candles (or list of {symbol, name, candles}).
+    """
+    entries = []
+    if isinstance(universe_candles, dict):
+        items = [{"symbol": sym, "candles": bars} for sym, bars in universe_candles.items()]
+    elif isinstance(universe_candles, list):
+        items = universe_candles
+    else:
+        raise ValueError("invalid_scanner_input")
+
+    for item in items[:120]:
+        sym = str(item.get("symbol") or "").strip().upper()
+        bars = item.get("candles") or []
+        if not sym or len(bars) < 20:
+            continue
+        try:
+            summary = technical_summary(bars)
+        except Exception:
+            continue
+        if not summary:
+            continue
+        sig_obj = summary.get("signals") or {}
+        raw_sigs = sig_obj.get("active") if isinstance(sig_obj.get("active"), list) else (list(sig_obj.get("signals").values()) if isinstance(sig_obj.get("signals"), dict) else [])
+        sigs = [s for s in raw_sigs if isinstance(s, dict) and s.get("active", True)]
+        pats = [p for p in ((summary.get("patterns") or {}).get("patterns") or []) if isinstance(p, dict)]
+        bullish_sigs = [s for s in sigs if s.get("bias") == "bullish"]
+        bearish_sigs = [s for s in sigs if s.get("bias") == "bearish"]
+        entries.append({
+            "symbol": sym,
+            "name": item.get("name") or sym,
+            "close": summary["close"],
+            "timestamp": summary["timestamp"],
+            "rating": summary["rating"],
+            "score": summary["score"],
+            "buyCount": summary["counts"]["buy"],
+            "sellCount": summary["counts"]["sell"],
+            "bullishSignals": bullish_sigs,
+            "bearishSignals": bearish_sigs,
+            "patterns": pats[:4],
+            "signalCount": len(sigs),
+            "patternCount": len(pats),
+        })
+
+    entries.sort(key=lambda x: (abs(x["score"]), x["signalCount"] + x["patternCount"]), reverse=True)
+    return {
+        "scanned": len(entries),
+        "strongBuy": [e for e in entries if e["rating"] == "Strong Buy"][:12],
+        "strongSell": [e for e in entries if e["rating"] == "Strong Sell"][:12],
+        "activeSignals": [e for e in entries if e["signalCount"] > 0][:30],
+        "activePatterns": [e for e in entries if e["patternCount"] > 0][:30],
+        "all": entries,
     }

@@ -20,13 +20,13 @@ export interface IndicatorPoint {
  *  like Moomoo, it's its own compact panel that can be shown alongside an
  *  oscillator, not exclusive with it. */
 export interface IndicatorSettings {
-  overlays: { ma: boolean; ema: boolean; boll: boolean; sar: boolean };
+  overlays: { ma: boolean; ema: boolean; boll: boolean; sar: boolean; vwap: boolean; supertrend: boolean };
   volume: boolean;
   subPanel: "none" | "macd" | "rsi" | "kdj" | "wr" | "cci";
 }
 
 export const DEFAULT_INDICATOR_SETTINGS: IndicatorSettings = {
-  overlays: { ma: false, ema: false, boll: false, sar: false },
+  overlays: { ma: false, ema: false, boll: false, sar: false, vwap: false, supertrend: false },
   // On by default, Moomoo-style — every other overlay/oscillator is opt-in,
   // but the volume strip is something people expect to just be there.
   volume: true,
@@ -36,7 +36,16 @@ export const DEFAULT_INDICATOR_SETTINGS: IndicatorSettings = {
 export const ALL_INDICATORS_OFF: IndicatorSettings = DEFAULT_INDICATOR_SETTINGS;
 
 export function anyIndicatorsOn(settings: IndicatorSettings): boolean {
-  return settings.overlays.ma || settings.overlays.ema || settings.overlays.boll || settings.overlays.sar || settings.volume || settings.subPanel !== "none";
+  return (
+    settings.overlays.ma ||
+    settings.overlays.ema ||
+    settings.overlays.boll ||
+    settings.overlays.sar ||
+    settings.overlays.vwap ||
+    settings.overlays.supertrend ||
+    settings.volume ||
+    settings.subPanel !== "none"
+  );
 }
 
 /** Indicator choices are a chart preference, not a per-stock one — Moomoo and every
@@ -277,6 +286,85 @@ export function cci(data: IndicatorPoint[], period = 20): (number | null)[] {
     const mean = slice.reduce((s, v) => s + v, 0) / period;
     const meanDeviation = slice.reduce((s, v) => s + Math.abs(v - mean), 0) / period;
     out[i] = meanDeviation === 0 ? 0 : +((typical[i] - mean) / (0.015 * meanDeviation)).toFixed(2);
+  }
+  return out;
+}
+
+/** Volume-Weighted Average Price across the visible chart window. */
+export function vwap(data: IndicatorPoint[]): (number | null)[] {
+  const out: (number | null)[] = new Array(data.length).fill(null);
+  let cumPV = 0;
+  let cumVol = 0;
+  for (let i = 0; i < data.length; i++) {
+    const vol = data[i].volume ?? 0;
+    if (vol > 0) {
+      const typical = (highOf(data[i]) + lowOf(data[i]) + closeOf(data[i])) / 3;
+      cumPV += typical * vol;
+      cumVol += vol;
+    }
+    out[i] = cumVol > 0 ? +(cumPV / cumVol).toFixed(4) : null;
+  }
+  return out;
+}
+
+/** SuperTrend — ATR-based dynamic trailing support/resistance line. */
+export function superTrend(data: IndicatorPoint[], period = 10, mult = 3): (number | null)[] {
+  const n = data.length;
+  const out: (number | null)[] = new Array(n).fill(null);
+  if (n < period + 1) return out;
+
+  const tr: number[] = new Array(n).fill(0);
+  tr[0] = highOf(data[0]) - lowOf(data[0]);
+  for (let i = 1; i < n; i++) {
+    const h = highOf(data[i]);
+    const l = lowOf(data[i]);
+    const prevC = closeOf(data[i - 1]);
+    tr[i] = Math.max(h - l, Math.abs(h - prevC), Math.abs(l - prevC));
+  }
+
+  const atrVals: (number | null)[] = new Array(n).fill(null);
+  let seed = 0;
+  for (let i = 0; i < period; i++) seed += tr[i];
+  let prevAtr = seed / period;
+  atrVals[period - 1] = prevAtr;
+  for (let i = period; i < n; i++) {
+    prevAtr = (prevAtr * (period - 1) + tr[i]) / period;
+    atrVals[i] = prevAtr;
+  }
+
+  const finalUpper: (number | null)[] = new Array(n).fill(null);
+  const finalLower: (number | null)[] = new Array(n).fill(null);
+  let dir = 1;
+
+  for (let i = period - 1; i < n; i++) {
+    const a = atrVals[i];
+    if (a == null) continue;
+    const hl2 = (highOf(data[i]) + lowOf(data[i])) / 2;
+    const basicUpper = hl2 + mult * a;
+    const basicLower = hl2 - mult * a;
+
+    if (i === period - 1) {
+      finalUpper[i] = basicUpper;
+      finalLower[i] = basicLower;
+      dir = closeOf(data[i]) >= basicUpper ? 1 : -1;
+      out[i] = +(dir === 1 ? basicLower : basicUpper).toFixed(4);
+      continue;
+    }
+
+    const prevUpper = finalUpper[i - 1] ?? basicUpper;
+    const prevLower = finalLower[i - 1] ?? basicLower;
+    const prevClose = closeOf(data[i - 1]);
+    const c = closeOf(data[i]);
+
+    const fu = basicUpper < prevUpper || prevClose > prevUpper ? basicUpper : prevUpper;
+    const fl = basicLower > prevLower || prevClose < prevLower ? basicLower : prevLower;
+    finalUpper[i] = fu;
+    finalLower[i] = fl;
+
+    if (dir === -1 && c > fu) dir = 1;
+    else if (dir === 1 && c < fl) dir = -1;
+
+    out[i] = +(dir === 1 ? fl : fu).toFixed(4);
   }
   return out;
 }

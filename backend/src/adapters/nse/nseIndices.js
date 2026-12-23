@@ -1,5 +1,5 @@
 import { query } from '../../storage/db.js';
-const names = { NASI: 'NSE All-Share Index', NSE20: 'NSE 20 Share Index', NSE25: 'NSE 25 Share Index' };
+const names = { NASI: 'NSE All-Share Index', NSE20: 'NSE 20 Share Index', NSE25: 'NSE 25 Share Index', NSE10: 'NSE 10 Share Index' };
 export function normalizeNseIndices(rows, now = Date.now()) {
     if (!Array.isArray(rows))
         return [];

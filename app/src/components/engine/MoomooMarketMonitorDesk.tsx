@@ -10,7 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { continuaFetch } from "@/api/client";
-import { fetchScreenerPresets } from "@/api/moomooEngine";
+import { fetchScreenerPresets, fetchMarketScanner } from "@/api/moomooEngine";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 
 interface AnomalySignal {
@@ -85,7 +85,11 @@ export function MoomooMarketMonitorDesk({
   exchange?: string;
   onSelectSymbol: (sym: string) => void;
 }) {
-  const [selectedPreset, setSelectedPreset] = useState<string>("value_gems");
+  const initialPreset = typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).get("preset") || "value_gems"
+    : "value_gems";
+  const [selectedPreset, setSelectedPreset] = useState<string>(initialPreset);
+  const [scannerTab, setScannerTab] = useState<"strongBuy" | "strongSell" | "activeSignals" | "activePatterns">("activeSignals");
 
   const intelQuery = useQuery({
     queryKey: ["continua", "moomoo-market-monitor", exchange],
@@ -94,6 +98,13 @@ export function MoomooMarketMonitorDesk({
         params: { exchange },
       }),
     staleTime: 60_000,
+    retry: 1,
+  });
+
+  const scannerQuery = useQuery({
+    queryKey: ["continua", "moomoo-market-scanner", exchange],
+    queryFn: () => fetchMarketScanner(exchange),
+    staleTime: 180_000,
     retry: 1,
   });
 
@@ -121,6 +132,7 @@ export function MoomooMarketMonitorDesk({
   const totalBreadth = advancing + declining + unchanged;
   const anomalies = intel?.anomalies ?? [];
   const screenerRows = Array.isArray(screenerQuery.data) ? screenerQuery.data : [];
+  const scannerRows = scannerQuery.data?.[scannerTab] ?? [];
 
   return (
     <div className="divide-y divide-border/50">
@@ -299,8 +311,8 @@ export function MoomooMarketMonitorDesk({
                         {chg != null ? `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%` : "—"}
                       </td>
                       <td className="px-2 py-2 text-right">{pe != null ? pe.toFixed(1) : "—"}</td>
-                      <td className="px-2 py-2 text-right">{roe != null ? `${roe.toFixed(1)}%` : "—"}</td>
-                      <td className="px-2 py-2 text-right">{div != null ? `${div.toFixed(1)}%` : "—"}</td>
+                      <td className="px-2 py-2 text-right">{roe != null ? `${(Math.abs(roe) <= 2 ? roe * 100 : roe).toFixed(1)}%` : "—"}</td>
+                      <td className="px-2 py-2 text-right">{div != null ? `${(Math.abs(div) <= 2 ? div * 100 : div).toFixed(1)}%` : "—"}</td>
                       <td className="py-2 pl-2 text-right font-bold">
                         {score != null ? score.toFixed(0) : "—"}
                       </td>
@@ -310,9 +322,127 @@ export function MoomooMarketMonitorDesk({
               </tbody>
             </table>
           </div>
+        ) : screenerQuery.isError ? (
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>Unable to run preset screen right now.</span>
+            <button type="button" onClick={() => screenerQuery.refetch()} className="text-primary font-semibold hover:underline">
+              Retry
+            </button>
+          </div>
         ) : (
           <p className="text-xs text-muted-foreground">
             No {exchange} stocks currently match this strict preset filter. Try another preset above.
+          </p>
+        )}
+      </section>
+
+      {/* Live NSE Technical Signal & Pattern Scanner */}
+      <section className="space-y-3 py-4" aria-label="NSE Technical Signal Scanner">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
+              Exchange-Wide Signal &amp; Pattern Scanner
+            </p>
+            <h3 className="flex items-center gap-2 text-base font-bold tracking-tight">
+              <Activity className="h-4 w-4 text-primary" />
+              Live {exchange} Quant Signals &amp; Chart Patterns
+            </h3>
+          </div>
+          {scannerQuery.data && (
+            <span className="text-[0.6875rem] text-muted-foreground tabular-nums">
+              {scannerQuery.data.scanned} equities scanned
+            </span>
+          )}
+        </div>
+
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-hide">
+          {([
+            ["activeSignals", "Active Signals"],
+            ["strongBuy", "Strong Buy"],
+            ["strongSell", "Strong Sell"],
+            ["activePatterns", "Chart Patterns"],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setScannerTab(key)}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                scannerTab === key
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {scannerQuery.isLoading ? (
+          <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            Scanning {exchange} daily bars for 26 quant signals and candlestick patterns…
+          </div>
+        ) : scannerQuery.isError ? (
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>Unable to run market-wide signal scanner right now.</span>
+            <button type="button" onClick={() => scannerQuery.refetch()} className="text-primary font-semibold hover:underline">
+              Retry
+            </button>
+          </div>
+        ) : scannerRows.length > 0 ? (
+          <div className="divide-y divide-border/40 border-t border-border/50">
+            {scannerRows.slice(0, 12).map((item) => {
+              const bull = item.rating.includes("Buy");
+              const bear = item.rating.includes("Sell");
+              const badges = [
+                ...item.bullishSignals.slice(0, 2).map((s) => ({ text: s.label, tone: "bull" as const })),
+                ...item.bearishSignals.slice(0, 2).map((s) => ({ text: s.label, tone: "bear" as const })),
+                ...item.patterns.slice(0, 2).map((p) => ({ text: String(p.label ?? p.id ?? "Pattern"), tone: "primary" as const })),
+              ].slice(0, 3);
+              return (
+                <button
+                  key={item.symbol}
+                  type="button"
+                  onClick={() => onSelectSymbol(item.symbol)}
+                  className="flex w-full items-center justify-between gap-3 py-2.5 text-left hover:bg-muted/25"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-primary">{item.symbol}</span>
+                      <span className="text-xs text-muted-foreground truncate">{item.name}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {badges.map((b, i) => (
+                        <span
+                          key={i}
+                          className={`rounded-full px-2 py-0.5 text-[0.625rem] font-medium ${
+                            b.tone === "bull"
+                              ? "bg-bull/12 text-bull"
+                              : b.tone === "bear"
+                                ? "bg-bear/12 text-bear"
+                                : "bg-primary/12 text-primary"
+                          }`}
+                        >
+                          {b.text}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <p className={`text-xs font-bold ${bull ? "text-bull" : bear ? "text-bear" : "text-muted-foreground"}`}>
+                      {item.rating}
+                    </p>
+                    <p className="text-[0.6875rem] text-muted-foreground">
+                      {item.close.toFixed(2)} · B{item.buyCount}/S{item.sellCount}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            No {exchange} stocks match this signal bucket on the latest daily session.
           </p>
         )}
       </section>
