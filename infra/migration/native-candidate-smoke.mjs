@@ -8,7 +8,7 @@ dotenv.config({path:fileURLToPath(new URL('../../backend/.env.local',import.meta
 const connection=process.env.DATABASE_URL;
 if(!connection)throw new Error('Owned database connection unavailable');
 const url=new URL(connection);
-if(!url.username.includes('jjsetogmnumoudrovpzn')&&!url.hostname.includes('jjsetogmnumoudrovpzn'))throw new Error('Owned database connection unavailable');
+if(!url.username.includes('jjsetogmnumoudrovpzn')&&(url.hostname !== "db.jjsetogmnumoudrovpzn.supabase.co" && !url.hostname.endsWith(".pooler.supabase.com")))throw new Error('Owned database connection unavailable');
 const binary=fileURLToPath(new URL('../../.qa-artifacts/continua-native.exe',import.meta.url));
 const child=spawn(binary,[],{windowsHide:true,stdio:['ignore','ignore','ignore'],env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,WINDIR:process.env.WINDIR,
  DATABASE_URL:connection,DEV_API_KEY:'fixture-loopback-candidate-only',NODE_ENV:'development'}});

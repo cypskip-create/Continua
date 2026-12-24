@@ -57,16 +57,34 @@ def clean(value, limit=500):
     return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', value)[:limit] if isinstance(value, str) else ''
 
 
+def _extract_column_year(raw_col, current_year):
+    text = re.sub(r'^FY\s*', '', str(raw_col or '').strip(), flags=re.I)
+    if re.fullmatch(r'20\d{2}', text):
+        yr = int(text)
+        if 2000 <= yr <= current_year:
+            return yr
+    return None
+
+
 def table_view(table, current_year):
-    """Preserve all labels/raw cells. Chart only unambiguous year/value pairs."""
+    """Preserve all labels/raw cells. Chart unambiguous year/value pairs per valid year column."""
     columns = table.get('columns')
     if not isinstance(columns, list):
         header = table.get('headerLine') or ''
         columns = [c.strip() for c in header.split('|')] if '|' in header else []
     columns = [clean(c, 100) for c in columns[:25]]
     rows, charts = [], []
-    years = columns[1:]
-    dated = bool(years) and all(re.fullmatch(r'20\d{2}', y) and 2015 <= int(y) <= current_year for y in years) and len(set(years)) == len(years)
+    col_headers = columns[1:]
+    year_positions = []
+    seen_years = set()
+    for idx, col in enumerate(col_headers):
+        yr = _extract_column_year(col, current_year)
+        if yr is not None:
+            if yr in seen_years:
+                year_positions = []
+                break
+            seen_years.add(yr)
+            year_positions.append((idx, yr))
     source_rows = table.get('rows') or []
     if not isinstance(source_rows, list) or len(source_rows) > MAX_ROWS:
         raise ValueError('Table row budget exceeded')
@@ -81,11 +99,14 @@ def table_view(table, current_year):
         parsed = [number(c) for c in raw]
         kind = row.get('rowKind') if row.get('rowKind') in ('group', 'total', 'item') else 'item'
         rows.append({'label': label, 'rowKind': kind, 'values': raw, 'numbers': parsed})
-        if dated and kind != 'group' and len(raw) == len(years) and any(p is not None for p in parsed):
-            units = {p['unit'] for p in parsed if p is not None}
+        if year_positions and kind != 'group' and len(raw) == len(col_headers):
+            selected = [(yr, parsed[idx], raw[idx]) for idx, yr in year_positions]
+            if not any(p is not None for _, p, _ in selected):
+                continue
+            units = {p['unit'] for _, p, _ in selected if p is not None}
             if len(units) != 1:
                 continue
-            points = sorted([{'year': int(y), **(p or {'value': None, 'raw': r, 'approximate': False})} for y, p, r in zip(years, parsed, raw)], key=lambda p: p['year'])
+            points = sorted([{'year': yr, **(p or {'value': None, 'raw': r, 'approximate': False})} for yr, p, r in selected], key=lambda p: p['year'])
             growth = None
             if len(points) >= 2:
                 a, b = points[-2:]

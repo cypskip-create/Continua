@@ -9,18 +9,19 @@ def key(label):
     return re.sub('[^a-z0-9]','',label.lower())
 
 LABELS={
- 'revenue':'revenue','totalrevenue':'revenue',
- 'netincome':'netIncome','netprofit':'netIncome','totalprofitloss':'netIncome','profitaftertax':'netIncome',
- 'eps':'eps','earningspershare':'eps','basicearningspershare':'eps',
+ 'revenue':'revenue','totalrevenue':'revenue','totaloperatingincome':'revenue','netinterestincome':'revenue','insurancerevenue':'revenue','turnover':'revenue',
+ 'netincome':'netIncome','netprofit':'netIncome','totalprofitloss':'netIncome','profitaftertax':'netIncome','profitfortheyear':'netIncome','profitattributabletoequityholders':'netIncome',
+ 'eps':'eps','earningspershare':'eps','basicearningspershare':'eps','basicanddilutedeps':'eps',
  'totalassets':'totalAssets','totalliabilities':'totalLiabilities',
- 'totalequity':'totalEquity','totalshareholdersequity':'totalEquity',
+ 'totalequity':'totalEquity','totalshareholdersequity':'totalEquity','shareholdersfunds':'totalEquity','totalshareholdersfunds':'totalEquity',
  'currentassets':'currentAssets','totalcurrentassets':'currentAssets','currentassetstotal':'currentAssets',
  'currentliabilities':'currentLiabilities','totalcurrentliabilities':'currentLiabilities','currentliabilitiestotal':'currentLiabilities',
- 'cashandcashequivalents':'cash','totaldebt':'totalDebt','sharesoutstanding':'sharesOutstanding',
+ 'cashandcashequivalents':'cash','cashandbankbalances':'cash','totaldebt':'totalDebt','totalborrowings':'totalDebt',
+ 'sharesoutstanding':'sharesOutstanding','sharesissued':'sharesOutstanding',
  'operatingprofit':'operatingIncome','operatingincome':'operatingIncome','ebit':'operatingIncome',
  'ebitda':'ebitda','grossprofit':'grossProfit','grossprofittotal':'grossProfit',
  'operatingexpensestotal':'operatingExpenses','costofrevenue':'costOfRevenue','costofsales':'costOfRevenue',
- 'cashgeneratedfromoperatingactivitiestotal':'operatingCashFlow','netcashfromoperatingactivities':'operatingCashFlow',
+ 'operatingcashflow':'operatingCashFlow','cashgeneratedfromoperatingactivitiestotal':'operatingCashFlow','netcashfromoperatingactivities':'operatingCashFlow',
  'cashusedininvestingactivitiestotal':'investingCashFlow','netcashusedininvestingactivities':'investingCashFlow',
  'cashusedinfinancingactivitiestotal':'financingCashFlow','netcashfromfinancingactivities':'financingCashFlow',
  'freecashflow':'freeCashFlow',
@@ -36,7 +37,8 @@ def annotate_publisher_context(result):
                 if type(point.get('year')) is int and point.get('value') is not None:
                     fields.append({'metric':metric,'year':point['year'],'value':point['value'],
                         'raw':point.get('raw'),'sourceLabel':series['label'],'basis':'publisher_observation',
-                        'unit':series['unit'],'currency':'KES' if series['unit']=='KES' else None})
+                        'unit':series['unit'],'currency':'KES' if series['unit']=='KES' else None,
+                        'approximate':bool(point.get('approximate'))})
     result['financialFields']=fields
     ownership=[]
     if result.get('destination')=='ownership':

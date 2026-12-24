@@ -61,8 +61,22 @@ ALIASES = {
     'EQTY': ['Equity Bank', 'Equity Group', 'Equity BCDC'], 'KCB': ['KCB Bank', 'KCB Group', 'Kenya Commercial Bank'],
     'COOP': ['Co-operative Bank', 'Cooperative Bank', 'Co-op Bank'], 'ABSA': ['Absa Bank', 'Absa Kenya', 'Absa'],
     'JUB': ['Jubilee Health', 'Jubilee Insurance', 'Jubilee Holdings'], 'TOTL': ['TotalEnergies', 'Total Energies', 'Total Kenya'],
-    'BRIT': ['Britam'], 'BAMB': ['Bamburi Cement'], 'SCBK': ['Standard Chartered'],
-    'IMH': ['I&M Bank', 'I&M Group'], 'NCBA': ['NCBA', 'NCBA Bank'], 'DTK': ['Diamond Trust Bank'], 'BKG': ['Bank of Kigali', 'BK Group'],
+    'BRIT': ['Britam'], 'BAMB': ['Bamburi Cement'], 'SCBK': ['Standard Chartered', 'Stanchart'],
+    'IMH': ['I&M Bank', 'I&M Group'], 'NCBA': ['NCBA', 'NCBA Bank'],
+    'DTB': ['Diamond Trust Bank', 'DTB Kenya'], 'DTK': ['Diamond Trust Bank', 'DTB Kenya'],
+    'BKG': ['Bank of Kigali', 'BK Group'],
+    'EABL': ['East African Breweries', 'EABL', 'Kenya Breweries'],
+    'BAT': ['British American Tobacco', 'BAT Kenya'],
+    'STANBIC': ['Stanbic Bank', 'Stanbic Holdings', 'CFC Stanbic'], 'SBIC': ['Stanbic Bank', 'Stanbic Holdings'],
+    'HFCB': ['HF Group', 'Housing Finance'], 'HFCK': ['HF Group', 'Housing Finance'],
+    'CIC': ['CIC Insurance', 'CIC Group'], 'CTUM': ['Centum', 'Centum Investment'],
+    'NMG': ['Nation Media', 'Nation Media Group'], 'KUKZ': ['Kakuzi'],
+    'CARB': ['Carbacid', 'Carbacid Investments'], 'SASN': ['Sasini'],
+    'CGEN': ['Car & General', 'Car and General'], 'UNGA': ['Unga Group'],
+    'LBTY': ['Liberty Kenya'], 'KNRE': ['Kenya Re', 'Kenya Reinsurance'],
+    'SLAM': ['Sanlam Kenya', 'Sanlam Allianz'], 'PORT': ['East African Portland', 'EAPC'],
+    'WTK': ['Williamson Tea'], 'WTKL': ['Williamson Tea'],
+    'XPRS': ['Express Kenya'], 'XPLC': ['Express Kenya'],
 }
 GENERIC = {'equity', 'total', 'express', 'standard', 'jubilee', 'liberty', 'national', 'home', 'car', 'crown', 'capital', 'mobile', 'image', 'gold', 'bond', 'kenya', 'bank', 'nse'}
 MENU_TERMS = r'\b(home|factcheck|person of interest|election watch|sports|throw back|word of the day|brand voice|careers|leadership|lifestyle|inspiration|self-help)\b'
@@ -173,7 +187,7 @@ def analyze_news_issuers(headline, raw, directory):
     for issuer in directory:
         symbol = issuer['symbol'].upper()
         if re.search(r'^safaricom\b', issuer['companyName'], FLAGS) and symbol != 'SCOM': continue
-        if symbol == 'NSE' and not re.search(r'\b(?:NSE|Nairobi Securities Exchange)(?:\s+PLC)?\s+(?:reports?|posts?|announces?|declares?)\b.*\b(?:profit|earnings|revenue|dividend|results)\b', headline + ' ' + body, FLAGS): continue
+        if symbol == 'NSE' and not re.search(r'\b(?:NSE|Nairobi Securities Exchange)(?:\s+PLC)?\s+(?:reports?|posts?|announces?|declares?)\b[^.\n]{0,200}\b(?:profit|earnings|revenue|dividend|results)\b', headline + ' ' + body, FLAGS): continue
         normalized_phrases,ticker,headline_pattern=issuer_patterns(symbol,issuer['companyName'])
         def phrase_in(text):
             # dict.get's default is evaluated eagerly. Do not normalize every
@@ -210,7 +224,10 @@ def news_impact(headline, excerpt, symbols):
         (r'\b(acquisition|merger|expansion|partnership|stake|rights issue)\b', 'Company development', "May affect the company's growth, ownership or capital requirements."),
     ]
     topic, reason = next(((topic, reason) for pattern, topic, reason in topics if re.search(pattern, text, FLAGS)), ('Company news', 'The article mentions this holding or a known company brand; assess the source before drawing conclusions.'))
-    return {'topic': topic, 'reason': reason, 'symbols': symbols, 'methodology': 'Issuer/brand matching and rule-based topic classification. Relevance is not a directional price prediction.'}
+    pos_hits = len(re.findall(r'\b(surge|soar|rally|record profit|profit jumps?|profit rises?|dividend hike|higher dividend|upgrade|expansion|growth|beats?|strong earnings|outperform)\b', text, FLAGS))
+    neg_hits = len(re.findall(r'\b(plunge|slump|loss|profit warns?|profit warning|drops?|falls?|declines?|cuts? dividend|default|fraud|lawsuit|grounded|downgrade|deficit|layoffs?)\b', text, FLAGS))
+    sentiment = 'positive' if pos_hits > neg_hits else 'negative' if neg_hits > pos_hits else 'neutral'
+    return {'topic': topic, 'sentiment': sentiment, 'reason': reason, 'symbols': symbols, 'methodology': 'Issuer/brand matching and rule-based topic/tone classification. Relevance is not a directional price prediction.'}
 
 
 def map_news_rows(rows, directory, security_id=None):

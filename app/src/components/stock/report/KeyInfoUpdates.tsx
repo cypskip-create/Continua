@@ -1,3 +1,4 @@
+import { safeHttpUrl } from "@/lib/safeUrl";
 export interface KeyInfoRow {
   label: string;
   value: string;
@@ -56,7 +57,7 @@ export function KeyInfoUpdates({ rows, updates, updatesTitle = "Recent updates" 
             {updates.slice(0, 4).map((u) => (
               <a
                 key={u.id}
-                href={u.url ?? undefined}
+                href={safeHttpUrl(u.url)}
                 target={u.url ? "_blank" : undefined}
                 rel={u.url ? "noopener noreferrer" : undefined}
                 className={`block py-2.5 ${u.url ? "active:opacity-70" : ""}`}

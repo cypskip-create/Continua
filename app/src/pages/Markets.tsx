@@ -1,3 +1,4 @@
+import { isHostOrSubdomain } from "@/lib/safeUrl";
 import {NseActivityCards} from '@/components/markets/NseActivityCards';
 import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -363,7 +364,7 @@ export default function Markets() {
     </div>
   );
   const source = (r: ResearchRecord) => (
-    <span className="text-xs text-muted-foreground">{new URL(r.sourceUrl).hostname.endsWith('centralbank.go.ke')?'CBK':new URL(r.sourceUrl).hostname.endsWith('nse.co.ke')?'NSE':new URL(r.sourceUrl).hostname.endsWith('cma.or.ke')?'CMA':'KNBS'} · {dateLabel(r.observedAt)}</span>
+    <span className="text-xs text-muted-foreground">{isHostOrSubdomain(new URL(r.sourceUrl).hostname,'centralbank.go.ke')?'CBK':isHostOrSubdomain(new URL(r.sourceUrl).hostname,'nse.co.ke')?'NSE':isHostOrSubdomain(new URL(r.sourceUrl).hostname,'cma.or.ke')?'CMA':'KNBS'} · {dateLabel(r.observedAt)}</span>
   );
   const indexStrip = (
     <div className="market-index-strip">

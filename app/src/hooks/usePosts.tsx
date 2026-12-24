@@ -465,7 +465,7 @@ export function usePosts({enabled=true}:{enabled?:boolean}={}) {
 
   const fetchComments = async (postId: string): Promise<Comment[]> => {
     const { data: comments } = await supabase
-      .from('post_comments').select('id, post_id, user_id, parent_id, content, created_at, updated_at').eq('post_id', postId).order('created_at', { ascending: true });
+      .from('post_comments').select('id, post_id, user_id, parent_comment_id, content, created_at, updated_at').eq('post_id', postId).order('created_at', { ascending: true });
     if (!comments || comments.length === 0) return [];
     const userIds = [...new Set(comments.map((c: any) => c.user_id))];
     const commentIds = comments.map((c: any) => c.id);

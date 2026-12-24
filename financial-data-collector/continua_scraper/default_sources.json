@@ -150,6 +150,487 @@
     "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
   },
   {
+    "id": "bamburi-filings",
+    "name": "Bamburi Cement PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.bamburicement.com/investor-relations"
+      ],
+      "allowedDomains": [
+        "bamburicement.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Bamburi Cement PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.bamburicement.com/investor-relations",
+    "robotsUrl": "https://bamburicement.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "bk-group-filings",
+    "name": "BK Group PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.bkgroup.rw/investor-relations/financial-reports"
+      ],
+      "allowedDomains": [
+        "bkgroup.rw"
+      ],
+      "maxDepth": 2,
+      "issuerName": "BK Group PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.bkgroup.rw/investor-relations/financial-reports",
+    "robotsUrl": "https://bkgroup.rw/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "hf-group-filings",
+    "name": "HF Group PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.hfgroup.co.ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "hfgroup.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "HF Group PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.hfgroup.co.ke/investor-relations/",
+    "robotsUrl": "https://hfgroup.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "kenya-re-filings",
+    "name": "Kenya Reinsurance Corporation Limited official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.kenyare.co.ke/investor-relations/financial-results"
+      ],
+      "allowedDomains": [
+        "kenyare.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Kenya Reinsurance Corporation Limited",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.kenyare.co.ke/investor-relations/financial-results",
+    "robotsUrl": "https://kenyare.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "liberty-filings",
+    "name": "Liberty Kenya Holdings PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.liberty.co.ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "liberty.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Liberty Kenya Holdings PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.liberty.co.ke/investor-relations/",
+    "robotsUrl": "https://liberty.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "sanlam-filings",
+    "name": "Sanlam Kenya PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.sanlam.com/kenya/about/investorrelations"
+      ],
+      "allowedDomains": [
+        "sanlam.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Sanlam Kenya PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.sanlam.com/kenya/about/investorrelations",
+    "robotsUrl": "https://sanlam.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "carbacid-filings",
+    "name": "Carbacid Investments PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.carbacid.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "carbacid.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Carbacid Investments PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.carbacid.com/investor-relations/",
+    "robotsUrl": "https://carbacid.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "unga-filings",
+    "name": "Unga Group PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.ungagroup.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "ungagroup.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Unga Group PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.ungagroup.com/investor-relations/",
+    "robotsUrl": "https://ungagroup.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "totalenergies-filings",
+    "name": "TotalEnergies Marketing Kenya PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://totalenergies.ke/about-us/investor-relations"
+      ],
+      "allowedDomains": [
+        "totalenergies.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "TotalEnergies Marketing Kenya PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://totalenergies.ke/about-us/investor-relations",
+    "robotsUrl": "https://totalenergies.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "crown-paints-filings",
+    "name": "Crown Paints Kenya PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.crownpaints.co.ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "crownpaints.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Crown Paints Kenya PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.crownpaints.co.ke/investor-relations/",
+    "robotsUrl": "https://crownpaints.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "sasini-filings",
+    "name": "Sasini PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.sasini.co.ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "sasini.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Sasini PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.sasini.co.ke/investor-relations/",
+    "robotsUrl": "https://sasini.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "car-and-general-filings",
+    "name": "Car & General (Kenya) PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.cargen.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "cargen.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Car & General (Kenya) PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.cargen.com/investor-relations/",
+    "robotsUrl": "https://cargen.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "kenya-airways-filings",
+    "name": "Kenya Airways PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://corporate.kenya-airways.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "corporate.kenya-airways.com",
+        "kenya-airways.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Kenya Airways PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://corporate.kenya-airways.com/investor-relations/",
+    "robotsUrl": "https://corporate.kenya-airways.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "ea-portland-filings",
+    "name": "East African Portland Cement PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.eastafricanportland.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "eastafricanportland.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "East African Portland Cement PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.eastafricanportland.com/investor-relations/",
+    "robotsUrl": "https://eastafricanportland.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "kapchorua-filings",
+    "name": "Kapchorua Tea Kenya PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.williamsontea.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "williamsontea.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Kapchorua Tea Kenya PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.williamsontea.com/investor-relations/",
+    "robotsUrl": "https://williamsontea.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "williamson-tea-filings",
+    "name": "Williamson Tea Kenya PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.williamsontea.com/investor-relations/financial-reports/"
+      ],
+      "allowedDomains": [
+        "williamsontea.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Williamson Tea Kenya PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.williamsontea.com/investor-relations/financial-reports/",
+    "robotsUrl": "https://williamsontea.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
     "id": "afx-company-history",
     "name": "AFX NSE company facts and history candidates",
     "adapter": "afx",
@@ -324,6 +805,82 @@
     },
     "termsUrl": "https://www.businessdailyafrica.com/",
     "robotsUrl": "https://www.businessdailyafrica.com/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "kenyan-wallstreet-rss",
+    "name": "The Kenyan Wallstreet",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://kenyanwallstreet.com/feed/",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://kenyanwallstreet.com/",
+    "robotsUrl": "https://kenyanwallstreet.com/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "eastafrican-business-rss",
+    "name": "The EastAfrican Business",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://www.theeastafrican.co.ke/service/rss/tea/1297954/feed.rss",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://www.theeastafrican.co.ke/",
+    "robotsUrl": "https://www.theeastafrican.co.ke/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "bizna-kenya-rss",
+    "name": "Bizna Kenya",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://biznakenya.com/feed/",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://biznakenya.com/",
+    "robotsUrl": "https://biznakenya.com/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "the-star-business-rss",
+    "name": "The Star Kenya Business",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://www.the-star.co.ke/rss/business",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://www.the-star.co.ke/",
+    "robotsUrl": "https://www.the-star.co.ke/robots.txt",
     "license": "Publisher RSS feed",
     "redistributionAllowed": null,
     "attributionRequired": true,

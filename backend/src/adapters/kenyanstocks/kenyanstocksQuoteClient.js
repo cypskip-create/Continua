@@ -14,6 +14,7 @@
  * Unlike live.mystocks.co.ke and afx.kwayisi.org, KenyanStocks serves datacenter
  * egress (Render) reliably without IP blocking.
  */
+import { loadHtml } from "../../utils/htmlDom.js";
 import { logger } from "../../monitoring/logger.js";
 import { isMarketOpen } from "../../config/tradingCalendar.js";
 
@@ -116,9 +117,10 @@ export function decodeNuxtData(rawJson) {
 
 export function extractNuxtPayload(html) {
     if (typeof html !== "string" || !html) return null;
-    const match = /<script[^>]+id=["']__NUXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html);
-    if (!match) return null;
-    return decodeNuxtData(match[1]);
+    const $ = loadHtml(html);
+    const scriptText = $("script#__NUXT_DATA__").first().text();
+    if (!scriptText) return null;
+    return decodeNuxtData(scriptText);
 }
 
 function round2(n) {

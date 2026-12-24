@@ -66,37 +66,39 @@ const ChartContainer = React.forwardRef<
 })
 ChartContainer.displayName = "Chart"
 
+const SAFE_CSS_IDENT = /^[a-zA-Z0-9_-]{1,64}$/;
+const SAFE_CSS_COLOR = /^(?:#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla)\([0-9a-zA-Z.,%\s/-]{1,80}\)|var\(--[a-zA-Z0-9_-]{1,64}\)|[a-zA-Z]{3,32})$/;
+
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
   const colorConfig = Object.entries(config).filter(
     ([_, config]) => config.theme || config.color
   )
 
-  if (!colorConfig.length) {
+  if (!colorConfig.length || !SAFE_CSS_IDENT.test(id)) {
     return null
   }
 
-  return (
-    <style
-      dangerouslySetInnerHTML={{
-        __html: Object.entries(THEMES)
-          .map(
-            ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
-${colorConfig
-  .map(([key, itemConfig]) => {
-    const color =
-      itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ||
-      itemConfig.color
-    return color ? `  --color-${key}: ${color};` : null
-  })
-  .join("\n")}
-}
-`
-          )
-          .join("\n"),
-      }}
-    />
-  )
+  const cssRules = Object.entries(THEMES)
+    .map(([theme, prefix]) => {
+      const decls = colorConfig
+        .map(([key, itemConfig]) => {
+          if (!SAFE_CSS_IDENT.test(key)) return null
+          const color =
+            itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ||
+            itemConfig.color
+          if (!color || !SAFE_CSS_COLOR.test(color.trim())) return null
+          return `  --color-${key}: ${color.trim()};`
+        })
+        .filter(Boolean)
+        .join("\n")
+      return decls ? `${prefix} [data-chart="${id}"] {\n${decls}\n}` : ""
+    })
+    .filter(Boolean)
+    .join("\n")
+
+  if (!cssRules) return null
+
+  return <style>{cssRules}</style>
 }
 
 const ChartTooltip = RechartsPrimitive.Tooltip

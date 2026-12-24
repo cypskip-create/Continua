@@ -1,3 +1,4 @@
+import { safeHttpUrl } from "@/lib/safeUrl";
 import { useState } from "react";
 import { Calendar, Newspaper, ExternalLink, ChevronRight } from "lucide-react";
 import { formatTimestamp } from "@/lib/formatTimestamp";
@@ -149,7 +150,7 @@ export function NewsEventsTab({ symbol }: Props) {
               {filings.map((f) => (
                 <a
                   key={f.id}
-                  href={f.documentUrl}
+                  href={safeHttpUrl(f.documentUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-start gap-3 py-3 transition-colors active:bg-muted/25"

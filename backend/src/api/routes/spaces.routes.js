@@ -1,4 +1,7 @@
 import express from "express";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
+import { BoundedMemoryRateStore } from "../middleware/sharedRateStore.js";
+import { rateLimitClientIP } from "../middleware/edgeClientIdentity.js";
 import { authenticationFailure } from "../../auth/authErrors.js";
 import { sharedLiveSpaceHub } from "../../streaming/liveSpaceHub.js";
 
@@ -10,6 +13,16 @@ import { sharedLiveSpaceHub } from "../../streaming/liveSpaceHub.js";
  */
 export function createLiveSpacesRouter({ database, verifyAccess, hub = sharedLiveSpaceHub }) {
   const router = express.Router();
+  router.use(
+    rateLimit({
+      windowMs: 60_000,
+      limit: 600,
+      standardHeaders: false,
+      legacyHeaders: false,
+      store: new BoundedMemoryRateStore(),
+      keyGenerator: (req, res) => ipKeyGenerator(rateLimitClientIP(req, res)),
+    }),
+  );
   router.use((_req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     res.set("Pragma", "no-cache");

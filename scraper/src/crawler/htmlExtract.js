@@ -4,7 +4,7 @@
  * This has NO source-specific knowledge — NSE-specific rules belong in
  * an adapter (Phase 2), not here.
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "../utils/htmlDom.js";
 import { resolveUrl } from "./urlNormalize.js";
 function pushLink(links, baseUrl, href, kind) {
     if (!href)

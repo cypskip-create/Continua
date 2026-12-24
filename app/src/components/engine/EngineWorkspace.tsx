@@ -1,3 +1,4 @@
+import { safeHttpUrl } from "@/lib/safeUrl";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import {useProfile} from '@/hooks/useProfile';
 import { Link } from 'react-router-dom';
@@ -440,7 +441,7 @@ export function EngineAssistantPanel({
                     className="text-primary"
                     target="_blank"
                     rel="noopener noreferrer"
-                    href={source.url}
+                    href={safeHttpUrl(source.url)}
                   >
                     {source.title}
                   </a>

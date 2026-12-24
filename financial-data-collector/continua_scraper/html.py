@@ -146,10 +146,13 @@ def archive_category_links(html,page_url):
 def archive_form_config(html,from_year=2015,now_year=None):
     doc=soup(html);config=None;current=now_year or datetime.now(timezone.utc).year
     for script in doc.select('script:not([src])'):
-        match=re.search(r'var\s+wp_ajax\s*=\s*(\{[^;]+\})\s*;',str(script.string or ''))
-        if not match:continue
+        text=str(script.string or '')
+        idx=text.find('wp_ajax')
+        if idx<0:continue
+        brace=text.find('{',idx)
+        if brace<0:continue
         try:
-            parsed=json.loads(match[1])
+            parsed,_=json.JSONDecoder().raw_decode(text,brace)
             if isinstance(parsed,dict) and parsed.get('nse_id'):config=parsed
         except ValueError:continue
     if not config or not isinstance(config.get('ajaxurl'),str) or not official_nse_url(config['ajaxurl']) or not isinstance(config.get('ajaxnonce'),str):return None

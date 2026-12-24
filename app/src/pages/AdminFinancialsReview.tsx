@@ -1,3 +1,4 @@
+import { safeHttpUrl } from "@/lib/safeUrl";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import {ModelGovernanceAdmin} from '@/components/engine/ModelGovernanceAdmin';
 import { useEffect, useState } from "react";
@@ -166,7 +167,7 @@ function CandidateReviewForm({ candidateId, onDone }: { candidateId: string; onD
               {candidate.rawCompanyName ?? "Unresolved company"} · confidence {candidate.detectionConfidence ?? "n/a"}
             </p>
           </div>
-          <a href={candidate.documentUrl} target="_blank" rel="noopener noreferrer" className="text-[0.625rem] text-primary flex items-center gap-1 shrink-0">
+          <a href={safeHttpUrl(candidate.documentUrl)} target="_blank" rel="noopener noreferrer" className="text-[0.625rem] text-primary flex items-center gap-1 shrink-0">
             Source <ExternalLink className="h-3 w-3" />
           </a>
         </div>

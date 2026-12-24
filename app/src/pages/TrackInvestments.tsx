@@ -888,14 +888,10 @@ export default function TrackInvestments() {
                               key={s.name}
                               fill={color}
                               opacity={dimmed ? 0.3 : 1}
-                              style={{
-                                cursor: "pointer",
-                                filter: isSelected
-                                  ? `drop-shadow(0 0 8px ${color}) drop-shadow(0 0 3px ${color})`
-                                  : undefined,
-                                transition:
-                                  "opacity 150ms ease, filter 150ms ease",
-                              }}
+                                style={{
+                                  cursor: "pointer",
+                                  transition: "opacity 150ms ease",
+                                }}
                             />
                           );
                         })}
@@ -964,9 +960,6 @@ export default function TrackInvestments() {
                           className="w-2.5 h-2.5 rounded-sm shrink-0"
                           style={{
                             background: ALLOC_COLORS[i % ALLOC_COLORS.length],
-                            boxShadow: isSelected
-                              ? `0 0 6px ${ALLOC_COLORS[i % ALLOC_COLORS.length]}`
-                              : undefined,
                           }}
                         />
                         <span

@@ -224,7 +224,8 @@ async def run(kind,source_id=None,issuer=None,fresh=False,history_issuers=None):
                                     adapter=await runtime.registry.build(source['id'])
                                     if isinstance(adapter,GenericCrawler):
                                         if kind=='drain':raise ValueError('Generic crawler has separate crawl checkpoints')
-                                        result=await adapter.run(2)
+                                        generic_batch=max(2,min(30,int(os.environ.get('COLLECTOR_GENERIC_BATCH_SIZE') or 12)))
+                                        result=await adapter.run(generic_batch)
                                     else:
                                         # Queue RSS and other lightweight discoveries too:
                                         # a two-document batch must not silently drop

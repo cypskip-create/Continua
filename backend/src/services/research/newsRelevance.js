@@ -60,7 +60,7 @@ export function analyzeNewsIssuers(headline, raw, directory) {
         const canonical = symbol;
         // Market-wide exchange reporting is not automatically issuer news for
         // the listed exchange operator. Require its own corporate development.
-        if (canonical === "NSE" && !/\b(?:NSE|Nairobi Securities Exchange)(?:\s+PLC)?\s+(?:reports?|posts?|announces?|declares?)\b.*\b(?:profit|earnings|revenue|dividend|results)\b/i.test(headline + " " + body))
+        if (canonical === "NSE" && !/\b(?:NSE|Nairobi Securities Exchange)(?:\s+PLC)?\s+(?:reports?|posts?|announces?|declares?)\b[^.\n]{0,200}\b(?:profit|earnings|revenue|dividend|results)\b/i.test(headline + " " + body))
             continue;
         const fullName = issuer.companyName.replace(/\b(?:plc|ltd|limited|incorporated|holdings)\b/gi, " ").replace(/\s+/g, " ").trim();
         const core = normalize(fullName);

@@ -15,8 +15,12 @@ export const newsApi = {
   },
 
   /** Detail payload used by the in-app reader, including extracted text. */
-  async getById(id: string) {
-    const item=verifiedNewsItem(await continuaFetch<NewsItem>(`/news/item/${encodeURIComponent(id)}`));
+  async getById(id: string, refresh = false) {
+    const item = verifiedNewsItem(
+      await continuaFetch<NewsItem>(`/news/item/${encodeURIComponent(id)}`, {
+        params: refresh ? { refresh: "1" } : undefined,
+      }),
+    );
     if (!financialNewsOnly(item)) throw new ContinuaApiError("This story is outside financial coverage",404,`/news/item/${id}`);
     return item;
   },

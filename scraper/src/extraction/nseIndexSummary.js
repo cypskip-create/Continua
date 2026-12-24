@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import * as cheerio from "../utils/htmlDom.js";
 const codes = {
     'NSE ALL SHARE INDEX': 'NASI', 'N.A.S.I': 'NASI', 'NASI': 'NASI',
     'NSE 20 SHARE INDEX': 'NSE20', 'NSE 20': 'NSE20',

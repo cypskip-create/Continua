@@ -21,7 +21,9 @@ def feed_documents(text,feed_url,max_items=50):
     result=[]
     for item in items:
         if not item.get('link'):continue
-        content=item.get('summary') or (item.get('content') or [{}])[0].get('value')
+        encoded=(item.get('content') or [{}])[0].get('value') or ''
+        summary=item.get('summary') or ''
+        content=encoded if len(encoded)>len(summary) else (summary or encoded)
         result.append({'url':item['link'],'title':item.get('title'),'discoveredFrom':feed_url,
             'context':{'publishedAt':published(item) or item.get('published') or item.get('updated'),
             'author':item.get('author'),'guid':item.get('id'),'categories':[v['term'] for v in item.get('tags',[]) if v.get('term')],

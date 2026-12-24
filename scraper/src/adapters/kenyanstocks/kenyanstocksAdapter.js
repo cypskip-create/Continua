@@ -18,7 +18,7 @@
  * redistribute what's found (see scraping.sources.license /
  * redistributionAllowed, same gate as everywhere else in this project).
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "../../utils/htmlDom.js";
 import { extractHtmlFinancialTables } from "../../extraction/htmlFinancialTables.js";
 import { renderPage } from "../../crawler/renderWithBrowser.js";
 import { isAllowedByRobots } from "../../crawler/robotsCheck.js";

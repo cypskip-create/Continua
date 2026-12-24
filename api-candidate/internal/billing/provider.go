@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -58,7 +59,11 @@ func (p *Provider) Call(ctx context.Context, mode, path string, body any) (json.
 			return nil, problem(400, "Invalid payment request.")
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "https://api.paystack.co"+path, bytes.NewReader(encoded))
+	targetURL := "https://api.paystack.co" + path
+	if parsed, parseErr := url.Parse(targetURL); parseErr != nil || parsed.Host != "api.paystack.co" || parsed.Scheme != "https" {
+		return nil, problem(400, "Invalid payment request.")
+	}
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, bytes.NewReader(encoded))
 	if err != nil {
 		return nil, problem(400, "Invalid payment request.")
 	}

@@ -9,34 +9,36 @@ import { navigateBack } from "@/lib/navigation";
 import { useTouchClick } from "@/hooks/useTouchClick";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Heart, TrendingUp, TrendingDown, AlarmClock, GitCompare, MessageSquare, Plus, Pencil, Maximize2, Minimize2, CandlestickChart, LineChart as LineChartIcon, AreaChart as AreaChartIcon, ChevronRight, ChevronDown, FileText, Users2, Briefcase, Download, Building2, Eye, Bell, SlidersHorizontal, Crosshair, LayoutGrid, Expand, Shrink, Trash2, Zap, Search, Share2 } from "lucide-react";
-import { MoomooTechnicalsStudio } from "@/components/engine/MoomooTechnicalsStudio";
-import { MoomooChipCapitalDesk } from "@/components/engine/MoomooChipCapitalDesk";
-import { StockNotesCard } from "@/components/engine/MoomooMarketMonitorDesk";
 import { openGlobalCommandPalette } from "@/components/shared/GlobalCommandPalette";
 import { Badge } from "@/components/ui/badge";
 import { StockPriceChart, type ChartType } from "@/components/stock/StockPriceChart";
-import { ChartIndicatorsSheet } from "@/components/stock/ChartIndicatorsSheet";
-import { DrawingToolsSheet } from "@/components/stock/DrawingToolsSheet";
 import { type DrawToolId } from "@/lib/drawingTools";
 import { anyIndicatorsOn, loadIndicatorSettings, saveIndicatorSettings, type IndicatorSettings } from "@/lib/technicalIndicators";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useWatchlist } from "@/hooks/useWatchlist";
-import { AddToWatchlistDialog } from "@/components/markets/AddToWatchlistDialog";
 import { useToast } from "@/hooks/use-toast";
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
-import { PriceAlertsManager } from "@/components/alerts/PriceAlertsManager";
-import { StockAlertDialog } from "@/components/alerts/StockAlertDialog";
+import { useState, useCallback, useRef, useEffect, useMemo, Suspense } from "react";
+import { lazyWithRetry as lazy } from "@/lib/lazyWithRetry";
 import { usePortfolio } from "@/hooks/usePortfolio";
-import { AddInvestmentDialog } from "@/components/portfolio/AddInvestmentDialog";
 
 import { ContinuaScoreCard } from "@/components/stock/ContinuaScore";
 import { STOCK_META } from "@/lib/stockPrices";
 import { Skeleton } from "@/components/ui/skeleton";
-import { NewsEventsTab } from "@/components/stock/tabs/NewsEventsTab";
-import { CommunityTab } from "@/components/stock/tabs/CommunityTab";
-import { StockFundamentals } from "@/components/stock/StockFundamentals";
 import { FundamentalsGate } from "@/components/stock/FundamentalsGate";
 import { useSecurityNews } from "@/hooks/useSecurityNews";
+
+const MoomooTechnicalsStudio = lazy(() => import("@/components/engine/MoomooTechnicalsStudio").then((m) => ({ default: m.MoomooTechnicalsStudio })));
+const MoomooChipCapitalDesk = lazy(() => import("@/components/engine/MoomooChipCapitalDesk").then((m) => ({ default: m.MoomooChipCapitalDesk })));
+const StockNotesCard = lazy(() => import("@/components/engine/MoomooMarketMonitorDesk").then((m) => ({ default: m.StockNotesCard })));
+const ChartIndicatorsSheet = lazy(() => import("@/components/stock/ChartIndicatorsSheet").then((m) => ({ default: m.ChartIndicatorsSheet })));
+const DrawingToolsSheet = lazy(() => import("@/components/stock/DrawingToolsSheet").then((m) => ({ default: m.DrawingToolsSheet })));
+const AddToWatchlistDialog = lazy(() => import("@/components/markets/AddToWatchlistDialog").then((m) => ({ default: m.AddToWatchlistDialog })));
+const PriceAlertsManager = lazy(() => import("@/components/alerts/PriceAlertsManager").then((m) => ({ default: m.PriceAlertsManager })));
+const StockAlertDialog = lazy(() => import("@/components/alerts/StockAlertDialog").then((m) => ({ default: m.StockAlertDialog })));
+const AddInvestmentDialog = lazy(() => import("@/components/portfolio/AddInvestmentDialog").then((m) => ({ default: m.AddInvestmentDialog })));
+const NewsEventsTab = lazy(() => import("@/components/stock/tabs/NewsEventsTab").then((m) => ({ default: m.NewsEventsTab })));
+const CommunityTab = lazy(() => import("@/components/stock/tabs/CommunityTab").then((m) => ({ default: m.CommunityTab })));
+const StockFundamentals = lazy(() => import("@/components/stock/StockFundamentals").then((m) => ({ default: m.StockFundamentals })));
 import { formatTimestamp } from "@/lib/formatTimestamp";
 import { useLiveQuote } from "@/hooks/useLiveQuotes";
 import { useCompanyProfile } from "@/hooks/useCompanyProfile";
@@ -581,7 +583,7 @@ export default function StockDetail() {
               size="sm"
               aria-label="Open Engine research"
               onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Briefing`)}
-              className="h-7 rounded-full border-primary/40 bg-primary/10 px-2.5 text-[0.6875rem] font-bold text-primary hover:bg-primary/20 gap-1"
+              className="h-7 rounded-full border-border bg-muted px-2.5 text-[0.6875rem] font-bold text-primary hover:bg-muted/80 gap-1"
             >
               <Zap className="h-3 w-3" />
               Engine
@@ -720,8 +722,8 @@ export default function StockDetail() {
             priceCoverage.pointOnly?<div className="h-[280px]"><SingleObservation date={periodData[0].date} valueLabel={'KES '+periodData[0].price.toFixed(2)}/></div>:fullscreen ? <div className="h-[280px]" aria-hidden="true" /> : <StockPriceChart symbol={symbol} timeframe={selectedTimeframe} chartType={chartType} onHoverPrice={handleChartHover} data={periodData} indicators={indicatorSettings} mainHeight={280} />
           ) : historyLoading ? (
             <div className="h-[280px] flex items-stretch gap-3 px-3 py-4" role="status" aria-label="Loading price chart" aria-busy="true">
-              <div className="flex-1 rounded-xl bg-gradient-to-b from-primary/10 via-primary/[0.03] to-transparent animate-pulse motion-reduce:animate-none flex items-end p-3">
-                <Skeleton className="h-1 w-full rounded-full opacity-40" />
+              <div className="flex-1 rounded-lg bg-muted/45 animate-pulse motion-reduce:animate-none flex items-end p-3">
+                <Skeleton className="h-0.5 w-full rounded-full opacity-40" />
               </div>
               <div className="w-10 flex flex-col justify-between py-2">
                 {[0, 1, 2, 3, 4].map((i) => (
@@ -753,7 +755,7 @@ export default function StockDetail() {
             }
             className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
               indicatorSettings.overlays[ov]
-                ? "border-primary/50 bg-primary/12 text-primary"
+                ? "border-border bg-muted text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -767,7 +769,7 @@ export default function StockDetail() {
           onClick={() => setIndicatorSettings({ ...indicatorSettings, volume: !indicatorSettings.volume })}
           className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
             indicatorSettings.volume
-              ? "border-bull/50 bg-bull/12 text-bull"
+              ? "border-border bg-muted text-bull"
               : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -786,7 +788,7 @@ export default function StockDetail() {
             }
             className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
               indicatorSettings.subPanel === sub
-                ? "border-primary/50 bg-primary/12 text-primary"
+                ? "border-border bg-muted text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -797,7 +799,7 @@ export default function StockDetail() {
           type="button"
           data-small-target
           onClick={() => scrollTo("analysis")}
-          className="ml-auto shrink-0 rounded-md bg-primary/10 px-2 py-0.5 text-[0.625rem] font-semibold text-primary"
+          className="ml-auto shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-semibold text-primary hover:bg-muted"
         >
           Indicators →
         </button>
@@ -947,14 +949,18 @@ export default function StockDetail() {
         </div>
       )}
 
-      <DrawingToolsSheet
-        open={drawToolsSheetOpen}
-        onOpenChange={setDrawToolsSheetOpen}
-        onSelectTool={fsSelectDrawTool}
-        hasDrawings={fsHasDrawings}
-        onHideAll={fsToggleHideDrawings}
-        onClearAll={fsClearDrawings}
-      />
+      {drawToolsSheetOpen && (
+        <Suspense fallback={null}>
+          <DrawingToolsSheet
+            open={drawToolsSheetOpen}
+            onOpenChange={setDrawToolsSheetOpen}
+            onSelectTool={fsSelectDrawTool}
+            hasDrawings={fsHasDrawings}
+            onHideAll={fsToggleHideDrawings}
+            onClearAll={fsClearDrawings}
+          />
+        </Suspense>
+      )}
 
       {historyError&&hasHistoricalData&&<p role="status" className="px-4 pb-3 text-xs text-muted-foreground">Refresh failed; showing cached observations. <button type="button" className="underline" onClick={()=>void historyRefetch()}>Retry</button></p>}
       {/* STICKY SUB-NAV — Moomoo Mobile flat underline tabs */}
@@ -994,8 +1000,10 @@ export default function StockDetail() {
                     </p>
                   </div>
                 </div>
-                <AddInvestmentDialog lockedSymbol={symbol} lockedName={stock.name} lockedSector={stock.sector}
-                  trigger={<Button size="sm" variant="ghost" className="h-8 text-xs text-primary"><Pencil className="h-3 w-3 mr-1" /> Edit</Button>} />
+                <Suspense fallback={null}>
+                  <AddInvestmentDialog lockedSymbol={symbol} lockedName={stock.name} lockedSector={stock.sector}
+                    trigger={<Button size="sm" variant="ghost" className="h-8 text-xs text-primary"><Pencil className="h-3 w-3 mr-1" /> Edit</Button>} />
+                </Suspense>
               </div>
             </div>
           )}
@@ -1112,15 +1120,21 @@ export default function StockDetail() {
                   })()}
                 </div>
               )}
-              <MoomooTechnicalsStudio symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} compact />
+              <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
+                <MoomooTechnicalsStudio symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} compact />
+              </Suspense>
             </div>
           )}
           {analysisTab === "flow" && (
-            <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="flow" />
+            <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
+              <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="flow" />
+            </Suspense>
           )}
           {analysisTab === "cost" && (
             <div className="divide-y divide-border/50">
-              <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="chips" />
+              <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
+                <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="chips" />
+              </Suspense>
               <div className="py-4 space-y-2">
                 <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
                   Trading Liquidity &amp; Short-Sale Context
@@ -1151,31 +1165,41 @@ export default function StockDetail() {
               </div>
             </div>
           )}
-          {analysisTab === "notes" && <StockNotesCard symbol={upperSymbol} />}
+          {analysisTab === "notes" && (
+            <Suspense fallback={<Skeleton className="h-28 w-full rounded-xl" />}>
+              <StockNotesCard symbol={upperSymbol} />
+            </Suspense>
+          )}
         </section>
 
         <section ref={(el) => { sectionNodesRef.current.fundamentals = el; }} data-section="fundamentals" className="space-y-4 scroll-mt-32">
           <Eyebrow>Fundamentals</Eyebrow>
           {financialsError ? <p role="status" className="text-xs text-muted-foreground">Refresh unavailable. Previously loaded statements, if any, remain visible.</p> : refreshingFinancials && financialsCheckedAt>0 ? <p role="status" className="text-xs text-muted-foreground">Showing saved statements. Checking for updates…</p> : null}
           <FundamentalsGate key={upperSymbol} symbol={exchangeMeta.code === "NSE" ? upperSymbol : `${exchangeMeta.code}:${upperSymbol}`}>
-            <StockFundamentals symbol={upperSymbol} currency={exchangeMeta.currency} price={stock.price} name={stock.name} sector={stock.sector} marketCap={stock.marketCap ?? "—"} />
+            <Suspense fallback={<Skeleton className="h-44 w-full rounded-xl" />}>
+              <StockFundamentals symbol={upperSymbol} currency={exchangeMeta.currency} price={stock.price} name={stock.name} sector={stock.sector} marketCap={stock.marketCap ?? "—"} />
+            </Suspense>
           </FundamentalsGate>
         </section>
 
         {/* NEWS */}
         <section ref={(el) => { sectionNodesRef.current.news = el; }} data-section="news" className="space-y-4 scroll-mt-32">
           <Eyebrow>News about {symbol}</Eyebrow>
-          <NewsEventsTab
-            symbol={symbol || ""} name={stock.name} sector={stock.sector}
-            price={stock.price} changePercent={stock.changePercent}
-            pe={stock.pe} eps={stock.eps} dividend={stock.dividend}
-          />
+          <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
+            <NewsEventsTab
+              symbol={symbol || ""} name={stock.name} sector={stock.sector}
+              price={stock.price} changePercent={stock.changePercent}
+              pe={stock.pe} eps={stock.eps} dividend={stock.dividend}
+            />
+          </Suspense>
         </section>
 
         {/* COMMUNITY */}
         <section ref={(el) => { sectionNodesRef.current.community = el; }} data-section="community" className="space-y-4 scroll-mt-32">
           <Eyebrow>Community</Eyebrow>
-          <CommunityTab symbol={symbol || ""} />
+          <Suspense fallback={<Skeleton className="h-28 w-full rounded-xl" />}>
+            <CommunityTab symbol={symbol || ""} />
+          </Suspense>
         </section>
 
         {/* MORE */}
@@ -1339,25 +1363,43 @@ export default function StockDetail() {
             Engine
           </Button>
           <div className="flex-1 pl-1">
-            <AddInvestmentDialog
-              lockedSymbol={symbol} lockedName={stock.name} lockedSector={stock.sector}
-              trigger={
-                <Button className="w-full h-10 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 font-bold text-xs shadow-sm">
-                  <Plus className="h-3.5 w-3.5 mr-1" />
-                  {myHolding ? `Update ${symbol}` : `Track ${symbol}`}
-                </Button>
-              }
-            />
+            <Suspense fallback={null}>
+              <AddInvestmentDialog
+                lockedSymbol={symbol} lockedName={stock.name} lockedSector={stock.sector}
+                trigger={
+                  <Button className="w-full h-10 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 font-bold text-xs">
+                    <Plus className="h-3.5 w-3.5 mr-1" />
+                    {myHolding ? `Update ${symbol}` : `Track ${symbol}`}
+                  </Button>
+                }
+              />
+            </Suspense>
           </div>
         </div>
       </div>
 
 
-      <ChartIndicatorsSheet open={indicatorsSheetOpen} onOpenChange={setIndicatorsSheetOpen} settings={indicatorSettings} onChange={setIndicatorSettings} />
+      {indicatorsSheetOpen && (
+        <Suspense fallback={null}>
+          <ChartIndicatorsSheet open={indicatorsSheetOpen} onOpenChange={setIndicatorsSheetOpen} settings={indicatorSettings} onChange={setIndicatorSettings} />
+        </Suspense>
+      )}
 
-      {showAlertsDialog && <PriceAlertsManager />}
-      <StockAlertDialog open={stockAlertOpen} onOpenChange={setStockAlertOpen} symbol={symbol || ""} currentPrice={stock.price} />
-      <AddToWatchlistDialog open={watchlistDialogOpen} onOpenChange={setWatchlistDialogOpen} symbol={symbol || ""} name={stock.name} />
+      {showAlertsDialog && (
+        <Suspense fallback={null}>
+          <PriceAlertsManager />
+        </Suspense>
+      )}
+      {stockAlertOpen && (
+        <Suspense fallback={null}>
+          <StockAlertDialog open={stockAlertOpen} onOpenChange={setStockAlertOpen} symbol={symbol || ""} currentPrice={stock.price} />
+        </Suspense>
+      )}
+      {watchlistDialogOpen && (
+        <Suspense fallback={null}>
+          <AddToWatchlistDialog open={watchlistDialogOpen} onOpenChange={setWatchlistDialogOpen} symbol={symbol || ""} name={stock.name} />
+        </Suspense>
+      )}
     </div>
   );
 }

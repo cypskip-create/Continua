@@ -24,7 +24,7 @@
  *    wick-based chart built on these as misleading; a close-only line
  *    chart is the correct way to render them.
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "../../utils/htmlDom.js";
 /** "KES 21.00" / "21.00 KES" / "21.00" → 21.00. Returns null for blank/dash cells. */
 function parseMoney(raw) {
     if (!raw)
@@ -88,7 +88,7 @@ function readLabelValueTables($) {
     });
     return values;
 }
-const NARRATIVE_PRICE_RE = /current share price of .*? is KES\s*([\d,.]+)/i;
+const NARRATIVE_PRICE_RE = /current share price of [^.]{1,200}? is KES\s*([\d,.]+)/i;
 const NARRATIVE_PREV_CLOSE_RE = /previous closing price of\s*([\d,.]+)\s*KES/i;
 const NARRATIVE_CHANGE_PCT_RE = /recording an? (-?[\d.]+)%\s*(drop|gain|rise|increase|fall)/i;
 const NARRATIVE_TRADING_DAY_RE = /closed its last trading day \(([^)]+)\)/i;

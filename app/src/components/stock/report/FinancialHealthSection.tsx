@@ -16,12 +16,22 @@ function fmtB(v: number | undefined | null) {
 }
 
 export function FinancialHealthSection({ symbol, currency }: Props) {
-  const { latest, isLoading } = useStockFinancials(symbol,{publisherObservations:true});
+  const { latest, history, isLoading } = useStockFinancials(symbol,{publisherObservations:true});
   const { research,publisherRatios } = useResearch(symbol);
   const ratios = latest?.basis ? publisherRatios&&{...publisherRatios,debtToEquity:publisherRatios.debtToEquity==null?null:publisherRatios.debtToEquity*100} : research?.ratios;
 
   const longTermAssets = latest?.totalAssets!=null && latest.currentAssets != null ? latest.totalAssets - latest.currentAssets : null;
   const longTermLiabilities = latest?.totalLiabilities!=null && latest.currentLiabilities != null ? latest.totalLiabilities - latest.currentLiabilities : null;
+
+  const historySeries = (history && history.length > 0 ? history : latest ? [latest] : [])
+    .filter((row) => row.totalEquity != null || row.totalDebt != null || row.cash != null)
+    .slice(-10)
+    .map((row) => ({
+      period: `FY${row.fiscalYear}`,
+      Debt: row.totalDebt != null ? row.totalDebt / 1e9 : null,
+      Equity: row.totalEquity != null ? row.totalEquity / 1e9 : null,
+      Cash: row.cash != null ? row.cash / 1e9 : null,
+    }));
 
   const checks = [
     { label: "Short-term assets exceed short-term liabilities", status: latest?.currentAssets != null && latest?.currentLiabilities != null ? (latest.currentAssets > latest.currentLiabilities ? "pass" as const : "fail" as const) : "unknown" as const },
@@ -79,17 +89,17 @@ export function FinancialHealthSection({ symbol, currency }: Props) {
         )}
       </SubWidget>
 
-      <SubWidget number="4.2" title="Debt to Equity History and Analysis" description="Continua doesn't have a multi-year debt/equity time series yet, so this chart currently plots one real point — it will fill in as more periods are reported.">
+      <SubWidget number="4.2" title="Debt to Equity History and Analysis" description={historySeries.length > 1 ? `Multi-year balance sheet history across ${historySeries.length} reported fiscal years.` : "Reported balance sheet snapshot — fills in automatically as additional fiscal years are published."}>
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={latest ? [{ period: `FY${latest.fiscalYear}`, Debt: (latest.totalDebt ?? 0) / 1e9, Equity: latest.totalEquity / 1e9, Cash: (latest.cash ?? 0) / 1e9 }] : []}>
+            <AreaChart data={historySeries}>
               <XAxis dataKey="period" tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: "0.625rem" }} axisLine={false} tickLine={false} width={32} />
               <Tooltip formatter={(v: number) => [`${currency}${v.toFixed(2)}B`, ""]} contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: 8, fontSize: "0.6875rem", color: "hsl(var(--popover-foreground))" }} labelStyle={{ color: "hsl(var(--popover-foreground))" }} itemStyle={{ color: "hsl(var(--popover-foreground))" }} />
               <Legend wrapperStyle={{ fontSize: "0.625rem" }} />
-              <Area type="monotone" dataKey="Equity" stroke={fx.revenue} fill={fx.revenue} fillOpacity={0.25} />
-              <Area type="monotone" dataKey="Debt" stroke={fx.negative} fill={fx.negative} fillOpacity={0.25} />
-              <Area type="monotone" dataKey="Cash" stroke={fx.positive} fill={fx.positive} fillOpacity={0.15} />
+              <Area type="monotone" dataKey="Equity" stroke={fx.revenue} strokeWidth={2} fill="transparent" connectNulls={false} />
+              <Area type="monotone" dataKey="Debt" stroke={fx.negative} strokeWidth={2} fill="transparent" connectNulls={false} />
+              <Area type="monotone" dataKey="Cash" stroke={fx.positive} strokeWidth={2} fill="transparent" connectNulls={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>

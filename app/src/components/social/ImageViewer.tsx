@@ -1,3 +1,4 @@
+import { safeHttpUrl } from "@/lib/safeUrl";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -107,7 +108,7 @@ export function ImageViewer({ open, onOpenChange, images, initialIndex = 0 }: Im
               <Share className="h-4 w-4" />
             </Button>
             <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full text-white hover:bg-white/10" asChild>
-              <a aria-label="Download image" href={images[currentIndex]} download target="_blank" rel="noopener noreferrer">
+              <a aria-label="Download image" href={safeHttpUrl(images[currentIndex])} download target="_blank" rel="noopener noreferrer">
                 <Download className="h-4 w-4" />
               </a>
             </Button>

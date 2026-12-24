@@ -113,7 +113,7 @@ func (s *Service) VerifyLive(ctx context.Context, ref, userID string) (map[strin
 	if order == nil {
 		return nil, problem(404, "Checkout not found.")
 	}
-	raw, e := s.Provider.Call(ctx, "live", "/transaction/verify/"+ref, nil)
+	raw, e := s.Provider.Call(ctx, "live", "/transaction/verify/"+url.PathEscape(order.Reference), nil)
 	if e != nil {
 		return nil, e
 	}

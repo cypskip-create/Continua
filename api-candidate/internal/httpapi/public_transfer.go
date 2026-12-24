@@ -134,7 +134,9 @@ func (h *PublicTransfer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	payload := raw
 	public := capture.status == 200 && strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") && w.Header().Get("Content-Encoding") == "" && w.Header().Get("Set-Cookie") == "" && json.Valid(raw)
 	if public {
-		h.plain.Add(uint64(len(raw)))
+		if len(raw) > 0 {
+			h.plain.Add(uint64(len(raw)))
+		}
 		digest := sha256.Sum256(raw)
 		tag := `W/"` + hex.EncodeToString(digest[:]) + `"`
 		w.Header().Set("ETag", tag)
@@ -160,7 +162,7 @@ func (h *PublicTransfer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(capture.status)
 	n, _ := w.Write(payload)
-	if public {
+	if public && n > 0 {
 		h.sent.Add(uint64(n))
 	}
 }

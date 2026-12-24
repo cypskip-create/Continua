@@ -6,54 +6,78 @@ import { cn } from "@/lib/utils";
 import { ReactionIcon } from './ReactionIcon';
 
 /**
- * Continua reaction palette — finance-first, deliberately not a like button.
+ * Continua reaction palette — finance-first, Moomoo Moo Community inspired.
  * Legacy ids are kept so historical reactions still render.
  */
 export type CommunityReaction =
   | "bullish" | "bearish" | "strong_hold" | "insightful" | "watch" | "fire" | "laugh" | "love"
   | "thumbs_up" | "thumbs_down" | "rocket" | "diamond_hands" | "agree" | "question" | "warning" | "thank_you" | "sad" | "angry"
   | "celebrate" | "trophy" | "heartbreak" | "shocked" | "thinking" | "cant_look" | "hopeful" | "mind_blown" | "cool" | "shark"
+  // Moomoo-style market & fundamental signal reactions
+  | "buy_dip" | "breakout" | "dividend" | "earnings" | "price_target" | "cash_flow" | "clap" | "eyes"
   // legacy
   | "cautious" | "support" | "disagree";
 
-export interface ReactionMeta { id: CommunityReaction; label: string }
+export type ReactionCategory = "all" | "market" | "community";
+
+export interface ReactionMeta {
+  id: CommunityReaction;
+  label: string;
+  category?: Exclude<ReactionCategory, "all">;
+}
 
 export const COMMUNITY_REACTIONS: ReactionMeta[] = [
-  { id: "rocket", label: "To the moon" },
-  { id: "diamond_hands", label: "Diamond hands" },
-  { id: "agree", label: "Agree" },
-  { id: "question", label: "Question" },
-  { id: "warning", label: "Warning" },
-  { id: "thank_you", label: "Thank you" },
-  { id: "sad", label: "Sad" },
-  { id: "angry", label: "Angry" },
-  { id: "bullish", label: "Bullish" },
-  { id: "bearish", label: "Bearish" },
-  { id: "fire", label: "Fire" },
-  { id: "love", label: "Love" },
-  { id: "thumbs_up", label: "Thumbs up" },
-  { id: "thumbs_down", label: "Thumbs down" },
-  { id: "strong_hold", label: "Strong hold" },
-  { id: "insightful", label: "Insightful" },
-  { id: "watch", label: "Watch" },
-  { id: "laugh", label: "Laugh" },
-  // Finance-relatable additions
-  { id: "celebrate", label: "Celebrate" },
-  { id: "trophy", label: "Big win" },
-  { id: "heartbreak", label: "Heartbreak" },
-  { id: "shocked", label: "Shocked" },
-  { id: "thinking", label: "Thinking" },
-  { id: "cant_look", label: "Can't look" },
-  { id: "hopeful", label: "Hopeful" },
-  { id: "mind_blown", label: "Mind blown" },
-  { id: "cool", label: "Nailed it" },
-  { id: "shark", label: "Shark" },
+  { id: "bullish", label: "Bullish", category: "market" },
+  { id: "bearish", label: "Bearish", category: "market" },
+  { id: "buy_dip", label: "Buy the dip", category: "market" },
+  { id: "breakout", label: "Breakout", category: "market" },
+  { id: "rocket", label: "To the moon", category: "market" },
+  { id: "dividend", label: "Dividend", category: "market" },
+  { id: "earnings", label: "Earnings", category: "market" },
+  { id: "price_target", label: "Price target", category: "market" },
+  { id: "cash_flow", label: "Cash flow", category: "market" },
+  { id: "strong_hold", label: "Strong hold", category: "market" },
+  { id: "diamond_hands", label: "Diamond hands", category: "market" },
+  { id: "watch", label: "Watch", category: "market" },
+  { id: "eyes", label: "Watching closely", category: "market" },
+  { id: "warning", label: "Warning", category: "market" },
+  { id: "insightful", label: "Insightful", category: "community" },
+  { id: "fire", label: "Fire", category: "community" },
+  { id: "thumbs_up", label: "Thumbs up", category: "community" },
+  { id: "thumbs_down", label: "Thumbs down", category: "community" },
+  { id: "agree", label: "Agree", category: "community" },
+  { id: "clap", label: "Applause", category: "community" },
+  { id: "question", label: "Question", category: "community" },
+  { id: "thank_you", label: "Thank you", category: "community" },
+  { id: "love", label: "Love", category: "community" },
+  { id: "laugh", label: "Laugh", category: "community" },
+  { id: "celebrate", label: "Celebrate", category: "community" },
+  { id: "trophy", label: "Big win", category: "community" },
+  { id: "hopeful", label: "Hopeful", category: "community" },
+  { id: "thinking", label: "Thinking", category: "community" },
+  { id: "cool", label: "Nailed it", category: "community" },
+  { id: "mind_blown", label: "Mind blown", category: "community" },
+  { id: "shocked", label: "Shocked", category: "community" },
+  { id: "sad", label: "Sad", category: "community" },
+  { id: "heartbreak", label: "Heartbreak", category: "community" },
+  { id: "cant_look", label: "Can't look", category: "community" },
+  { id: "angry", label: "Angry", category: "community" },
+  { id: "shark", label: "Shark", category: "market" },
 ];
 
-// The compact, always-visible row on a post — the six reactions people
-// reach for most on a finance feed. The rest live behind the "+" expander.
-const QUICK_REACTION_IDS: CommunityReaction[] = ["bullish", "bearish", "fire", "love", "thumbs_up", "thumbs_down"];
-const QUICK_REACTIONS = COMMUNITY_REACTIONS.filter(r => QUICK_REACTION_IDS.includes(r.id));
+export const BULLISH_REACTIONS = new Set<CommunityReaction>([
+  "bullish", "buy_dip", "breakout", "rocket", "strong_hold", "diamond_hands", "dividend", "hopeful", "trophy",
+]);
+
+export const BEARISH_REACTIONS = new Set<CommunityReaction>([
+  "bearish", "warning", "cautious", "thumbs_down", "heartbreak", "cant_look",
+]);
+
+// Compact quick bar on a post — the six reactions investors reach for fastest.
+const QUICK_REACTION_IDS: CommunityReaction[] = ["bullish", "bearish", "buy_dip", "fire", "insightful", "thumbs_up"];
+const QUICK_REACTIONS = QUICK_REACTION_IDS
+  .map(id => COMMUNITY_REACTIONS.find(r => r.id === id))
+  .filter((r): r is ReactionMeta => !!r);
 const PICKER_REACTIONS=COMMUNITY_REACTIONS.filter(r=>r.id!=='shark'&&r.id!=='diamond_hands');
 
 const LEGACY: ReactionMeta[] = [
@@ -86,19 +110,21 @@ interface TrayProps {
   hideTotal?: boolean;
 }
 
-/** Reaction control: shows top reactions + total, opens the tray on tap. */
+/** Reaction control: shows top reactions + total, opens the categorized Moomoo-style tray on tap. */
 export function CommunityReactionButton({ counts, selected, onSelect, compact, hideTotal }: TrayProps) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [category, setCategory] = useState<ReactionCategory>("all");
   const ranked = sortedReactions(counts);
   const total = ranked.reduce((sum, r) => sum + r.count, 0);
-  // Only the single most-used reaction is shown in the collapsed view — whichever
-  // reaction has the most reactors "wins" the icon slot, like the fire emoji does today.
   const winner = ranked[0];
   const active = reactionMeta(selected);
+  const visiblePicker = category === "all"
+    ? PICKER_REACTIONS
+    : PICKER_REACTIONS.filter(r => r.category === category);
 
   return (
-    <Popover open={open} onOpenChange={(v) => { setOpen(v); if (!v) setExpanded(false); }}>
+    <Popover open={open} onOpenChange={(v) => { setOpen(v); if (!v) { setExpanded(false); setCategory("all"); } }}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -107,16 +133,16 @@ export function CommunityReactionButton({ counts, selected, onSelect, compact, h
           className={cn(
             "flex items-center gap-1.5 rounded-full text-muted-foreground transition-colors hover:text-foreground",
             compact ? "h-7 px-1.5" : "h-8 px-1.5",
-            selected && "text-foreground"
+            selected && "text-primary font-semibold"
           )}
           data-small-target
         >
-          {winner ? (
-            <ReactionIcon id={winner.meta.id} size={22}/>
-          ) : active ? (
-            <ReactionIcon id={active.id} size={22}/>
+          {active ? (
+            <ReactionIcon id={active.id} size={20} />
+          ) : winner ? (
+            <ReactionIcon id={winner.meta.id} size={20} />
           ) : (
-            <ReactionIcon id="watch" size={22}/>
+            <ReactionIcon id="thumbs_up" size={20} />
           )}
           {!hideTotal && <span className="text-[0.6875rem] font-medium tabular-nums">{total > 0 ? total : ""}</span>}
         </button>
@@ -124,7 +150,7 @@ export function CommunityReactionButton({ counts, selected, onSelect, compact, h
       <PopoverContent
         side="top"
         align="start"
-        className={cn("p-2 rounded-2xl transition-all", expanded ? "w-[260px]" : "w-auto")}
+        className={cn("p-2 rounded-2xl border border-border bg-card shadow-none transition-all", expanded ? "w-[288px]" : "w-auto")}
         onClick={e => e.stopPropagation()}
       >
         {!expanded ? (
@@ -133,14 +159,15 @@ export function CommunityReactionButton({ counts, selected, onSelect, compact, h
               <button
                 key={item.id}
                 type="button"
+                title={item.label}
                 aria-label={item.label}
                 onClick={() => { onSelect(item.id); setOpen(false); }}
                 className={cn(
-                  "flex items-center justify-center h-9 w-9 rounded-full transition-colors hover:bg-muted/60 active:scale-95",
-                  selected === item.id && "bg-primary/10"
+                  "flex items-center justify-center h-9 w-9 rounded-full transition-colors hover:bg-muted/70 active:scale-95",
+                  selected === item.id && "bg-primary/15 ring-1 ring-primary/40"
                 )}
               >
-                <ReactionIcon id={item.id} size={30}/>
+                <ReactionIcon id={item.id} size={28} />
               </button>
             ))}
             <button
@@ -148,27 +175,53 @@ export function CommunityReactionButton({ counts, selected, onSelect, compact, h
               title="More reactions"
               aria-label="More reactions"
               onClick={() => setExpanded(true)}
-              className="flex items-center justify-center h-9 w-9 rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground active:scale-95"
+              className="flex items-center justify-center h-9 w-9 rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground active:scale-95"
             >
               <Plus className="h-4 w-4" strokeWidth={2.5} />
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-5 gap-1">
-            {PICKER_REACTIONS.map(item => (
-              <button
-                key={item.id}
-                type="button"
-                aria-label={item.label}
-                onClick={() => { onSelect(item.id); setOpen(false); }}
-                className={cn(
-                  "flex items-center justify-center h-11 min-w-0 rounded-full transition-colors hover:bg-muted/60 active:scale-95",
-                  selected === item.id && "bg-primary/10"
-                )}
-              >
-                <ReactionIcon id={item.id} size={36}/>
-              </button>
-            ))}
+          <div className="space-y-2">
+            <div className="flex items-center gap-1 border-b border-border/60 pb-1.5" role="tablist" aria-label="Reaction categories">
+              {([
+                ["all", "All"],
+                ["market", "Market"],
+                ["community", "Community"],
+              ] as const).map(([catId, label]) => (
+                <button
+                  key={catId}
+                  type="button"
+                  role="tab"
+                  aria-selected={category === catId}
+                  onClick={() => setCategory(catId)}
+                  className={cn(
+                    "rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors",
+                    category === catId
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-6 gap-1 max-h-[210px] overflow-y-auto pr-0.5">
+              {visiblePicker.map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  title={item.label}
+                  aria-label={item.label}
+                  onClick={() => { onSelect(item.id); setOpen(false); }}
+                  className={cn(
+                    "flex items-center justify-center h-10 min-w-0 rounded-xl transition-colors hover:bg-muted/70 active:scale-95",
+                    selected === item.id && "bg-primary/15 ring-1 ring-primary/40"
+                  )}
+                >
+                  <ReactionIcon id={item.id} size={30} />
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </PopoverContent>
@@ -176,29 +229,33 @@ export function CommunityReactionButton({ counts, selected, onSelect, compact, h
   );
 }
 
-/** Moomoo-style reaction chips (used in the expanded post view). */
+/** Moomoo-style inline reaction chips (used on post cards and post detail). */
 export function ReactionChips({
-  counts, selected, onSelect,
-}: { counts: ReactionCountMap; selected?: CommunityReaction | null; onSelect?: (r: CommunityReaction) => void }) {
+  counts, selected, onSelect, limit,
+}: { counts: ReactionCountMap; selected?: CommunityReaction | null; onSelect?: (r: CommunityReaction) => void; limit?: number }) {
   const ranked = sortedReactions(counts);
   if (ranked.length === 0) return null;
+  const shown = limit ? ranked.slice(0, limit) : ranked;
   return (
     <div className="flex flex-wrap gap-1.5">
-      {ranked.map(r => (
+      {shown.map(r => (
         <button
           key={r.meta.id}
           type="button"
+          title={r.meta.label}
           aria-label={`${r.meta.label}: ${r.count}`}
           aria-pressed={selected===r.meta.id}
           onClick={e => { e.stopPropagation(); onSelect?.(r.meta.id); }}
           className={cn(
-            "flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-muted/50 text-[0.6875rem] font-medium tabular-nums transition-colors hover:bg-muted",
-            selected === r.meta.id && "bg-primary/15 text-foreground"
+            "flex items-center gap-1 h-6 px-2 rounded-full bg-muted/50 border border-transparent text-[0.6875rem] font-medium tabular-nums transition-colors hover:bg-muted",
+            selected === r.meta.id && "bg-primary/15 border-primary/40 text-foreground"
           )}
           data-small-target
         >
-          <ReactionIcon id={r.meta.id} size={20}/>
-          <span className="text-muted-foreground"><RollingNumber value={r.count} /></span>
+          <ReactionIcon id={r.meta.id} size={16} />
+          <span className={selected === r.meta.id ? "text-primary font-semibold" : "text-muted-foreground"}>
+            <RollingNumber value={r.count} />
+          </span>
         </button>
       ))}
     </div>

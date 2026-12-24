@@ -46,7 +46,8 @@ export const MarketResearchRecordSchema = z
 })
     .strict()
     .superRefine((r, ctx) => {
-    const nseMarket = new URL(r.sourceUrl).hostname.endsWith("nse.co.ke") && ["bond", "derivative", "usp", "market_statistics"].includes(r.kind);
+    const host = new URL(r.sourceUrl).hostname;
+    const nseMarket = (host === "nse.co.ke" || host.endsWith(".nse.co.ke")) && ["bond", "derivative", "usp", "market_statistics"].includes(r.kind);
     if (nseMarket && !r.payload.permissionReference)
         ctx.addIssue({ code: "custom", message: "NSE market observations require a written commercial permission reference" });
     if (r.kind === "derivative" && (r.payload.price == null || !r.payload.expiry || !r.payload.isin))

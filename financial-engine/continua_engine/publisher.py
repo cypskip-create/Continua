@@ -17,7 +17,7 @@ def source_financial_tables(raw, year=None):
         if not isinstance(columns, list) or not 2 <= len(columns) <= 25 or not all(bounded_string(c, 80) for c in columns) or not isinstance(rows, list) or len(rows) > 500:
             continue
         years = columns[1:]
-        if len(set(years)) != len(years) or not all(re.fullmatch(r"20[0-9]{2}", y) and 2015 <= int(y) <= year for y in years):
+        if len(set(years)) != len(years) or not all(re.fullmatch(r"20[0-9]{2}", y) and 2000 <= int(y) <= year for y in years):
             continue
         parsed = []
         for row in rows:
@@ -37,7 +37,7 @@ def legal_issuer_identity(value):
     if not isinstance(value, str):
         return ""
     name = re.sub(r"[^a-z0-9 ]", " ", value.lower().replace("&", "and")).strip()
-    name = re.sub(r"\s+(?:public limited company|plc|limited|ltd)\s*$", "", name)
+    name = re.sub(r"\s+(?:public limited company|plc|limited|ltd)$", "", name)
     return re.sub(r"\s+", "", name)
 
 def issuer_masthead_matches(text, name):
@@ -46,7 +46,9 @@ def issuer_masthead_matches(text, name):
         return False
     clipped=text.encode("utf-16-le",errors="surrogatepass")[:8000].decode("utf-16-le",errors="surrogatepass")
     for line in re.split(r"\r?\n",clipped):
-        masthead = re.sub(r"\s+(?:audited|unaudited|consolidated|condensed|annual|financial|results)\b.*$", "", line.strip(), flags=re.I)
+        stripped = line.strip()
+        cut = re.search(r"\s+(?:audited|unaudited|consolidated|condensed|annual|financial|results)\b", stripped, flags=re.I)
+        masthead = stripped[:cut.start()] if cut else stripped
         if legal_issuer_identity(masthead) == target:
             return True
     return False

@@ -25,12 +25,6 @@ export default function HomeHistoryPlot({ points, gradient, color, inspected }) 
   return (
     <ResponsiveContainer width="100%" height={180}>
       <AreaChart data={points} margin={{ top: 15, right: 0, bottom: 0, left: 0 }}>
-        <defs>
-          <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.24} />
-            <stop offset="100%" stopColor={color} stopOpacity={0} />
-          </linearGradient>
-        </defs>
         <XAxis
           dataKey="timestamp"
           type="number"
@@ -58,8 +52,8 @@ export default function HomeHistoryPlot({ points, gradient, color, inspected }) 
           dot={points.length === 1 ? { r: 4, fill: color } : false}
           activeDot={false}
           stroke={color}
-          strokeWidth={1.5}
-          fill={`url(#${gradient})`}
+          strokeWidth={1.75}
+          fill="transparent"
           isAnimationActive={false}
         />
         {inspected && (

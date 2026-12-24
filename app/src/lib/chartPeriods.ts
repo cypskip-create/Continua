@@ -6,12 +6,12 @@
  *   • Quarterly → last 5 quarters
  * These constants are the single source of truth for every bar chart.
  */
-export const ANNUAL_PERIODS = 3;
-export const QUARTERLY_PERIODS = 5;
+export const ANNUAL_PERIODS = 10;
+export const QUARTERLY_PERIODS = 8;
 
 export type ChartPeriod = "annual" | "quarterly";
 
-/** Last N annual rows (default 3). */
+/** Last N annual rows (default 10). */
 export function lastAnnual<T>(rows: T[], n = ANNUAL_PERIODS): T[] {
   return rows.slice(-n);
 }

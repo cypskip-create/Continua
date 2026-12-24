@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import * as cheerio from "../../utils/htmlDom.js";
 export function kenyanStockLinks(html) {
     const $ = cheerio.load(html), links = new Set();
     $('a[href]').each((_, n) => { try {

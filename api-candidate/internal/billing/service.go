@@ -182,7 +182,7 @@ func (s *Service) Verify(ctx context.Context, reference, userID string) (map[str
 			a.Order.TermsVersion = &policy
 		}
 	}
-	raw, err := s.Provider.Call(ctx, a.Mode, "/transaction/verify/"+reference, nil)
+	raw, err := s.Provider.Call(ctx, a.Mode, "/transaction/verify/"+url.PathEscape(a.Reference), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +229,7 @@ func (s *Service) Verify(ctx context.Context, reference, userID string) (map[str
 	if state == "paid" && a.AutoRenew && !a.EnrollmentProcessed && s.Config.RenewalReady() {
 		// Enrollment is optional and independently reverified. Never undo a paid
 		// receipt because an authorization token cannot be enrolled.
-		enrollmentRaw, e := s.Provider.Call(ctx, a.Mode, "/transaction/verify/"+reference, nil)
+		enrollmentRaw, e := s.Provider.Call(ctx, a.Mode, "/transaction/verify/"+url.PathEscape(a.Reference), nil)
 		if e == nil {
 			verified, e := ValidateTransaction(enrollmentRaw, a.Order)
 			var token struct {

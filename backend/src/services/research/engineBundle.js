@@ -88,7 +88,7 @@ async function loadEngineBundle(symbol, exchange, policyRevision) {
         };
         const [quote, history, earnings, ownership, valuation, news, technicals, actions, quarterly, publisherResearch] = await Promise.all([
             optional("Quote", pricesRepository.getQuote(profile.id), null),
-            optional("Financial statements", financialsRepository.getHistoricalPeriods(profile.id, "annual", 10), []),
+            optional("Financial statements", financialsRepository.getHistoricalPeriods(profile.id, "annual", 20), []),
             optional("Earnings", corporateActionsRepository.getEarningsBySecurity(profile.id), []),
             optional("Ownership", corporateActionsRepository.getOwnership(profile.id), []),
             optional("Valuation", valuationService.compute(exchange, symbol), null),
@@ -103,7 +103,7 @@ async function loadEngineBundle(symbol, exchange, policyRevision) {
                 to: new Date().toISOString().slice(0, 10),
             }))), []),
             optional("Corporate actions", corporateActionsRepository.getBySecurity(profile.id), []),
-            optional("Quarterly statements", financialsRepository.getHistoricalPeriods(profile.id, "quarterly", 12), []),
+            optional("Quarterly statements", financialsRepository.getHistoricalPeriods(profile.id, "quarterly", 20), []),
             exchange === 'NSE' ? optional('Collected research', collectedResearchRepository.get(symbol), []) : [],
         ]);
         const digest = await Promise.all(news

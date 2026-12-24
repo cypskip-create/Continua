@@ -17,7 +17,8 @@ export const newsController = {
         const item = await newsRepository.getById(req.params.id);
         if (!item)
             throw new ApiError(404, "News item not found");
-        const enriched = await resolveFullArticleContent(item);
+        const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+        const enriched = await resolveFullArticleContent(item, { forceRefresh });
         res.json({ data: enriched });
     },
     /** GET /api/v1/news/:symbol — news mentioning one specific security, for the stock research page. */

@@ -14,7 +14,7 @@ import { fx } from "@/lib/chartPalette";
 export const financialTab = (active:boolean) => `shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${active ? "contrast-active" : "text-muted-foreground hover:text-foreground"}`;
 export function FinancialTrend({history,metric,title,balance=false}: {history:FinancialHistoryEntry[];metric:FinancialMetric;title:string;balance?:boolean}) {
   const [learn,setLearn]=useState(false);
-  const points=metricPoints(history,metric).slice(-5);
+  const points=metricPoints(history,metric).slice(-10);
   const any=points.some(p=>p.value!=null);
   return <>
     {any ? <><div className="h-48 w-full min-w-0" role="img" aria-label={`${metric.label} history`}><ResponsiveContainer width="100%" height="100%" showReadout={false}><ComposedChart data={points} margin={{top:12,right:8,left:0,bottom:0}}>

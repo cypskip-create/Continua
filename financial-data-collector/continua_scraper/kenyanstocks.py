@@ -13,11 +13,13 @@ from .tables import stock_tables,html_financial_tables,publisher_view
 from .tabs import stock_tab_documents
 
 def decode_nuxt_data(html):
-    match = re.search(r'<script[^>]+id=["\']__NUXT_DATA__["\'][^>]*>([\s\S]*?)</script>', html or '', re.I)
-    if not match:
+    if not html:
+        return None
+    node = soup(html).find('script', id='__NUXT_DATA__')
+    if node is None:
         return None
     try:
-        arr = json.loads(match.group(1))
+        arr = json.loads(node.get_text())
     except (ValueError, TypeError):
         return None
     if not isinstance(arr, list) or not arr:
@@ -113,15 +115,37 @@ def _extract_nuxt_structured(html, tab):
             })
     fin = detail.get('financial_analysis')
     if isinstance(fin, list) and fin and tab in ('Financials', 'Summary'):
-        valid_years = [f for f in fin if isinstance(f, dict) and isinstance(f.get('end_date'), str) and len(f['end_date']) >= 4]
-        valid_years.sort(key=lambda x: str(x.get('end_date')), reverse=True)
+        by_year = {}
+        current_year = datetime.now(timezone.utc).year
+        for f in fin:
+            if not isinstance(f, dict) or not isinstance(f.get('end_date'), str) or len(f['end_date']) < 4:
+                continue
+            yr_str = str(f['end_date'])[:4]
+            if not yr_str.isdigit():
+                continue
+            yr = int(yr_str)
+            if not (2000 <= yr <= current_year):
+                continue
+            period_tag = str(f.get('period') or f.get('period_type') or '').lower()
+            is_annual = ('annual' in period_tag or 'full' in period_tag or 'fy' in period_tag or period_tag == '') and not any(q in period_tag for q in ('q1', 'q2', 'q3', 'q4', 'half', 'h1', 'interim', 'quarter'))
+            prev = by_year.get(yr_str)
+            if prev is None:
+                by_year[yr_str] = (is_annual, str(f['end_date']), f)
+            else:
+                prev_annual, prev_date, _ = prev
+                if (is_annual and not prev_annual) or (is_annual == prev_annual and str(f['end_date']) > prev_date):
+                    by_year[yr_str] = (is_annual, str(f['end_date']), f)
+        ordered_years = sorted(by_year.keys(), reverse=True)
+        valid_years = [by_year[y][2] for y in ordered_years]
         if valid_years:
-            columns = ['Metric', *[str(f['end_date'])[:4] for f in valid_years]]
+            columns = ['Metric', *ordered_years]
             metric_map = [
-                ('Revenue', 'revenue'), ('Net Income', 'profit'),
-                ('Total Assets', 'total_assets'), ('Total Liabilities', 'total_liabilities'),
-                ('Total Equity', 'total_equity'), ('Operating Cash Flow', 'total_cashflow'),
-                ('Shares Issued', 'shares_issued'),
+                ('Revenue', 'revenue'), ('Gross Profit', 'gross_profit'),
+                ('Operating Income', 'operating_profit'), ('Net Income', 'profit'),
+                ('EPS', 'eps'), ('Total Assets', 'total_assets'),
+                ('Total Liabilities', 'total_liabilities'), ('Total Equity', 'total_equity'),
+                ('Cash and Cash Equivalents', 'cash'), ('Total Debt', 'total_debt'),
+                ('Operating Cash Flow', 'total_cashflow'), ('Shares Issued', 'shares_issued'),
             ]
             rows = []
             for label, key in metric_map:
@@ -132,7 +156,7 @@ def _extract_nuxt_structured(html, tab):
                     num = float(val) if isinstance(val, (int, float)) and math.isfinite(val) else None
                     if num is not None:
                         has_any = True
-                    unit = 'KES' if key != 'shares_issued' else None
+                    unit = None if key in ('shares_issued', 'eps') else 'KES'
                     if num is None:
                         raw_str = ''
                     else:

@@ -48,12 +48,15 @@ export async function storeRawArtifact(params) {
         await writeR2(objectKey, storedBody, storedHash, params.contentType,encoding);
         return `r2://${env.R2_BUCKET}/${objectKey}`;
     }
-    const fullPath = path.join(env.RAW_STORAGE_LOCAL_PATH, relativePath);
+    const base = path.resolve(env.RAW_STORAGE_LOCAL_PATH);
+    const safeRelative = safeObjectKey(relativePath.replaceAll('\\', '/'));
+    const fullPath = path.resolve(base, safeRelative);
+    if (!fullPath.startsWith(base + path.sep)) throw new Error('Invalid local artifact path');
     await mkdir(path.dirname(fullPath), { recursive: true });
     await writeFile(fullPath, params.body);
     // storage_path stored in the DB is relative — portable if the base path
     // or driver changes later.
-    return relativePath;
+    return safeRelative;
 }
 /**
  * Reads a previously-stored artifact back off disk (§45 — reprocessing
@@ -69,8 +72,10 @@ export async function readRawArtifact(storagePath) {
         const bytes=await readR2(key);
         return key.split('/').length===3&&/\.(?:html|json|csv|xml)\.gz$/.test(key)?gunzipSync(bytes,{maxOutputLength:env.MAX_RESPONSE_SIZE_BYTES}):bytes;
     }
-    safeObjectKey(storagePath.replaceAll('\\', '/'));
+    const safeRelative = safeObjectKey(storagePath.replaceAll('\\', '/'));
     if (env.RAW_STORAGE_DRIVER !== 'local') throw new Error('Legacy source awaits the separate verified R2 migration');
-    const fullPath = path.join(env.RAW_STORAGE_LOCAL_PATH, storagePath);
+    const base = path.resolve(env.RAW_STORAGE_LOCAL_PATH);
+    const fullPath = path.resolve(base, safeRelative);
+    if (!fullPath.startsWith(base + path.sep)) throw new Error('Invalid local artifact path');
     return readFile(fullPath);
 }

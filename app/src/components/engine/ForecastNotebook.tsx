@@ -1,3 +1,4 @@
+import { safeHttpUrl } from "@/lib/safeUrl";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -360,7 +361,7 @@ function QuestionCard({
           {f.resolution_note} ·{" "}
           <a
             className="text-primary"
-            href={f.resolution_source ?? undefined}
+            href={safeHttpUrl(f.resolution_source)}
             target="_blank"
             rel="noopener noreferrer"
           >

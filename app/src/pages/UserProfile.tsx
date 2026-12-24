@@ -452,7 +452,7 @@ function UserProfileContent() {
     <div className="min-h-screen bg-background pb-20">
       {/* Banner — also carries the back/more controls as an overlay, so
           there's no separate header bar above it (matches X / moomoo profile layout) */}
-      <div className="relative h-32 sm:h-40 bg-gradient-to-br from-primary/30 via-accent/20 to-primary/10 overflow-hidden">
+      <div className="relative h-32 sm:h-40 bg-muted overflow-hidden">
         {profileData.banner_url && <img src={profileData.banner_url} alt="Banner" width={1200} height={320} fetchPriority="high" decoding="async" className="w-full h-full object-cover" />}
 
         {/* Top controls overlay */}

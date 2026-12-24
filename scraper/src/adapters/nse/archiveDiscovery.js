@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import * as cheerio from "../../utils/htmlDom.js";
 export function isOfficialNseUrl(raw) {
     try {
         const u = new URL(raw);
@@ -86,7 +86,7 @@ export function archiveDocuments(html, pageUrl, context = {}) {
     let heading = null;
     elements.each((_, el) => {
         const tag = el.tagName;
-        if (tag && /^h[1-4]$/.test(tag)) {
+        if (tag && /^h[1-4]$/i.test(tag)) {
             heading = $(el).text().trim() || heading;
             return;
         }

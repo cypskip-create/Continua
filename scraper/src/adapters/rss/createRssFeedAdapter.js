@@ -25,7 +25,7 @@
  * Not comparable to a real boilerplate-removal library.
  */
 import Parser from "rss-parser";
-import * as cheerio from "cheerio";
+import * as cheerio from "../../utils/htmlDom.js";
 import { fetchWithRetry } from "../../crawler/httpClient.js";
 import { isAllowedByRobots } from "../../crawler/robotsCheck.js";
 import { sha256 } from "../../crawler/hash.js";
@@ -96,7 +96,11 @@ export function createRssFeedAdapter(source) {
                     author: item.creator ?? item.author ?? null,
                     guid: item.guid ?? item.id ?? null,
                     categories: item.categories ?? [],
-                    feedSummary: normalizeFeedSummary(item.contentSnippet ?? item.summary ?? item.content),
+                    feedSummary: normalizeFeedSummary(
+                        [item["content:encoded"], item.content, item.summary, item.contentSnippet]
+                            .filter((v) => typeof v === "string" && v.trim().length > 0)
+                            .sort((a, b) => b.length - a.length)[0]
+                    ),
                 },
             }));
             logger.info({ sourceId: source.id, count: docs.length }, "RSS discover() found feed items");

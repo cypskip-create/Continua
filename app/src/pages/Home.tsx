@@ -3,7 +3,7 @@ import { HomeEngineIntro } from "@/components/home/HomeEngineIntro";
 import { HomePortfolioOverview } from "@/components/home/HomePortfolioOverview";
 import { HomeQuickWatch } from "@/components/home/HomeQuickWatch";
 import { useMemo, useState } from "react";
-import { Crown, ChevronRight, LogIn, TrendingUp, Search, Coins, Shield, Bell, Binoculars, GitCompare, Grid3X3 } from "lucide-react";
+import { Crown, ChevronRight, LogIn, TrendingUp, Search, Coins, Shield, Bell, Binoculars, GitCompare, Grid3X3, Compass } from "lucide-react";
 import { CommandCenterSections } from "@/components/home/CommandCenterSections";
 import { TopBar } from "@/components/shared/TopBar";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import { QUICK_SYMBOLS } from "@/lib/homeSymbolPools";
 import { formatPostDate } from "@/lib/formatTimestamp";
 import { UpdatesFeed } from "@/components/home/UpdatesFeed";
 import { PortfolioPulse } from "@/components/home/PortfolioPulse";
+import { FirstTimeGuideBanner, NewUserGuideSheet } from "@/components/shared/NewUserGuideSheet";
 
 
 const Eyebrow = ({ children, action, onAction }: { children: React.ReactNode; action?: string; onAction?: () => void }) => (
@@ -49,6 +50,7 @@ export default function Home() {
   const navigate = useNavigate();
   const { greeting } = getTimeBasedGreeting();
   const [showBalance, setShowBalance] = useState(true);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const firstName = profile?.full_name ? profile.full_name.split(' ')[0] : 'Investor';
 
@@ -116,13 +118,25 @@ export default function Home() {
 
         {/* Greeting line + status */}
         {user && (
-          <div className="home-session-row flex items-center justify-between pb-1">
-            <p className="text-[0.6875rem] text-muted-foreground">
+          <div className="home-session-row flex items-center justify-between gap-2 pb-1">
+            <p className="text-[0.6875rem] text-muted-foreground truncate">
               {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Africa/Nairobi' })}
             </p>
-            <MarketStatusIndicator />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                data-small-target
+                onClick={() => setGuideOpen(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-card px-2 py-0.5 text-[0.625rem] font-semibold text-primary hover:border-border transition-colors"
+              >
+                <Compass className="h-3 w-3" /> Guide
+              </button>
+              <MarketStatusIndicator />
+            </div>
           </div>
         )}
+
+        {user && <FirstTimeGuideBanner onOpenGuide={() => setGuideOpen(true)} />}
 
         {user && <HomePortfolioOverview portfolio={portfolio} quotes={homeQuotes} visible={showBalance} onToggle={() => setShowBalance(value => !value)} />}
 
@@ -148,7 +162,7 @@ export default function Home() {
                 type="button"
                 data-small-target
                 onClick={() => navigate(tool.route)}
-                className="home-research-tool min-h-[86px] rounded-2xl border border-border/60 bg-card p-3 text-left hover:border-primary/40 hover:bg-primary/5 transition-colors"
+                className="home-research-tool min-h-[86px] rounded-2xl border border-border/60 bg-card p-3 text-left hover:border-border hover:bg-muted/50 transition-colors"
               >
                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary/12 text-primary mb-2">
                   <tool.icon className="h-3.5 w-3.5" />
@@ -171,7 +185,7 @@ export default function Home() {
                 key={o.label}
                 data-small-target
                 onClick={() => navigate(o.route)}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-full border border-border/70 hover:border-primary/40 hover:bg-primary/5 text-xs font-medium transition-colors"
+                className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-full border border-border/70 hover:border-border hover:bg-muted/50 text-xs font-medium transition-colors"
               >
                 <o.icon className="h-3.5 w-3.5 text-primary" />
                 {o.label}
@@ -278,6 +292,7 @@ export default function Home() {
         )}
 
       </div>
+      <NewUserGuideSheet open={guideOpen} onOpenChange={setGuideOpen} />
     </div>
   );
 }

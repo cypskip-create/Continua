@@ -15,7 +15,7 @@ export function sourceFinancialTables(raw) {
         if (!parsed.success)
             return [];
         const table = parsed.data, years = table.columns.slice(1);
-        if (!years.every(y => /^20\d{2}$/.test(y) && Number(y) >= 2015 && Number(y) <= new Date().getUTCFullYear()) || new Set(years).size !== years.length)
+        if (!years.every(y => /^20\d{2}$/.test(y) && Number(y) >= 2000 && Number(y) <= new Date().getUTCFullYear()) || new Set(years).size !== years.length)
             return [];
         if (table.rows.some(r => r.rowKind !== 'group' && r.cells.length !== years.length))
             return [];
@@ -23,7 +23,7 @@ export function sourceFinancialTables(raw) {
     });
 }
 export async function publisherFinancialTables(symbol) {
-    const ticker = { DTB: 'DTK', STANBIC: 'SBIC', HFCB: 'HFCK' }[symbol] ?? symbol;
+    const ticker = { DTB: 'DTK', STANBIC: 'SBIC', HFCB: 'HFCK', WTK: 'WTKL', XPRS: 'XPLC' }[symbol] ?? symbol;
     if (!/^[A-Z0-9-]{1,20}$/.test(ticker))
         return [];
     const result = await query(`SELECT DISTINCT ON (a.metadata->>'category') e.tables,a.document_url,a.retrieved_at

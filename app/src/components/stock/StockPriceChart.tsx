@@ -1010,11 +1010,6 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
             syncId={syncId}
           >
             <defs>
-              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={lineColor} stopOpacity={0.45} />
-                <stop offset="35%" stopColor={lineColor} stopOpacity={0.18} />
-                <stop offset="100%" stopColor={lineColor} stopOpacity={0.02} />
-              </linearGradient>
               <linearGradient id={crosshairGradId} x1="0" y1="0" x2="1" y2="0">
                 <stop offset={0} stopColor={lineColor} />
                 <stop offset={crosshairFraction} stopColor={lineColor} />
@@ -1043,8 +1038,8 @@ export const StockPriceChart = ({ symbol = "STK", timeframe, chartType = "line",
               type="linear"
               dataKey="price"
               stroke={`url(#${crosshairGradId})`}
-              strokeWidth={2}
-              fill={chartType === "area" ? `url(#${gradientId})` : "transparent"}
+              strokeWidth={1.9}
+              fill="transparent"
               dot={data.length===1?{r:4,fill:lineColor}:false}
               activeDot={false}
               isAnimationActive={false}

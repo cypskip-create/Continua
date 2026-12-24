@@ -4,15 +4,19 @@
  * excerpts) by checking cached RSS full bodies, JSON-LD NewsArticle payloads,
  * semantic publisher containers, and paragraph-density extraction.
  */
-import * as cheerio from "cheerio";
+import dns from "node:dns/promises";
+import net from "node:net";
+import * as cheerio from "../../utils/htmlDom.js";
 import { cache } from "../../storage/cache.js";
 import { cleanArticleContent, canonicalNewsUrl, normalizeNewsHeadline } from "../../domain/newsQuality.js";
 import { logger } from "../../monitoring/logger.js";
 
 const FULL_ARTICLE_TTL_MS = 12 * 60 * 60_000;
-const FETCH_TIMEOUT_MS = 9_000;
+const NEGATIVE_COOLDOWN_MS = 90_000;
+const FETCH_TIMEOUT_MS = 10_000;
 const MAX_HTML_BYTES = 1_500_000;
-const MIN_SUFFICIENT_CONTENT_CHARS = 550;
+const MAX_REDIRECTS = 3;
+const MIN_SUFFICIENT_CONTENT_CHARS = 500;
 
 const FETCH_HEADERS = {
     "User-Agent": "Mozilla/5.0 (compatible; ContinuaReader/1.0; +https://continua.app)",
@@ -25,7 +29,7 @@ const BOILERPLATE_PATTERNS = [
     /^(follow us|join our|subscribe to|sign up for|get the latest|download the|share this|click here)/i,
     /^(copyright\s*©|all rights reserved|terms of service|privacy policy)/i,
     /^(tags|filed under|posted in|advertisement|sponsored content)\s*[:\-–]?$/i,
-    /^(by\s+[a-z\s.'-]{2,40}\s*\|?\s*\d{1,2}\s+\w+\s+\d{4})$/i,
+    /^by [a-z.'-]+(?: [a-z.'-]+){0,6}(?: \|)? \d{1,2} [a-z]+ \d{4}$/i,
 ];
 
 const NOISE_SELECTORS = [
@@ -46,26 +50,50 @@ const CONTENT_SELECTORS = [
     ".article__body",
     ".article-content",
     ".article__content",
+    ".article-text",
+    ".article__text",
     ".story-body",
     ".story-content",
     ".story__content",
     ".entry-content",
+    ".entry-body",
     ".post-content",
+    ".wp-block-post-content",
     ".td-post-content",
     ".tdb-block-inner .tdb-block-content",
     ".field-name-body",
     ".single-post-content",
+    ".single-article-content",
     ".single-content",
+    ".content-body",
     ".news-content",
     ".post-body",
     "article",
     "main",
 ];
 
+function isPrivateIp(ip) {
+    if (!net.isIP(ip)) return true;
+    if (ip === "::1" || ip.startsWith("fe80:") || ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("::ffff:127.") || ip.startsWith("::ffff:10.") || ip.startsWith("::ffff:192.168.") || ip.startsWith("::ffff:169.254.")) {
+        return true;
+    }
+    const parts = ip.split(".").map(Number);
+    if (parts.length === 4) {
+        const [a, b] = parts;
+        if (a === 0 || a === 10 || a === 127) return true;
+        if (a === 169 && b === 254) return true;
+        if (a === 172 && b >= 16 && b <= 31) return true;
+        if (a === 192 && b === 168) return true;
+        if (a === 100 && b >= 64 && b <= 127) return true;
+    }
+    return false;
+}
+
 function isSafePublicHttpUrl(rawUrl) {
     try {
         const parsed = new URL(rawUrl);
         if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+        if (parsed.username || parsed.password) return false;
         const host = parsed.hostname.toLowerCase();
         if (!host || host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false;
         // Reject raw IPv4/IPv6 literals (loopback, link-local, RFC1918, etc.)
@@ -76,9 +104,47 @@ function isSafePublicHttpUrl(rawUrl) {
     }
 }
 
+async function resolvePublicHostOk(rawUrl) {
+    if (!isSafePublicHttpUrl(rawUrl)) return false;
+    try {
+        const host = new URL(rawUrl).hostname;
+        const records = await dns.lookup(host, { all: true, verbatim: true });
+        return records.length > 0 && records.every((rec) => !isPrivateIp(rec.address));
+    } catch {
+        return false;
+    }
+}
+
+async function fetchPublicWithSafeRedirects(startUrl, headers) {
+    let current = startUrl;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        if (!(await resolvePublicHostOk(current))) {
+            return null;
+        }
+        const response = await fetch(current, {
+            headers,
+            redirect: "manual",
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        if (response.status >= 300 && response.status < 400) {
+            const loc = response.headers.get("location");
+            if (!loc) return null;
+            try {
+                current = new URL(loc, current).href;
+            } catch {
+                return null;
+            }
+            continue;
+        }
+        return response;
+    }
+    return null;
+}
+
 function isBoilerplateParagraph(text) {
-    if (text.length < 25) return true;
-    return BOILERPLATE_PATTERNS.some((re) => re.test(text));
+    const normalized = text.replace(/\s+/g, " ").trim();
+    if (normalized.length < 25) return true;
+    return BOILERPLATE_PATTERNS.some((re) => re.test(normalized));
 }
 
 function splitDenseArticleBody(raw) {
@@ -157,6 +223,19 @@ function collectParagraphs($, container, normalizedHeadline) {
     return paragraphs;
 }
 
+function htmlFragmentToProse(rawHtml, headline = "") {
+    if (!rawHtml) return "";
+    const $ = cheerio.load(`<div>${rawHtml}</div>`);
+    const root = $("div").first();
+    const parts = root
+        .find("p, li, blockquote")
+        .map((_, el) => $(el).text().replace(/\s+/g, " ").trim())
+        .get()
+        .filter((p) => !isBoilerplateParagraph(p));
+    const joined = parts.length ? parts.join("\n\n") : root.text().replace(/\s+/g, " ").trim();
+    return cleanArticleContent(headline, splitDenseArticleBody(joined)) ?? "";
+}
+
 export function extractArticleFromHtml(html, headline = "") {
     if (!html || typeof html !== "string") return { content: null, imageUrl: null };
     const $ = cheerio.load(html);
@@ -231,6 +310,35 @@ export function extractArticleFromHtml(html, headline = "") {
     return { content: cleaned, imageUrl };
 }
 
+async function fetchWordPressRestFallback(articleUrl, headline) {
+    try {
+        const parsed = new URL(articleUrl);
+        const segments = parsed.pathname.split("/").filter(Boolean);
+        const slug = segments[segments.length - 1]?.replace(/\.html?$/i, "");
+        if (!slug || !/^[a-z0-9][a-z0-9-]{2,120}$/i.test(slug)) return null;
+        const apiUrl = `${parsed.origin}/wp-json/wp/v2/posts?slug=${encodeURIComponent(slug)}&_fields=content,jetpack_featured_media_url`;
+        const response = await fetchPublicWithSafeRedirects(apiUrl, {
+            ...FETCH_HEADERS,
+            Accept: "application/json",
+        });
+        if (!response || !response.ok) return null;
+        const ctype = response.headers.get("content-type") ?? "";
+        if (!ctype.includes("json")) return null;
+        const posts = JSON.parse((await response.text()).slice(0, 512_000));
+        const post = Array.isArray(posts) ? posts[0] : null;
+        const rendered = post?.content?.rendered;
+        if (typeof rendered !== "string" || rendered.length < 120) return null;
+        const content = htmlFragmentToProse(rendered, headline);
+        if (!content || content.length < 300) return null;
+        const imageUrl = typeof post?.jetpack_featured_media_url === "string" && /^https?:\/\//i.test(post.jetpack_featured_media_url)
+            ? post.jetpack_featured_media_url
+            : null;
+        return { content, imageUrl };
+    } catch {
+        return null;
+    }
+}
+
 function hasSufficientContent(content, excerpt) {
     const body = String(content ?? "").trim();
     if (!body) return false;
@@ -242,22 +350,16 @@ function hasSufficientContent(content, excerpt) {
 
 export function rememberRssFullBody(articleUrl, headline, rawHtmlOrText) {
     if (!articleUrl || !rawHtmlOrText) return;
-    const text = cheerio.load(`<div>${rawHtmlOrText}</div>`)("div")
-        .find("p")
-        .map((_, el) => cheerio.load(el).text().replace(/\s+/g, " ").trim())
-        .get()
-        .filter((p) => p.length >= 25)
-        .join("\n\n") || cheerio.load(`<div>${rawHtmlOrText}</div>`)("div").text().replace(/\s+/g, " ").trim();
-    const cleaned = cleanArticleContent(headline, splitDenseArticleBody(text));
-    if (cleaned && cleaned.length >= 450) {
+    const cleaned = htmlFragmentToProse(rawHtmlOrText, headline);
+    if (cleaned && cleaned.length >= 420) {
         const key = `news:rss-body:${canonicalNewsUrl(articleUrl)}`;
         void cache.set(key, cleaned, 24 * 60 * 60_000).catch(() => {});
     }
 }
 
-export async function resolveFullArticleContent(item) {
+export async function resolveFullArticleContent(item, { forceRefresh = false } = {}) {
     if (!item) return item;
-    if (hasSufficientContent(item.content, item.excerpt)) {
+    if (!forceRefresh && hasSufficientContent(item.content, item.excerpt)) {
         return item;
     }
 
@@ -274,27 +376,55 @@ export async function resolveFullArticleContent(item) {
         return item;
     }
 
-    const cacheKey = `news:full-article:v2:${item.id}`;
-    const resolved = await cache.getOrSet(cacheKey, FULL_ARTICLE_TTL_MS, async () => {
-        try {
-            const response = await fetch(item.articleUrl, {
-                headers: FETCH_HEADERS,
-                redirect: "follow",
-                signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-            });
-            if (!response.ok) return { content: null, imageUrl: null };
-            const contentType = response.headers.get("content-type") ?? "";
-            if (!/html|xml/i.test(contentType)) return { content: null, imageUrl: null };
-            const html = (await response.text()).slice(0, MAX_HTML_BYTES);
-            return extractArticleFromHtml(html, item.headline);
-        } catch (err) {
-            logger.warn(
-                { newsId: item.id, url: item.articleUrl, err: err instanceof Error ? err.message : String(err) },
-                "On-demand article full-text fetch failed"
-            );
-            return { content: null, imageUrl: null };
+    const cacheKey = `news:full-article:v3:${item.id}`;
+    const cooldownKey = `news:full-article-miss:v3:${item.id}`;
+    if (!forceRefresh) {
+        const cached = await cache.get(cacheKey).catch(() => null);
+        if (cached?.content) {
+            return {
+                ...item,
+                content: cached.content.length > (item.content?.length ?? 0) ? cached.content : item.content,
+                imageUrl: item.imageUrl || cached.imageUrl || null,
+            };
         }
-    });
+        const recentlyMissed = await cache.get(cooldownKey).catch(() => null);
+        if (recentlyMissed) {
+            return item;
+        }
+    }
+
+    let resolved = { content: null, imageUrl: null };
+    try {
+        const response = await fetchPublicWithSafeRedirects(item.articleUrl, FETCH_HEADERS);
+        if (response && response.ok) {
+            const contentType = response.headers.get("content-type") ?? "";
+            if (/html|xml/i.test(contentType)) {
+                const html = (await response.text()).slice(0, MAX_HTML_BYTES);
+                resolved = extractArticleFromHtml(html, item.headline);
+            }
+        }
+        if (!hasSufficientContent(resolved.content, item.excerpt)) {
+            const wpFallback = await fetchWordPressRestFallback(item.articleUrl, item.headline);
+            if (wpFallback?.content && wpFallback.content.length > (resolved.content?.length ?? 0)) {
+                resolved = {
+                    content: wpFallback.content,
+                    imageUrl: resolved.imageUrl || wpFallback.imageUrl,
+                };
+            }
+        }
+    } catch (err) {
+        logger.warn(
+            { newsId: item.id, url: item.articleUrl, err: err instanceof Error ? err.message : String(err) },
+            "On-demand article full-text fetch failed"
+        );
+    }
+
+    if (hasSufficientContent(resolved.content, item.excerpt)) {
+        void cache.set(cacheKey, resolved, FULL_ARTICLE_TTL_MS).catch(() => {});
+    } else {
+        // Never cache failed extractions for 12h — keep only a short 90s cooldown so retries work cleanly.
+        void cache.set(cooldownKey, true, NEGATIVE_COOLDOWN_MS).catch(() => {});
+    }
 
     const bestContent =
         resolved?.content && resolved.content.length > (item.content?.length ?? 0)

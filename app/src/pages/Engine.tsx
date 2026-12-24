@@ -22,7 +22,8 @@ import { useStickyHeights } from "@/hooks/useStickyHeights";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bell, ChevronDown, RefreshCw, Search, X, Zap } from "lucide-react";
+import { ArrowLeft, Bell, ChevronDown, Compass, RefreshCw, Search, X, Zap } from "lucide-react";
+import { NewUserGuideSheet } from "@/components/shared/NewUserGuideSheet";
 import { ContinuaScoreCard } from "@/components/stock/ContinuaScore";
 import type { ContinuaScores } from "@/components/stock/ContinuaScore";
 import { useResearch } from "@/hooks/useResearch";
@@ -195,6 +196,7 @@ export default function Engine() {
   const [toolSearch, setToolSearch] = useState("");
   const [toolFinderOpen, setToolFinderOpen] = useState(false);
   const [tickerPickerOpen, setTickerPickerOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [tickerQuery, setTickerQuery] = useState("");
   const tickerPickerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -355,6 +357,15 @@ export default function Engine() {
             </p>
           </div>
           <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Open visual guide"
+              onClick={() => setGuideOpen(true)}
+              className="inline-flex items-center gap-1 h-8 rounded-full border border-border/70 bg-card px-2.5 text-[0.6875rem] font-semibold text-primary hover:border-border transition-colors"
+            >
+              <Compass className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Guide</span>
+            </button>
             <button
               type="button"
               aria-label="Quick search (⌘K)"
@@ -1027,6 +1038,7 @@ export default function Engine() {
           currentPrice={data?.quote?.lastPrice ?? 0}
         />
       )}
+      <NewUserGuideSheet open={guideOpen} onOpenChange={setGuideOpen} initialStep={1} />
     </div>
   );
 }

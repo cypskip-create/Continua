@@ -362,7 +362,7 @@ export default function StockCompare() {
             ) : (
               <button
                 onClick={() => setShowSearch(true)}
-                className="w-full h-12 rounded-full border border-dashed border-border/70 hover:border-primary/40 hover:bg-primary/5 flex items-center justify-center gap-2 text-sm font-medium transition-colors"
+                className="w-full h-12 rounded-full border border-dashed border-border/70 hover:border-border hover:bg-muted/50 flex items-center justify-center gap-2 text-sm font-medium transition-colors"
               >
                 <Plus className="h-4 w-4" />
                 Add Stock to Compare (<RollingNumber value={selectedStocks.length} />/4)

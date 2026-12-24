@@ -1,4 +1,5 @@
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import { publicCollectorRoute, validOperatorKey } from './operatorAccess.js';
 import { lightRouteAllowed } from '../scheduler/renderLight.js';
 import { env } from "../config/index.js";
@@ -18,6 +19,7 @@ import { newsScheduleStatus, refreshNewsSources, refreshIndexSource, refreshFina
 export function createServer() {
     const app = express();
     app.disable('x-powered-by');
+    app.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: false, legacyHeaders: false }));
     // Cloudflare cannot protect the direct Render scraper URL. Keep crawl,
     // archive, reprocessing and operator diagnostics private at their origin.
     app.use((req, res, next) => {
@@ -84,7 +86,7 @@ export function createServer() {
         }
         catch (err) {
             logger.error({ err, sourceId: source.id }, "Crawl trigger failed");
-            res.status(500).json({ error: "crawl_failed", message: err.message });
+            res.status(500).json({ error: "crawl_failed" });
         }
     });
     // Dry run — see what discover() would find WITHOUT downloading any
@@ -99,7 +101,7 @@ export function createServer() {
         }
         catch (err) {
             logger.error({ err }, "NSE announcements discover() failed");
-            res.status(500).json({ error: "discover_failed", message: err.message });
+            res.status(500).json({ error: "discover_failed" });
         }
     });
     // Phase 2: NSE announcements adapter. Separate from the generic
@@ -113,7 +115,7 @@ export function createServer() {
         }
         catch (err) {
             logger.error({ err }, "NSE announcements adapter run failed");
-            res.status(500).json({ error: "adapter_run_failed", message: err.message });
+            res.status(500).json({ error: "adapter_run_failed" });
         }
     });
     // Phase 6: visibility into permanently-failed URLs (§21, §39) —
@@ -142,7 +144,7 @@ export function createServer() {
         }
         catch (err) {
             logger.error({ err, sourceId: source.id }, "RSS discover() failed");
-            res.status(500).json({ error: "discover_failed", message: err.message });
+            res.status(500).json({ error: "discover_failed" });
         }
     });
     app.post("/adapters/rss/:sourceId", async (req, res) => {
@@ -158,7 +160,7 @@ export function createServer() {
         }
         catch (err) {
             logger.error({ err, sourceId: source.id }, "RSS adapter run failed");
-            res.status(500).json({ error: "adapter_run_failed", message: err.message });
+            res.status(500).json({ error: "adapter_run_failed" });
         }
     });
     // Phase 8: human review queue (§39) — the latest extraction per
@@ -184,7 +186,7 @@ export function createServer() {
         }
         catch (err) {
             logger.error({ err, artifactId }, "Reprocessing failed");
-            res.status(500).json({ error: "reprocess_failed", message: err.message });
+            res.status(500).json({ error: "reprocess_failed" });
         }
     });
     // Manual trigger for the extraction sweep (also runs on its own cron —
@@ -200,7 +202,7 @@ export function createServer() {
         }
         catch (err) {
             logger.error({ err }, "Extraction sweep failed");
-            res.status(500).json({ error: "sweep_failed", message: err.message });
+            res.status(500).json({ error: "sweep_failed" });
         }
     });
     // Phase 8: operational overview (§29-30, §40) — crawl state per

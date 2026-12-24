@@ -52,7 +52,10 @@ export function RoomChatDialog({ open, onOpenChange, room }: Props) {
   const [sending, setSending] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [fullScreen, setFullScreen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
   const dragStartYRef = useRef<number | null>(null);
+  const dragStartTimeRef = useRef(0);
   const dragDeltaYRef = useRef(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const authorCacheRef = useRef<Map<string, AuthorProfile>>(new Map());
@@ -204,90 +207,115 @@ export function RoomChatDialog({ open, onOpenChange, room }: Props) {
 
   if (!room) return null;
 
-  const finishDrag = () => {
+  const beginDrag = (clientY: number) => {
+    dragStartYRef.current = clientY;
+    dragStartTimeRef.current = performance.now();
+    dragDeltaYRef.current = 0;
+    setDragging(true);
+    setDragOffsetY(0);
+  };
+
+  const moveDrag = (clientY: number) => {
+    if (dragStartYRef.current == null) return;
+    const rawDelta = clientY - dragStartYRef.current;
+    dragDeltaYRef.current = rawDelta;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    if (fullScreen) {
+      setDragOffsetY(Math.max(0, Math.min(rawDelta, vh * 0.6)));
+    } else {
+      const maxExpand = Math.round(vh * 0.18);
+      setDragOffsetY(Math.max(-maxExpand, Math.min(rawDelta, vh * 0.5)));
+    }
+  };
+
+  const finishDrag = (cancelled = false) => {
     if (dragStartYRef.current == null) return;
     const delta = dragDeltaYRef.current;
+    const elapsed = Math.max(16, performance.now() - dragStartTimeRef.current);
+    const velocity = delta / elapsed;
     dragStartYRef.current = null;
     dragDeltaYRef.current = 0;
-    if (delta < -28) {
+    setDragging(false);
+    setDragOffsetY(0);
+    if (cancelled) return;
+    if (!fullScreen && (delta < -64 || (delta < -24 && velocity < -0.45))) {
       setFullScreen(true);
-    } else if (delta > 32) {
-      if (fullScreen) setFullScreen(false);
-      else onOpenChange(false);
-    } else {
-      setFullScreen((prev) => !prev);
+    } else if (fullScreen && (delta > 72 || (delta > 28 && velocity > 0.45))) {
+      setFullScreen(false);
+    } else if (!fullScreen && (delta > 110 || (delta > 48 && velocity > 0.65))) {
+      onOpenChange(false);
     }
+  };
+
+  const sheetStyle: React.CSSProperties = {
+    ...(fullScreen
+      ? {
+          paddingTop: "env(safe-area-inset-top, 0px)",
+          paddingBottom: "env(safe-area-inset-bottom, 0px)",
+        }
+      : {}),
+    ...(dragOffsetY < 0 && !fullScreen
+      ? { height: `calc(82dvh + ${Math.abs(dragOffsetY)}px)` }
+      : {}),
+    ...(dragOffsetY > 0
+      ? {
+          transform: fullScreen
+            ? `translate3d(0, ${dragOffsetY}px, 0)`
+            : `translate3d(-50%, ${dragOffsetY}px, 0)`,
+        }
+      : {}),
+    transition: dragging
+      ? "none"
+      : "height 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 220ms ease",
+    willChange: dragging ? "height, transform" : undefined,
   };
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) setFullScreen(false);
+        if (!next) {
+          setFullScreen(false);
+          setDragging(false);
+          setDragOffsetY(0);
+        }
         onOpenChange(next);
       }}
     >
       <DialogContent
         hideClose
         fullScreen={fullScreen}
-        style={
-          fullScreen
-            ? {
-                paddingTop: "env(safe-area-inset-top, 0px)",
-                paddingBottom: "env(safe-area-inset-bottom, 0px)",
-              }
-            : undefined
-        }
-        className={`p-0 flex flex-col overflow-hidden gap-0 transition-all duration-200 ${
+        style={sheetStyle}
+        className={`p-0 flex flex-col overflow-hidden gap-0 shadow-none ${
           fullScreen
             ? "inset-0 w-screen max-w-none h-[100dvh] max-h-[100dvh] rounded-none border-0"
-            : "max-w-lg h-[82dvh] rounded-2xl"
+            : "max-w-lg h-[82dvh] rounded-2xl border border-border"
         }`}
       >
-        {/* Draggable Full-Screen Handle Bar (Touch + Pointer) */}
+        {/* Smooth Draggable Sheet Handle Bar */}
         <div
-          role="button"
-          tabIndex={0}
-          aria-label={fullScreen ? "Drag down to exit full screen" : "Drag up for full screen"}
-          title={fullScreen ? "Drag down or tap to exit full screen" : "Drag up or tap for full screen"}
-          onTouchStart={(e) => {
-            dragStartYRef.current = e.touches[0]?.clientY ?? null;
-            dragDeltaYRef.current = 0;
-          }}
-          onTouchMove={(e) => {
-            if (dragStartYRef.current == null) return;
-            const y = e.touches[0]?.clientY;
-            if (y != null) dragDeltaYRef.current = y - dragStartYRef.current;
-          }}
-          onTouchEnd={finishDrag}
+          aria-label={fullScreen ? "Drag down to restore sheet" : "Drag up to expand full screen"}
+          title={fullScreen ? "Drag down to restore sheet" : "Drag up to expand full screen"}
           onPointerDown={(e) => {
-            if (e.pointerType === "touch") return;
-            dragStartYRef.current = e.clientY;
-            dragDeltaYRef.current = 0;
+            if (e.button !== 0 && e.pointerType === "mouse") return;
+            beginDrag(e.clientY);
             e.currentTarget.setPointerCapture?.(e.pointerId);
           }}
           onPointerMove={(e) => {
-            if (e.pointerType === "touch" || dragStartYRef.current == null) return;
-            dragDeltaYRef.current = e.clientY - dragStartYRef.current;
+            if (dragStartYRef.current == null) return;
+            moveDrag(e.clientY);
           }}
-          onPointerUp={(e) => {
-            if (e.pointerType === "touch") return;
-            finishDrag();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setFullScreen((prev) => !prev);
-            }
-          }}
-          className="flex flex-col items-center justify-center pt-3 pb-1.5 bg-background cursor-ns-resize touch-none select-none shrink-0"
+          onPointerUp={() => finishDrag(false)}
+          onPointerCancel={() => finishDrag(true)}
+          onDoubleClick={() => setFullScreen((prev) => !prev)}
+          className="flex flex-col items-center justify-center pt-3 pb-2 bg-background cursor-grab active:cursor-grabbing touch-none select-none shrink-0"
         >
           <span className="h-1.5 w-11 rounded-full bg-muted-foreground/35" />
         </div>
 
         <header className="flex items-center justify-between px-4 pt-1 pb-3 border-b border-border/70 bg-background">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-9 w-9 rounded-full flex items-center justify-center bg-primary/12 text-primary shrink-0">
+            <div className="h-9 w-9 rounded-full flex items-center justify-center bg-muted text-primary shrink-0">
               <MessageSquare className="h-4 w-4" />
             </div>
             <div className="min-w-0">

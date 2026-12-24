@@ -65,6 +65,7 @@
  * wildly from Last), re-verify against the rendered page for that ticker
  * before trusting it.
  */
+import { loadHtml } from "../../utils/htmlDom.js";
 import { logger } from "../../monitoring/logger.js";
 import { KNOWN_NSE_SYMBOLS } from "../nse/knownSymbols.js";
 import { AfxClient } from "../afx/afxClient.js";
@@ -168,7 +169,7 @@ async function fetchDailyHistory(symbol, from, to, retried = false) {
         if (!res.ok)
             return [];
         const html = await res.text();
-        const encoded = /<div id=['"]?myStocksChart_JS['"]?[^>]*>([\s\S]*?)<\/div>/i.exec(html)?.[1];
+        const encoded = loadHtml(html)("#myStocksChart_JS").first().text();
         if (!encoded) {
             if (!retried) {
                 chartSessionCache.delete(slug);

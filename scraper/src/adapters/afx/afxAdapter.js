@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import * as cheerio from "../../utils/htmlDom.js";
 import { getSource } from '../../storage/sourcesRepository.js';
 import { fetchWithRetry } from '../../crawler/httpClient.js';
 import { isAllowedByRobots } from '../../crawler/robotsCheck.js';

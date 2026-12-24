@@ -16,7 +16,7 @@
  * and optional `config.archiveUrls`, plus the publisher's live year-form
  * configuration and numbered pagination (2015 onward).
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "../../utils/htmlDom.js";
 import { fetchWithRetry } from "../../crawler/httpClient.js";
 import { isAllowedByRobots } from "../../crawler/robotsCheck.js";
 import { sha256 } from "../../crawler/hash.js";

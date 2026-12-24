@@ -77,7 +77,7 @@ export const screeningService = {
         return Object.values(SCREENER_PRESETS);
     },
     async screen(rawFilters) {
-        const presetDef = rawFilters.preset ? SCREENER_PRESETS[rawFilters.preset] : null;
+        const presetDef = rawFilters.preset && Object.hasOwn(SCREENER_PRESETS, rawFilters.preset) ? SCREENER_PRESETS[rawFilters.preset] : null;
         const filters = presetDef ? { ...presetDef.filters, ...Object.fromEntries(Object.entries(rawFilters).filter(([, v]) => v !== undefined)) } : rawFilters;
 
         const conditions = ["s.exchange = $1", "s.status = 'active'"];
@@ -115,7 +115,7 @@ export const screeningService = {
         if (filters.minMomentum3m != null) { conditions.push(`r.price_momentum_3m >= $${p++}`); params.push(filters.minMomentum3m); }
         if (filters.minAfriScore != null) { conditions.push(`sc.afri_score >= $${p++}`); params.push(filters.minAfriScore); }
 
-        const sortColumn = SORT_COLUMNS[filters.sortBy] ?? SORT_COLUMNS.afriScore;
+        const sortColumn = typeof filters.sortBy === "string" && Object.hasOwn(SORT_COLUMNS, filters.sortBy) ? SORT_COLUMNS[filters.sortBy] : SORT_COLUMNS.afriScore;
         const direction = filters.sortDirection === "asc" ? "ASC" : "DESC";
         const limit = Math.min(filters.limit ?? 50, 200);
         const res = await query(`SELECT s.symbol, s.id as "securityId", co.name as "companyName", c.name as sector,

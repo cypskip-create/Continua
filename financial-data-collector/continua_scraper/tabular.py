@@ -17,8 +17,10 @@ def table(rows,title,source_rows=None):
 
 
 def xml(body):
-    if b'<!DOCTYPE' in body or b'<!ENTITY' in body:raise ValueError('Spreadsheet XML declarations are unsupported')
-    return ET.fromstring(body)
+    if not isinstance(body,(bytes,bytearray)):raise ValueError('Spreadsheet XML must be raw bytes')
+    text=body.decode('utf-8')
+    if re.search(r'<!(?:doctype|entity)\b',text,re.I):raise ValueError('Spreadsheet XML declarations are unsupported')
+    return ET.fromstring(text)
 
 
 def parse_tabular(path,content_type):

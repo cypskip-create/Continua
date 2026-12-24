@@ -1,3 +1,4 @@
+import { safeHttpUrl } from "@/lib/safeUrl";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useMemo, useState } from "react";
 import type { ResearchRecord } from "@/api/marketResearchApi";
@@ -19,7 +20,7 @@ export function InstrumentHistory({ records, kind, loading, failed }: { records:
       <p className="my-3">Volume: {latest.payload.volume?.toLocaleString() ?? "Not reported"} · Open interest: {latest.payload.openInterest?.toLocaleString() ?? "Not reported"}</p>
       <ResearchChart data={history.filter(r => r.payload.price != null).map(r => ({ date: r.observedAt.slice(0,10), price: r.payload.price! }))} lines={[{ key: "price", label: "Reported price (KES)", color: "hsl(var(--primary))" }]} />
       <div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left">Date</th><th>Reported price (KES)</th><th>Volume</th></tr></thead><tbody>{history.map(r => <tr key={r.id}><td>{new Date(r.observedAt).toLocaleDateString("en-KE")}</td><td className="text-center"><RollingNumber value={r.payload.price} /></td><td className="text-center">{r.payload.volume ?? "—"}</td></tr>)}</tbody></table></div>
-      <a className="inline-block text-primary mt-4" href={latest.sourceUrl} target="_blank" rel="noopener noreferrer">Official source ↗</a>
+      <a className="inline-block text-primary mt-4" href={safeHttpUrl(latest.sourceUrl)} target="_blank" rel="noopener noreferrer">Official source ↗</a>
     </>}
   </section>;
 }

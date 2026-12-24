@@ -272,7 +272,7 @@ export function RobinhoodPerformanceChart({
               data={chartData}
               margin={{ top: 5, right: 0, left: 0, bottom: 5 }}
             >
-              <defs><linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={lineColor} stopOpacity={0.24}/><stop offset="100%" stopColor={lineColor} stopOpacity={0}/></linearGradient>
+              <defs>
                 <linearGradient
                   id={crosshairGradId}
                   x1="0"
@@ -317,7 +317,7 @@ export function RobinhoodPerformanceChart({
               <Area
                 type="linear"
                 dataKey="value"
-                fill={`url(#${fillId})`}
+                fill="transparent"
                 stroke={`url(#${crosshairGradId})`}
                 strokeWidth={1.75}
                 dot={chartData.length===1?{r:4,fill:lineColor}:false}

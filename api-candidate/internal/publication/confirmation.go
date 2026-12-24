@@ -116,8 +116,18 @@ func (s *Service) Confirm(ctx context.Context, candidateID string, raw json.RawM
 // Publish accepts only an already schema-validated body. Automatic publication
 // uses this same transaction-aware implementation within its savepoint.
 func (s *Service) Publish(ctx context.Context, tx *sql.Tx, candidateID string, b Confirmation) (*Result, error) {
-	table, ok := statementTables[b.StatementType]
-	if !ok || !b.UnitsVerified || len(b.Periods) == 0 {
+	var table string
+	switch b.StatementType {
+	case "income":
+		table = "income_statements"
+	case "balance":
+		table = "balance_sheets"
+	case "cashflow":
+		table = "cash_flow_statements"
+	default:
+		return nil, ErrInvalidConfirmation
+	}
+	if !b.UnitsVerified || len(b.Periods) == 0 {
 		return nil, ErrInvalidConfirmation
 	}
 	var status, sourceURL string

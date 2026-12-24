@@ -9,7 +9,7 @@
  * Flagged honestly via a capped confidence rather than pretending this
  * is equivalent to a proper content-extraction library.
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "../utils/htmlDom.js";
 export function extractArticleBodyText(html) {
     const $ = cheerio.load(html);
     $("script, style, nav, header, footer, aside, form, iframe, noscript, svg, canvas").remove();

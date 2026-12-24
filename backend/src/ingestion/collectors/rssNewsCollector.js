@@ -3,7 +3,7 @@
  * Ensures market.news_items stays continuously fresh even when the separate Render scraper
  * service is asleep or in render-light mode, without requiring Chromium or extra Neon polls.
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "../../utils/htmlDom.js";
 import { logger } from "../../monitoring/logger.js";
 import { newsRepository } from "../../storage/repositories/newsRepository.js";
 import { resolveStockMentions } from "../entityResolution/resolveStockMentions.js";
@@ -23,6 +23,10 @@ export const KENYAN_FINANCIAL_RSS_FEEDS = [
     { id: "nairobi-leo-business", name: "Nairobi Leo Business", url: "https://nairobileo.co.ke/feed/business" },
     { id: "techtrendske", name: "TechTrendsKE", url: "https://techtrendske.co.ke/feed/" },
     { id: "cma-kenya", name: "Capital Markets Authority Kenya", url: "https://www.cma.or.ke/feed/" },
+    { id: "kenyan-wallstreet", name: "The Kenyan Wallstreet", url: "https://kenyanwallstreet.com/feed/" },
+    { id: "eastafrican-business", name: "The EastAfrican Business", url: "https://www.theeastafrican.co.ke/service/rss/tea/1297954/feed.rss" },
+    { id: "bizna-kenya", name: "Bizna Kenya", url: "https://biznakenya.com/feed/" },
+    { id: "the-star-business", name: "The Star Kenya Business", url: "https://www.the-star.co.ke/rss/business" },
 ];
 
 const conditionalHeaders = new Map();

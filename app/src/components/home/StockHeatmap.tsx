@@ -88,7 +88,7 @@ export function StockHeatmap({ stocks }: StockHeatmapProps) {
             onClick={() => navigate(`/stock/${stock.symbol}`)}
             className={`
               relative overflow-hidden rounded-lg cursor-pointer
-              transition-all duration-300 hover:scale-[1.02] hover:z-10 hover:shadow-lg
+              transition-all duration-300 hover:scale-[1.02] hover:z-10 hover:opacity-95
               bg-gradient-to-br ${getHeatmapColor(stock.change)}
               ${isLarge ? 'col-span-2 row-span-2 min-h-[100px]' : isMedium ? 'col-span-1 row-span-2 min-h-[80px]' : 'min-h-[60px]'}
               active:scale-[0.98]

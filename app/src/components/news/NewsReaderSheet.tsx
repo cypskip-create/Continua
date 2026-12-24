@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { safeHttpUrl } from "@/lib/safeUrl";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -29,9 +31,10 @@ export function NewsReaderSheet({ item, open, onOpenChange }: NewsReaderSheetPro
 
 function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderSheetProps & { item: NewsItem; navigate: ReturnType<typeof useNavigate> }) {
   const closeTap = useTouchClick<HTMLButtonElement>();
+  const [refreshAttempt, setRefreshAttempt] = useState(0);
   const detail = useQuery({
-    queryKey: ["continua", "news", "detail", item.id],
-    queryFn: () => newsApi.getById(item.id),
+    queryKey: ["continua", "news", "detail", item.id, refreshAttempt],
+    queryFn: () => newsApi.getById(item.id, refreshAttempt > 0),
     enabled: open,
     staleTime: 10 * 60_000,
     retry: 1,
@@ -41,7 +44,7 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
   const { quotes } = useLiveQuotes(linkedSymbols);
   const fullContent = article.content?.trim() || "";
   const excerptText = article.excerpt?.trim() || "";
-  const hasFullArticle = fullContent.length >= 450 && fullContent.length > excerptText.length + 60;
+  const hasFullArticle = fullContent.length >= 420 && fullContent.length > excerptText.length + 50;
   const body = fullContent || excerptText;
   const paragraphs = body.split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
   const wordCount = body ? body.split(/\s+/).filter(Boolean).length : 0;
@@ -52,7 +55,7 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
       <DialogContent hideClose fullScreen aria-describedby={undefined} className="!flex flex-col gap-0 overflow-hidden border-0 p-0">
         <DialogTitle className="sr-only">{article.headline}</DialogTitle>
         <div className="flex min-h-0 flex-1 flex-col bg-background">
-          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b border-border/60 bg-background/95 px-4 backdrop-blur-xl">
+          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b border-border/60 bg-background/95 px-4 backdrop-blur-md">
             <button {...closeTap} type="button" aria-label="Close article" onClick={() => onOpenChange(false)} className="inline-btn -ml-2 grid h-10 w-10 place-items-center rounded-full hover:bg-muted">
               <ArrowLeft className="h-5 w-5" />
             </button>
@@ -125,14 +128,18 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
               </SkeletonRegion>
             )}
 
-            {detail.isError && !hasFullArticle && (
+            {!detail.isFetching && !hasFullArticle && (
               <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
-                <span>Could not load the full article body.</span>
+                <span>
+                  {detail.isError
+                    ? "Could not load the full article body."
+                    : "Showing publisher summary. Tap retry to fetch the full story."}
+                </span>
                 <button
                   type="button"
                   data-small-target
-                  onClick={() => void detail.refetch()}
-                  className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+                  onClick={() => setRefreshAttempt((n) => n + 1)}
+                  className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-primary hover:underline"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Retry
@@ -143,7 +150,7 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
           </div>
           <div className="shrink-0 border-t border-border/60 bg-background/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
             <a
-              href={article.articleUrl}
+              href={safeHttpUrl(article.articleUrl)}
               target="_blank"
               rel="noopener noreferrer"
               data-small-target

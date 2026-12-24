@@ -36,7 +36,7 @@ export function createManagedIdentityRouter({database,verifyAccess,providerFacto
   try{
    if(operation==='email'||operation.startsWith('mfa-'))return res.status(409).json({error:operation==='email'?'Email changes are unavailable with managed authentication':'Authenticator MFA is unavailable with managed authentication',code:'MANAGED_FEATURE_UNAVAILABLE'});
    if(['signup','signin','recover','google','verify-password'].includes(operation))await verifyBot(body.captchaToken,rateLimitClientIP(req,res));
-   if(['signup','signin','recover'].includes(operation)&&(typeof body.email!=='string'||body.email.length>254||!/^\S+@\S+\.\S+$/.test(body.email)))return res.status(400).json({error:'Enter a valid email address'});
+   if(['signup','signin','recover'].includes(operation)&&(typeof body.email!=='string'||body.email.length>254||!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(body.email)))return res.status(400).json({error:'Enter a valid email address'});
    if(['signup','signin','verify-password','reset-password'].includes(operation)&&(typeof body.password!=='string'||body.password.length<12||body.password.length>72))return res.status(400).json({error:'Use a password between 12 and 72 characters'});
    if(operation==='signup'){
     const metadata={...legalAcknowledgement(body.acknowledgement),full_name:String(body.name??'').trim().slice(0,100)};

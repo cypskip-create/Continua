@@ -61,15 +61,15 @@ export function WorkspaceSkeleton({path='/',label='Content is updating'}:{path?:
    ) : layout==='home' ? (
     <>
      <header className="skeleton-header"><i className="skeleton-brand-mark"/><i className="skeleton-bar title"/><div className="skeleton-header-right"><i className="skeleton-pill tiny-pill"/><i className="skeleton-control"/></div></header>
-     <div className="skeleton-session"><i className="skeleton-bar short"/><i className="skeleton-bar tiny"/></div>
+     <div className="skeleton-session"><i className="skeleton-bar mid"/><i className="skeleton-pill tiny-pill"/></div>
      <section className="skeleton-portfolio">
       <div className="skeleton-toolbar"><i className="skeleton-bar short"/><div>{[0,1,2,3,4].map(i=><i key={i} className="skeleton-bar tiny"/>)}</div></div>
       <i className="skeleton-value"/><i className="skeleton-bar mid"/>
       <div className="skeleton-plot"/>
       <div className="skeleton-metrics">{[0,1,2].map(i=><div key={i}><i className="skeleton-bar short"/><i className="skeleton-bar title"/></div>)}</div>
      </section>
-     <div className="skeleton-watch-row">{[0,1,2].map(i=><div key={i} className="skeleton-card-box"><i className="skeleton-bar short"/><i className="skeleton-bar title"/></div>)}</div>
-     <div className="skeleton-toolkit-grid">{[0,1,2,3].map(i=><div key={i} className="skeleton-card-box"><i className="skeleton-bar title"/><i className="skeleton-bar short"/></div>)}</div>
+     <div className="skeleton-toolbar"><i className="skeleton-bar title"/><i className="skeleton-bar tiny"/></div>
+     <div className="skeleton-route-rows">{[0,1,2].map(i=><div key={i} className="skeleton-instrument"><i className="skeleton-avatar"/><div><i className="skeleton-bar title"/><i className="skeleton-bar short"/></div><i className="skeleton-bar tiny"/></div>)}</div>
     </>
    ) : (
     <>

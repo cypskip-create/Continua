@@ -31,7 +31,7 @@ async function run(limit, extractionIds) {
     a.title,s.config FROM scraping.extractions e JOIN scraping.raw_artifacts a ON a.id=e.artifact_id
     JOIN scraping.sources s ON s.id=a.source_id WHERE s.enabled AND (a.content_type LIKE '%application/pdf%' OR (a.source_id='kakuzi-record-filings' AND a.content_type LIKE '%text/html%'))
     AND a.sha256 ~ '^[a-f0-9]{64}$' AND e.text IS NOT NULL
-    AND (a.source_id='nse' OR a.source_id='cbk-bond-history' OR a.source_id='kenyanstocks' OR a.source_id LIKE '%-filings')
+    AND (a.source_id='nse' OR a.source_id='cbk-bond-history' OR a.source_id='kenyanstocks' OR a.source_id='african-financials-kenya' OR a.source_id LIKE '%-filings')
     AND ($3::bigint[] IS NULL OR e.id=ANY($3))
     AND NOT EXISTS(SELECT 1 FROM scraping.extractions newer WHERE newer.artifact_id=e.artifact_id
       AND (newer.extracted_at>e.extracted_at OR (newer.extracted_at=e.extracted_at AND newer.id>e.id)))
@@ -113,7 +113,24 @@ async function run(limit, extractionIds) {
                                 source: row.source_id, exchange: 'NSE', documentUrl: row.document_url, documentTitle: row.title, tableIndex,
                                 detectedTable: entry.table, detectionConfidence: 1, scrapedArtifactId: row.artifact_id, scrapedExtractionId: row.id }, db);
                             const candidate = (await db.query('SELECT id::text FROM market.financial_statement_candidates WHERE scraped_extraction_id=$1 AND table_index=$2', [row.id, tableIndex])).rows[0];
-                            await confirmHistoricalColumns(candidate.id, entry.confirmation, db);
+                            // Skip already-published comparative prior periods that match existing canonical periods
+                            // so a newer annual report carrying last year's comparative column still publishes the new year.
+                            const symbolCode = issuer.id.slice(4);
+                            const stmtTable = entry.confirmation.statementType === 'income' ? 'income_statements' : entry.confirmation.statementType === 'balance' ? 'balance_sheets' : 'cash_flow_statements';
+                            const existingPeriodsRes = await db.query(
+                                `SELECT p.id FROM market.financial_periods p JOIN market.${stmtTable} s ON s.period_id = p.id WHERE p.security_id = $1`,
+                                [issuer.id],
+                            );
+                            const existingSet = new Set(existingPeriodsRes.rows.map(r => r.id));
+                            const unpublished = (entry.confirmation.periods ?? []).filter(col => {
+                                const pid = `NSE:period:${symbolCode}:${col.period.fiscalYear}${col.period.fiscalQuarter ? `Q${col.period.fiscalQuarter}` : ''}`;
+                                return !existingSet.has(pid);
+                            });
+                            if (unpublished.length > 0 && unpublished.length < (entry.confirmation.periods ?? []).length) {
+                                await confirmHistoricalColumns(candidate.id, { ...entry.confirmation, periods: unpublished }, db);
+                            } else if (unpublished.length > 0) {
+                                await confirmHistoricalColumns(candidate.id, entry.confirmation, db);
+                            }
                             ids.push(candidate.id);
                         }
                         // Commit the refresh request with the canonical figures. A

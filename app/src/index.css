@@ -270,18 +270,18 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     width: min(calc(100% - 24px), 420px);
     z-index: 50;
     border-radius: 9999px;
-    border: 1px solid hsl(var(--border) / 0.85);
-    background: hsl(var(--background) / 0.92);
-    backdrop-filter: blur(24px) saturate(1.3);
-    -webkit-backdrop-filter: blur(24px) saturate(1.3);
-    box-shadow: 0 8px 28px -6px hsl(220 20% 10% / 0.14);
+    border: 1px solid hsl(var(--border) / 0.9);
+    background: hsl(var(--background) / 0.95);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: none;
     pointer-events: auto;
     isolation: isolate;
   }
   .dark .bottom-nav {
-    background: rgba(22, 25, 29, 0.94);
-    border-color: rgba(60, 67, 79, 0.65);
-    box-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.78);
+    background: rgba(22, 25, 29, 0.96);
+    border-color: rgba(60, 67, 79, 0.7);
+    box-shadow: none;
   }
 
   .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 8px); }
@@ -292,17 +292,16 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     @apply flex flex-col items-center justify-center;
     min-height: 46px;
     border-radius: 9999px;
-    transition: background-color 0.2s ease, color 0.18s ease;
+    transition: background-color 0.16s ease, color 0.16s ease;
     touch-action: manipulation;
     pointer-events: auto;
   }
   .tab-item.active {
-    background: hsl(var(--accent));
+    background: hsl(var(--muted));
     color: hsl(var(--primary));
   }
   .dark .tab-item.active {
-    background: #0F1112;
-    box-shadow: inset 0 0 0 1px rgba(164, 144, 244, 0.24);
+    background: #1C2026;
     color: hsl(var(--primary));
   }
   .tab-item.inactive { @apply text-muted-foreground hover:text-foreground; }
@@ -345,7 +344,7 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     to { opacity: 1; transform: translateY(0); }
   }
 
-  /* Splash — quiet, premium. Mark scales in, wordmark drifts up. */
+  /* Splash — quiet, clean. Mark scales in, wordmark drifts up. */
   .splash-mark { animation: splashMark 900ms cubic-bezier(0.22, 1, 0.36, 1) both; }
   .splash-word { animation: splashWord 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both; }
   .splash-pulse { animation: splashPulse 1.6s ease-in-out infinite; }
@@ -391,36 +390,33 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
   @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
   /* Continua mark spin used by pull-to-refresh once a refresh is committed —
-     eased rather than linear so it feels purposeful, not like a loading
-     spinner, with a soft brand-colored glow trailing it. */
+     crisp and flat without ambient drop-shadow glow. */
   .continua-refresh-spin {
     animation: continuaSpin 0.85s cubic-bezier(0.65, 0, 0.35, 1) infinite;
   }
   @keyframes continuaSpin {
-    0% { transform: rotate(0deg) scale(1); filter: drop-shadow(0 0 0 hsl(var(--primary) / 0)); }
-    50% { transform: rotate(180deg) scale(1.08); filter: drop-shadow(0 0 10px hsl(var(--primary) / 0.5)); }
-    100% { transform: rotate(360deg) scale(1); filter: drop-shadow(0 0 0 hsl(var(--primary) / 0)); }
+    0% { transform: rotate(0deg) scale(1); }
+    50% { transform: rotate(180deg) scale(1.04); }
+    100% { transform: rotate(360deg) scale(1); }
   }
 
-  /* Breathing glow — still used by the splash screen's static mark. */
+  /* Subtle opacity pulse without outer glow shadow. */
   .refresh-breathe {
     animation: refreshBreathe 1.15s ease-in-out infinite;
   }
   @keyframes refreshBreathe {
     0%, 100% {
-      transform: scale(0.92);
-      opacity: 0.55;
-      box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
+      transform: scale(0.96);
+      opacity: 0.6;
     }
     50% {
-      transform: scale(1.06);
+      transform: scale(1.02);
       opacity: 1;
-      box-shadow: 0 0 22px 4px hsl(var(--primary) / 0.45);
     }
   }
 
   .glass {
-    @apply bg-background/70 backdrop-blur-xl border border-border/50;
+    @apply bg-background/85 backdrop-blur-md border border-border/60;
   }
 
   .scroll-smooth { scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
@@ -449,31 +445,27 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
     100% { transform: translateY(-220px) scale(0.9); opacity: 0; }
   }
 
-  /* Pill segmented tab — used everywhere for sub-nav */
+  /* Pill segmented tab — flat, static, crisp. */
   .pill-tab {
     @apply px-3 py-1.5 rounded-full text-xs font-medium transition-colors;
     @apply text-muted-foreground hover:text-foreground;
   }
   .pill-tab.active {
     @apply bg-primary text-primary-foreground;
-    box-shadow: 0 6px 16px -4px hsl(var(--primary) / 0.5);
+    box-shadow: none;
   }
 
-  /* Shared "selected/primary" treatment for pills, segmented controls, and
-     CTA buttons — brand-colored fill with a soft glow underneath, instead
-     of the old bg-foreground/text-background invert (which read as a solid
-     white pill in dark mode, since --foreground is near-white there). */
+  /* Static brand active indicator — solid Continua purple with zero ambient glow. */
   .brand-active {
     @apply bg-primary text-primary-foreground;
-    box-shadow: 0 6px 16px -4px hsl(var(--primary) / 0.5);
+    box-shadow: none;
   }
 
-  /* Exact light/dark inverse requested for selected navigation pills.
-     Defined after .pill-tab so its text color cannot be overridden. */
+  /* Exact light/dark inverse for selected navigation pills — flat, no glow. */
   .contrast-active {
     background: hsl(var(--foreground));
     color: hsl(var(--background));
-    box-shadow: 0 4px 12px -5px hsl(var(--foreground) / 0.4);
+    box-shadow: none;
   }
   .adaptive-tab[data-state="active"] {
     background: hsl(var(--foreground));
@@ -482,13 +474,11 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
 
   /* Sticky sub-nav strip */
   .sub-nav {
-    @apply sticky top-[57px] z-30 bg-background/85 backdrop-blur-xl border-b border-border/60;
+    @apply sticky top-[57px] z-30 bg-background/95 backdrop-blur-md border-b border-border/60;
   }
 
   .upgrade-banner {
-    @apply rounded-xl p-3 flex items-center justify-between cursor-pointer;
-    background: hsl(var(--primary) / 0.06);
-    border: 1px solid hsl(var(--primary) / 0.15);
+    @apply rounded-xl p-3 flex items-center justify-between cursor-pointer bg-card border border-border;
   }
 
   /* Research flow — generous vertical rhythm so charts breathe and read as

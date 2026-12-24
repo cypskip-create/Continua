@@ -107,7 +107,7 @@ export function LiveConferencePlayer({ conference, open, onClose }: LiveConferen
         <div ref={containerRef} className="flex flex-col">
           {/* Player */}
           <div className="relative bg-black aspect-video w-full overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/25 via-black to-accent/15 flex items-center justify-center">
+            <div className="absolute inset-0 bg-black flex items-center justify-center">
               <div className="text-center">
                 <Radio className="h-14 w-14 text-primary mx-auto mb-3 animate-pulse" />
                 <h3 className="text-white font-semibold text-base px-4">{conference.title}</h3>
@@ -127,7 +127,7 @@ export function LiveConferencePlayer({ conference, open, onClose }: LiveConferen
               {floats.map(f => (
                 <div key={f.id} className="absolute bottom-20 animate-[reaction-float_2.2s_ease-out_forwards]"
                      style={{ left: `${f.left}%` }}>
-                  <f.Icon className={`h-7 w-7 ${f.color} fill-current drop-shadow-lg`} />
+                  <f.Icon className={`h-7 w-7 ${f.color} fill-current`} />
                 </div>
               ))}
             </div>

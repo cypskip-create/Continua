@@ -8,7 +8,7 @@ dotenv.config({path:fileURLToPath(new URL('../../backend/.env.local',import.meta
 const connection=process.env.DATABASE_URL;
 if(!connection)throw new Error('Configured database connection not available');
 const url=new URL(connection);
-if(!url.username.includes('jjsetogmnumoudrovpzn')&&!url.hostname.includes('jjsetogmnumoudrovpzn'))
+if(!url.username.includes('jjsetogmnumoudrovpzn')&&(url.hostname !== "db.jjsetogmnumoudrovpzn.supabase.co" && !url.hostname.endsWith(".pooler.supabase.com")))
     throw new Error('Owned production database connection not available');
 const pool=new pg.Pool({connectionString:connection,connectionTimeoutMillis:10000,statement_timeout:15000,max:1});
 try {

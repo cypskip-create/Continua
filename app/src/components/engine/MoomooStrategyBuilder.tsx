@@ -491,12 +491,6 @@ export function MoomooStrategyBuilder({ symbol, exchange = "NSE", currency = "KE
             <div className="h-52 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={result.equityCurve} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="stratEqFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
-                      <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} />
                   <XAxis
                     dataKey="timestamp"
@@ -520,7 +514,7 @@ export function MoomooStrategyBuilder({ symbol, exchange = "NSE", currency = "KE
                     formatter={(value: unknown) => [`${currency} ${Number(value).toLocaleString()}`, "Equity"]}
                     labelFormatter={(label) => (typeof label === "string" ? label.slice(0, 10) : "")}
                   />
-                  <Area type="monotone" dataKey="equity" stroke="hsl(var(--primary))" fill="url(#stratEqFill)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="equity" stroke="hsl(var(--primary))" fill="transparent" strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

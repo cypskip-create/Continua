@@ -32,8 +32,8 @@ def quote_candidate(html,symbol,now=None,*,document=None):
     # Keep price, previous close and session date in the same source paragraph;
     # unrelated news/peer prose elsewhere cannot supply a missing field.
     paragraphs=[re.sub(r'\s+',' ',p.get_text(' ',strip=True)) for p in page.select('p')]
-    text=next((p for p in paragraphs if re.search(r'current share price of .+? is KES\s*[\d,.]+',p,re.I)),'')
-    current=re.search(r'current share price of (.+?) is KES\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?=\s|[,.;](?:\s|$)|$)',text,re.I)
+    text=next((p for p in paragraphs if re.search(r'current share price of [^.]{1,200}? is KES\s*[\d,.]+',p,re.I)),'')
+    current=re.search(r'current share price of ([^.]{1,200}?) is KES\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?=\s|[,.;](?:\s|$)|$)',text,re.I)
     previous=re.search(r'previous closing price of\s*([\d,.]+)\s*KES',text,re.I)
     observed=re.search(r'closed its last trading day \(([^)]+)\)',text,re.I)
     # A related-stock paragraph must not become this issuer's current quote.

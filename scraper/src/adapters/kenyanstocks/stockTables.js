@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import * as cheerio from "../../utils/htmlDom.js";
 export function publisherNumber(raw) {
     const stripped = raw.replace(/[▲▼↑↓,]/g, '').trim();
     const negative = stripped.startsWith('(') && stripped.endsWith(')');

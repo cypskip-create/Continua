@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import * as cheerio from "../utils/htmlDom.js";
 /** Preserve real table columns/period headers; never guess units or fiscal years. */
 export function extractHtmlFinancialTables(html) {
     const $ = cheerio.load(html);
