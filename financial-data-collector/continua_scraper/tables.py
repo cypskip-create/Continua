@@ -124,7 +124,7 @@ def publisher_view(html,page_url):
 
 NUMERIC=re.compile(r'^\(?-?\d[\d,]*(\.\d+)?\)?%?$')
 def _text_row(line):
-    if re.search(r'(\.\s*){3,}',line):return None
+    if re.search(r'\.\s*\.\s*\.',line):return None
     tokens=line.strip().split()
     if len(tokens)<2:return None
     split=len(tokens)

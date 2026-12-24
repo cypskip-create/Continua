@@ -40,7 +40,7 @@ import { StockAlertDialog } from "@/components/alerts/StockAlertDialog";
 import { EngineForecastDesk, EngineReportsDesk, BriefingDecisionDesk, EvidenceLedger, ValuationSensitivityDesk, OwnershipAuditDesk, TechnicalResearchDesk, ScenarioWorkbench } from "@/components/engine/EngineResearchTools";
 import { ValuationPreview } from "@/components/stock/FundamentalResearch";
 import { premiumEngineTools, canUseEngineTool } from "@/lib/subscription";
-import { useEngineBundle } from '@/hooks/useEngineBundle';
+import { useEngineBundle, prefetchEngineBundle } from '@/hooks/useEngineBundle';
 import { ToolHelp } from "@/components/shared/ToolHelp";
 import { EngineRiskLab } from "@/components/engine/EngineRiskLab";
 import { CompanyEvidenceDesk } from "@/components/engine/CompanyEvidenceDesk";
@@ -518,7 +518,7 @@ export default function Engine() {
                     <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
                   </button>
                   {tickerPickerOpen && (
-                    <div className="absolute left-0 top-full z-40 mt-1.5 w-72 sm:w-80 rounded-xl border border-border bg-popover p-2 shadow-xl animate-fade-in">
+                    <div className="absolute left-0 top-full z-40 mt-1.5 w-72 sm:w-80 rounded-xl border border-border bg-popover p-2 animate-fade-in">
                       <div className="relative mb-2">
                         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                         <input
@@ -545,6 +545,7 @@ export default function Engine() {
                               <button
                                 key={item.symbol}
                                 type="button"
+                                onPointerEnter={() => prefetchEngineBundle(queryClient, { owner: user?.id, plan: profile?.subscription_plan, exchange, symbol: item.symbol })}
                                 onClick={() => {
                                   const next = new URLSearchParams(params);
                                   next.set("symbol", item.symbol);
@@ -596,6 +597,8 @@ export default function Engine() {
                   <button
                     key={tk}
                     type="button"
+                    onPointerEnter={() => prefetchEngineBundle(queryClient, { owner: user?.id, plan: profile?.subscription_plan, exchange, symbol: tk })}
+                    onFocus={() => prefetchEngineBundle(queryClient, { owner: user?.id, plan: profile?.subscription_plan, exchange, symbol: tk })}
                     onClick={() => {
                       const next = new URLSearchParams(params);
                       next.set("symbol", tk);
@@ -654,7 +657,7 @@ export default function Engine() {
                       setTool(item);
                       event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
                     }}
-                    className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors ${tool === item ? "bg-primary text-primary-foreground shadow-sm" : "bg-muted/45 text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+                    className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors ${tool === item ? "bg-primary text-primary-foreground" : "bg-muted/45 text-muted-foreground hover:bg-muted hover:text-foreground"}`}
                   >
                     {item}
                     {!fullEngine && !premiumEngineTools.includes(item) && <span className="ml-1.5 text-[0.65rem] opacity-80">· Plus</span>}
@@ -725,9 +728,36 @@ export default function Engine() {
               </section>
             )}
             {!toolAllowed ? <section className="py-6 space-y-3"><h3 className="text-lg font-semibold">{tool} is included with Premium Plus</h3><p className="text-sm text-muted-foreground">Your Premium company research and all expanded Fundamentals Forecast details remain available.</p><Link to="/upgrade" className="text-primary font-semibold">Explore Premium Plus →</Link></section> : group.name === "My workspace" || (tool==='Risk lab'||tool==='Risk Intelligence'||['Macro','Factors','Optimization','Backtesting','Events','Monte Carlo','Liquidity','Exposure Graph','Research case','Market Monitor','Strategy Lab'].includes(tool)) ? null : query.isLoading ? (
-              <p role="status" className="py-10 text-sm text-muted-foreground">
-                Preparing your analysis…
-              </p>
+              <div role="status" aria-busy="true" className="py-5 space-y-4">
+                <p className="text-xs font-medium text-muted-foreground">Preparing {symbol} analysis…</p>
+                <div className="rounded-2xl border border-border/60 bg-card p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="space-y-1.5 flex-1">
+                      <div className="h-3.5 w-28 rounded bg-muted animate-pulse" />
+                      <div className="h-6 w-44 rounded bg-muted animate-pulse" />
+                    </div>
+                    <div className="h-10 w-24 rounded-xl bg-muted animate-pulse" />
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                    {[0, 1, 2, 3].map((k) => (
+                      <div key={k} className="rounded-xl border border-border/50 bg-background p-3 space-y-1.5">
+                        <div className="h-2.5 w-14 rounded bg-muted animate-pulse" />
+                        <div className="h-4 w-20 rounded bg-muted animate-pulse" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[0, 1].map((k) => (
+                    <div key={k} className="rounded-2xl border border-border/60 bg-card p-4 space-y-2.5">
+                      <div className="h-3.5 w-32 rounded bg-muted animate-pulse" />
+                      <div className="h-3 w-full rounded bg-muted/80 animate-pulse" />
+                      <div className="h-3 w-5/6 rounded bg-muted/80 animate-pulse" />
+                      <div className="h-3 w-2/3 rounded bg-muted/80 animate-pulse" />
+                    </div>
+                  ))}
+                </div>
+              </div>
             ) : query.isError && (!data || (query.error instanceof ContinuaApiError && [401,403].includes(query.error.status))) ? (
               <div className="py-8 space-y-3">
                 <p role="alert" className="text-sm text-muted-foreground">

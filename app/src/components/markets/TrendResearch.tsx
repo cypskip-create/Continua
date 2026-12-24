@@ -16,7 +16,18 @@ export function TrendResearch({
 }) {
   const [first, setFirst] = useState("KCB"),
     [second, setSecond] = useState("EQTY"),
-    [period, setPeriod] = useState("3M");
+    [period, setPeriodState] = useState(() => {
+      try {
+        const saved = typeof window !== "undefined" ? window.localStorage.getItem("continua:trend-period:v1") : null;
+        return saved === "1M" || saved === "3M" || saved === "1Y" ? saved : "3M";
+      } catch {
+        return "3M";
+      }
+    });
+  const setPeriod = (next: string) => {
+    setPeriodState(next);
+    try { window.localStorage.setItem("continua:trend-period:v1", next); } catch { /* ignore */ }
+  };
   const requested = symbols?.length ? symbols : [first, second];
   const key = [...new Set(requested)].sort();
   const history = useQuery({

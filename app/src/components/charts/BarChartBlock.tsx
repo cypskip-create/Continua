@@ -1,21 +1,10 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
-/**
- * Moomoo-style research bar chart.
- *
- * Design rules (matched to Moomoo's fundamentals charts):
- *  • Generous canvas — 260px tall by default, full container width.
- *  • Thick, well-spaced bars (18px wide, 24% category gap).
- *  • NO tooltip on tap. Tapping a group moves the value readout that sits
- *    directly beneath the chart, above the colour key. Each series value is
- *    stacked on its own line and painted in that series' colour.
- *  • Annual / Quarterly dropdown when quarterly data is supplied:
- *    annual shows the last 3 years, quarterly the last 5 quarters.
- */
+import { FUNDAMENTAL_BAR_SIZE } from "@/lib/financialPresentation";
 import { useMemo, useState } from "react";
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Cell,
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Cell,
 } from "recharts";
-import { axisStyle, gridStyle } from "@/lib/chartPalette";
+import { axisStyle } from "@/lib/chartPalette";
 import {
   ChartPeriod, lastAnnual, lastQuarterly, ANNUAL_PERIODS, QUARTERLY_PERIODS,
 } from "@/lib/chartPeriods";
@@ -29,11 +18,9 @@ export interface BarSeries {
 interface Props {
   /** Section eyebrow shown above the chart. */
   title: string;
-  /** Annual rows (full history — trimmed internally to the last 3). */
+  /** Annual rows (full history — trimmed internally to ANNUAL_PERIODS). */
   annual: any[];
-  /** Shows the Annual / Quarterly dropdown, but only once real `quarterly`
-   *  rows are supplied — there is no fabricated fallback, so passing this
-   *  true with no `quarterly` data has no visible effect. */
+  /** Shows the Annual / Quarterly toggle when opted in. */
   allowQuarterly?: boolean;
   /** Real quarterly rows (from a quarterly-period financials fetch). */
   quarterly?: any[];
@@ -50,10 +37,15 @@ interface Props {
   right?: React.ReactNode;
   note?: string;
   stackId?: string;
-  /** Override how many annual rows to show (default 3). */
+  /** Override how many annual rows to show. */
   annualCount?: number;
 }
 
+/**
+ * Uniform flat bar chart used across Fundamentals & Past Performance.
+ * Readout sits cleanly ABOVE the plot (matching InlineChartContainer) and
+ * every bar uses solid uniform fill with zero dimmed/glowing contrast.
+ */
 export function BarChartBlock({
   title, annual, allowQuarterly, quarterly, xKey, series,
   yFmt, valueFmt, colorFor, height = 260, right, note, stackId, annualCount,
@@ -62,9 +54,6 @@ export function BarChartBlock({
   const [active, setActive] = useState<number | null>(null);
 
   const hasQuarterly = !!quarterly && quarterly.length > 0;
-  // Falling back to annual bars while the dropdown reads "Quarterly" would
-  // misrepresent what's on screen, so an empty quarterly result shows its
-  // own explicit empty state instead of silently substituting annual data.
   const showingEmptyQuarterly = period === "quarterly" && !hasQuarterly;
 
   const data = useMemo(() => {
@@ -86,80 +75,84 @@ export function BarChartBlock({
         <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{title}</p>
         <div className="flex items-center gap-1.5">
           {right}
-          {/* Shown whenever the caller opts in, not just once quarterly
-              rows happen to exist — otherwise the control disappears for
-              any stock the quarterly pipeline hasn't reached yet, which
-              reads as the feature being broken rather than as "no data
-              yet" for this one stock. */}
           {allowQuarterly && (
-            <div role="tablist" aria-label="Reporting period" className="flex gap-1">{(["annual", "quarterly"] as const).map(value => <button key={value} role="tab" aria-selected={period === value} onClick={() => { setPeriod(value); setActive(null); }} className={`px-3 py-1.5 text-xs font-semibold rounded-full ${period === value ? "contrast-active" : "text-muted-foreground"}`}>{value === "annual" ? "Annual" : "Quarterly"}</button>)}</div>
+            <div role="tablist" aria-label="Reporting period" className="flex gap-1">
+              {(["annual", "quarterly"] as const).map(value => (
+                <button
+                  key={value}
+                  role="tab"
+                  aria-selected={period === value}
+                  onClick={() => { setPeriod(value); setActive(null); }}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-full ${period === value ? "contrast-active" : "text-muted-foreground"}`}
+                >
+                  {value === "annual" ? "Annual" : "Quarterly"}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       </div>
 
+      {/* Top value readout — positioned ABOVE the chart to match all other charts */}
+      {row && !showingEmptyQuarterly && (
+        <div
+          className="min-h-8 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs tabular-nums pb-1.5"
+          aria-label="Chart values"
+        >
+          <span className="text-muted-foreground font-medium">{String(row[xKey])}</span>
+          {series.map(s => (
+            <span key={s.key} style={{ color: colorFor ? colorFor(row, s) : s.color }}>
+              {s.label}: <strong><RollingNumber value={fmt(row[s.key], s)} /></strong>
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="border-t border-border/60 pt-3" style={{ height }}>
         {showingEmptyQuarterly ? (
           <div className="h-full flex items-center justify-center">
-            <p className="text-[0.6875rem] text-muted-foreground text-center px-6">No quarterly figures on file for this stock yet — try Annual.</p>
+            <p className="text-[0.6875rem] text-muted-foreground text-center px-6">
+              No quarterly figures on file for this stock yet — try Annual.
+            </p>
           </div>
         ) : (
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={data}
-            margin={{ top: 10, right: 6, bottom: 0, left: -14 }}
-            barCategoryGap="24%"
-            barGap={4}
-            onClick={(s: any) => {
-              if (s && typeof s.activeTooltipIndex === "number") setActive(s.activeTooltipIndex);
-            }}
-          >
-            <XAxis dataKey={xKey} {...axisStyle} interval={0} />
-            <YAxis {...axisStyle} tickFormatter={yFmt as any} width={44} />
-            {series.map(s => (
-              <Bar
-                key={s.key}
-                dataKey={s.key}
-                name={s.label}
-                fill={s.color}
-                radius={[3, 3, 0, 0]}
-                barSize={12}
-                stackId={stackId}
-                isAnimationActive={false}
-                onClick={(_row: any, index: number) => setActive(index)}
-              >
-                {data.map((r, i) => (
-                  <Cell
-                    key={i}
-                    fill={colorFor ? colorFor(r, s) : s.color}
-                    fillOpacity={i === idx ? 1 : 0.72}
-                  />
-                ))}
-              </Bar>
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={data}
+              margin={{ top: 10, right: 6, bottom: 0, left: -14 }}
+              barCategoryGap="24%"
+              barGap={4}
+              onClick={(s: any) => {
+                if (s && typeof s.activeTooltipIndex === "number") setActive(s.activeTooltipIndex);
+              }}
+            >
+              <XAxis dataKey={xKey} {...axisStyle} interval={0} />
+              <YAxis {...axisStyle} tickFormatter={yFmt as any} width={44} />
+              {series.map(s => (
+                <Bar
+                  key={s.key}
+                  dataKey={s.key}
+                  name={s.label}
+                  fill={s.color}
+                  radius={[4, 4, 0, 0]}
+                  barSize={FUNDAMENTAL_BAR_SIZE}
+                  stackId={stackId}
+                  isAnimationActive={false}
+                  onClick={(_row: any, index: number) => setActive(index)}
+                >
+                  {data.map((r, i) => (
+                    <Cell
+                      key={i}
+                      fill={colorFor ? colorFor(r, s) : s.color}
+                      fillOpacity={1}
+                    />
+                  ))}
+                </Bar>
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
         )}
       </div>
-
-      {/* Value readout — below the chart, above the key (Moomoo pattern) */}
-      {row && !showingEmptyQuarterly && (
-        <div className="mt-2 pt-2 border-t border-border/40">
-          <p className="text-[0.625rem] font-semibold text-muted-foreground mb-1">{String(row[xKey])}</p>
-          <div className="space-y-0.5">
-            {series.map(s => (
-              <div key={s.key} className="flex items-baseline justify-between gap-3">
-                <span className="text-[0.625rem]" style={{ color: colorFor ? colorFor(row, s) : s.color }}>{s.label}</span>
-                <span
-                  className="text-[0.75rem] font-semibold tabular"
-                  style={{ color: colorFor ? colorFor(row, s) : s.color }}
-                >
-                  <RollingNumber value={fmt(row[s.key], s)} />
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Colour key */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">

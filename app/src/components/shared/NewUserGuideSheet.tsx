@@ -109,17 +109,18 @@ export function NewUserGuideSheet({
         </div>
 
         {/* Step dots */}
-        <div className="flex items-center justify-center gap-1.5 pt-1" role="tablist" aria-label="Guide steps">
+        <div className="flex items-center justify-center gap-1.5 py-1" role="tablist" aria-label="Guide steps">
           {GUIDE_STEPS.map((s, idx) => (
             <button
               key={s.title}
               type="button"
               role="tab"
+              data-small-target
               aria-selected={idx === step}
               aria-label={`Go to step ${idx + 1}`}
               onClick={() => setStep(idx)}
-              className={`h-1.5 rounded-full transition-all ${
-                idx === step ? "w-6 bg-primary" : "w-1.5 bg-muted-foreground/30 hover:bg-muted-foreground/50"
+              className={`h-2 rounded-full transition-all ${
+                idx === step ? "w-6 bg-primary" : "w-2 bg-muted-foreground/30 hover:bg-muted-foreground/50"
               }`}
             />
           ))}

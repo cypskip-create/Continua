@@ -6,14 +6,14 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 
 | Method | Route | Effective identity / entitlement boundary | Source |
 | --- | --- | --- | --- |
-| POST | `/:roomId/end` | Verified owner; live Space session & host role checks | [spaces.routes.js:134](../../backend/src/api/routes/spaces.routes.js#L134) |
-| POST | `/:roomId/hand` | Verified owner; live Space session & host role checks | [spaces.routes.js:87](../../backend/src/api/routes/spaces.routes.js#L87) |
-| POST | `/:roomId/join` | Verified owner; live Space session & host role checks | [spaces.routes.js:37](../../backend/src/api/routes/spaces.routes.js#L37) |
-| POST | `/:roomId/leave` | Verified owner; live Space session & host role checks | [spaces.routes.js:121](../../backend/src/api/routes/spaces.routes.js#L121) |
-| POST | `/:roomId/mic` | Verified owner; live Space session & host role checks | [spaces.routes.js:76](../../backend/src/api/routes/spaces.routes.js#L76) |
-| POST | `/:roomId/react` | Verified owner; live Space session & host role checks | [spaces.routes.js:110](../../backend/src/api/routes/spaces.routes.js#L110) |
-| POST | `/:roomId/role` | Verified owner; live Space session & host role checks | [spaces.routes.js:98](../../backend/src/api/routes/spaces.routes.js#L98) |
-| POST | `/:roomId/sync` | Verified owner; live Space session & host role checks | [spaces.routes.js:55](../../backend/src/api/routes/spaces.routes.js#L55) |
+| POST | `/:roomId/end` | Verified owner; live Space session & host role checks | [spaces.routes.js:147](../../backend/src/api/routes/spaces.routes.js#L147) |
+| POST | `/:roomId/hand` | Verified owner; live Space session & host role checks | [spaces.routes.js:100](../../backend/src/api/routes/spaces.routes.js#L100) |
+| POST | `/:roomId/join` | Verified owner; live Space session & host role checks | [spaces.routes.js:50](../../backend/src/api/routes/spaces.routes.js#L50) |
+| POST | `/:roomId/leave` | Verified owner; live Space session & host role checks | [spaces.routes.js:134](../../backend/src/api/routes/spaces.routes.js#L134) |
+| POST | `/:roomId/mic` | Verified owner; live Space session & host role checks | [spaces.routes.js:89](../../backend/src/api/routes/spaces.routes.js#L89) |
+| POST | `/:roomId/react` | Verified owner; live Space session & host role checks | [spaces.routes.js:123](../../backend/src/api/routes/spaces.routes.js#L123) |
+| POST | `/:roomId/role` | Verified owner; live Space session & host role checks | [spaces.routes.js:111](../../backend/src/api/routes/spaces.routes.js#L111) |
+| POST | `/:roomId/sync` | Verified owner; live Space session & host role checks | [spaces.routes.js:68](../../backend/src/api/routes/spaces.routes.js#L68) |
 | GET | `/announcements/:symbol` | Public project API key; public market/research data | [announcements.routes.js:7](../../backend/src/api/routes/announcements.routes.js#L7) |
 | POST | `/backtest` | Verified owner; fresh Premium or Plus | [backtest.routes.js:9](../../backend/src/api/routes/backtest.routes.js#L9) |
 | POST | `/backtest/visual` | Verified owner; fresh Premium or Plus | [backtest.routes.js:10](../../backend/src/api/routes/backtest.routes.js#L10) |
@@ -109,9 +109,9 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/indicators/:symbol/summary` | Public project API key; public market/research data | [indicators.routes.js:10](../../backend/src/api/routes/indicators.routes.js#L10) |
 | GET | `/indices` | Public project API key; public market/research data | [indices.routes.js:16](../../backend/src/api/routes/indices.routes.js#L16) |
 | GET | `/instruments` | Public project API key; public market/research data | [instruments.routes.js:7](../../backend/src/api/routes/instruments.routes.js#L7) |
-| GET | `/market-research/earnings` | Public project API key; public market/research data | [marketResearch.routes.js:88](../../backend/src/api/routes/marketResearch.routes.js#L88) |
+| GET | `/market-research/earnings` | Public project API key; public market/research data | [marketResearch.routes.js:90](../../backend/src/api/routes/marketResearch.routes.js#L90) |
 | GET | `/market-research/intelligence` | Public project API key; public market/research data | [marketResearch.routes.js:29](../../backend/src/api/routes/marketResearch.routes.js#L29) |
-| GET | `/market-research/records` | Public project API key; public market/research data | [marketResearch.routes.js:72](../../backend/src/api/routes/marketResearch.routes.js#L72) |
+| GET | `/market-research/records` | Public project API key; public market/research data | [marketResearch.routes.js:74](../../backend/src/api/routes/marketResearch.routes.js#L74) |
 | GET | `/market-research/scanner` | Public project API key; public market/research data | [marketResearch.routes.js:42](../../backend/src/api/routes/marketResearch.routes.js#L42) |
 | GET | `/market-statistics` | Public project API key; public market/research data | [indices.routes.js:17](../../backend/src/api/routes/indices.routes.js#L17) |
 | GET | `/models` | Public project API key; public market/research data | [admin.routes.js:22](../../backend/src/api/routes/admin.routes.js#L22) |
@@ -121,8 +121,8 @@ All paths below have /api/v1 prefix. Main market router: project API key, pre-au
 | GET | `/news/:symbol` | Public project API key; public market/research data | [news.routes.js:9](../../backend/src/api/routes/news.routes.js#L9) |
 | GET | `/news/item/:id` | Public project API key; public market/research data | [news.routes.js:8](../../backend/src/api/routes/news.routes.js#L8) |
 | GET | `/ownership/:symbol` | Public project API key; public market/research data | [corporateActions.routes.js:15](../../backend/src/api/routes/corporateActions.routes.js#L15) |
-| GET | `/price-history/:symbol` | Public project API key; public market/research data | [priceHistory.routes.js:120](../../backend/src/api/routes/priceHistory.routes.js#L120) |
-| GET | `/price-history/batch` | Public project API key; public market/research data | [priceHistory.routes.js:100](../../backend/src/api/routes/priceHistory.routes.js#L100) |
+| GET | `/price-history/:symbol` | Public project API key; public market/research data | [priceHistory.routes.js:126](../../backend/src/api/routes/priceHistory.routes.js#L126) |
+| GET | `/price-history/batch` | Public project API key; public market/research data | [priceHistory.routes.js:106](../../backend/src/api/routes/priceHistory.routes.js#L106) |
 | GET | `/quotes` | Public project API key; public market/research data | [quotes.routes.js:7](../../backend/src/api/routes/quotes.routes.js#L7) |
 | GET | `/quotes/:symbol` | Public project API key; public market/research data | [quotes.routes.js:8](../../backend/src/api/routes/quotes.routes.js#L8) |
 | POST | `/relationships/:id/review` | Public project API key; public market/research data | [admin.routes.js:30](../../backend/src/api/routes/admin.routes.js#L30) |

@@ -21,7 +21,9 @@ import { QUICK_SYMBOLS } from "@/lib/homeSymbolPools";
 import { formatPostDate } from "@/lib/formatTimestamp";
 import { UpdatesFeed } from "@/components/home/UpdatesFeed";
 import { PortfolioPulse } from "@/components/home/PortfolioPulse";
+import { DailyMarketPulse } from "@/components/home/DailyMarketPulse";
 import { FirstTimeGuideBanner, NewUserGuideSheet } from "@/components/shared/NewUserGuideSheet";
+import { usePortfolioPreferences } from "@/lib/portfolioPreferences";
 
 
 const Eyebrow = ({ children, action, onAction }: { children: React.ReactNode; action?: string; onAction?: () => void }) => (
@@ -49,7 +51,7 @@ export default function Home() {
   const { posts } = usePosts();
   const navigate = useNavigate();
   const { greeting } = getTimeBasedGreeting();
-  const [showBalance, setShowBalance] = useState(true);
+  const { showBalance, setShowBalance } = usePortfolioPreferences();
   const [guideOpen, setGuideOpen] = useState(false);
 
   const firstName = profile?.full_name ? profile.full_name.split(' ')[0] : 'Investor';
@@ -147,6 +149,8 @@ export default function Home() {
             <HomeQuickWatch watchlist={watchlist} quotes={homeQuotes} />
           </div>
         )}
+
+        {user && <DailyMarketPulse quotes={homeQuotes} />}
 
         {/* UPDATES — real scraped news, real upcoming dividends, and real
             reported earnings merged into one chronological feed. */}

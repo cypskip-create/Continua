@@ -27,6 +27,12 @@ export const KENYAN_FINANCIAL_RSS_FEEDS = [
     { id: "eastafrican-business", name: "The EastAfrican Business", url: "https://www.theeastafrican.co.ke/service/rss/tea/1297954/feed.rss" },
     { id: "bizna-kenya", name: "Bizna Kenya", url: "https://biznakenya.com/feed/" },
     { id: "the-star-business", name: "The Star Kenya Business", url: "https://www.the-star.co.ke/rss/business" },
+    { id: "business-today-kenya", name: "Business Today Kenya", url: "https://businesstoday.co.ke/feed/" },
+    { id: "khusoko", name: "Khusoko East Africa Markets", url: "https://khusoko.com/feed/" },
+    { id: "kenya-insights-business", name: "Kenya Insights Business", url: "https://kenyainsights.com/category/business/feed/" },
+    { id: "citizen-business", name: "Citizen Digital Business", url: "https://www.citizen.digital/rss/business" },
+    { id: "kenyans-business", name: "Kenyans.co.ke Business", url: "https://www.kenyans.co.ke/feeds/business" },
+    { id: "african-markets-kenya", name: "African Markets NSE", url: "https://www.african-markets.com/en/stock-markets/nse?format=feed&type=rss" },
 ];
 
 const conditionalHeaders = new Map();

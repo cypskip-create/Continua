@@ -365,20 +365,21 @@ export default function TradersHub() {
     return result.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [posts, searchQuery, activeTab, feedFilter, isFollowing, portfolioSymbols, watchlistSymbols, reactedTopics, bookmarkedIds, user, profile?.interests, companyNames]);
 
-  const updateParams = (patch: Record<string, string | null>) => {
+  const updateParams = (patch: Record<string, string | null>, replace = true) => {
     const next = new URLSearchParams(searchParams);
     Object.entries(patch).forEach(([key, value]) => {
       if (value === null || value === "") next.delete(key);
       else next.set(key, value);
     });
-    setSearchParams(next, { replace: true });
+    setSearchParams(next, { replace });
   };
 
-  const setSearch = (q: string) => { setSearchQuery(q); updateParams({ search: q || null }); };
-  const clearSearch = () => { setSearchQuery(""); updateParams({ search: null }); };
+  const setSearch = (q: string) => { setSearchQuery(q); updateParams({ search: q || null }, true); };
+  const clearSearch = () => { setSearchQuery(""); updateParams({ search: null }, true); };
 
   const handleTabChange = (tab: Tab) => {
-    updateParams({ tab: tab === "for-you" ? null : tab, article: null });
+    if (tab === activeTab && !searchParams.get("article")) return;
+    updateParams({ tab: tab === "for-you" ? null : tab, article: null }, false);
   };
 
   const handleReact = useCallback(async (postId: string, reaction: CommunityReaction) => {

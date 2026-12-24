@@ -67,13 +67,14 @@ async function loadEngineBundle(symbol, exchange, policyRevision) {
         if (!profile)
             throw new ApiError(404, "This stock is not covered yet");
         const unavailable = [];
-        const optional = async (name, request, fallback) => {
+        const optional = async (name, request, fallback, timeoutMs) => {
             let timer;
+            const limit = timeoutMs ?? (/statements/i.test(name) ? 8_000 : 4_000);
             try {
                 return await Promise.race([
                     request,
                     new Promise((_, reject) => {
-                        timer = setTimeout(() => reject(new Error("Research deadline")), /statements/i.test(name) ? 15_000 : 6_000);
+                        timer = setTimeout(() => reject(new Error("Research deadline")), limit);
                     }),
                 ]);
             }
@@ -106,15 +107,23 @@ async function loadEngineBundle(symbol, exchange, policyRevision) {
             optional("Quarterly statements", financialsRepository.getHistoricalPeriods(profile.id, "quarterly", 20), []),
             exchange === 'NSE' ? optional('Collected research', collectedResearchRepository.get(symbol), []) : [],
         ]);
+        // Only fetch full article rows when an item has no usable excerpt yet;
+        // avoids up to 6 extra sequential DB round-trips per Engine load.
+        let fullFetchBudget = 2;
         const digest = await Promise.all(news
             .filter((item) => !item.needsReview)
             .slice(0, 6)
             .map(async (item) => {
-            const article = await optional("Article text", newsRepository.getById(item.id), null);
+            let content = item.content ?? null;
+            if (!content && (!item.excerpt || item.excerpt.trim().length < 60) && fullFetchBudget > 0) {
+                fullFetchBudget -= 1;
+                const article = await optional("Article text", newsRepository.getById(item.id), null, 1_500);
+                content = article?.content ?? null;
+            }
             return {
                 id: item.id,
                 headline: item.headline,
-                ...summarizeNews(item.headline, article?.content, item.excerpt),
+                ...summarizeNews(item.headline, content, item.excerpt),
                 source: item.sourceName,
                 url: item.articleUrl,
                 publishedAt: item.publishedAt,
@@ -152,7 +161,7 @@ async function loadEngineBundle(symbol, exchange, policyRevision) {
                 changes: [],
                 fingerprint: "",
                 comparedAsOf: null,
-            })
+            }, 1_800)
             : { baseline: true, changes: [], fingerprint: "", comparedAsOf: null };
         const dps = trailingDividendPerShare(actions);
         const dividendAnalysis = {

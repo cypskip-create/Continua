@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { safeHttpUrl } from "@/lib/safeUrl";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -32,6 +32,35 @@ export function NewsReaderSheet({ item, open, onOpenChange }: NewsReaderSheetPro
 function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderSheetProps & { item: NewsItem; navigate: ReturnType<typeof useNavigate> }) {
   const closeTap = useTouchClick<HTMLButtonElement>();
   const [refreshAttempt, setRefreshAttempt] = useState(0);
+  const pushedHistoryRef = useRef(false);
+
+  // When opened outside a URL-backed ?article= route (e.g. from StockDetail or
+  // Home), push a lightweight history entry so mobile swipe-back closes the
+  // reader instead of popping the underlying page.
+  useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+    const urlHasArticle = new URLSearchParams(window.location.search).has("article");
+    if (urlHasArticle) return;
+    window.history.pushState({ continuaNewsSheet: item.id }, "");
+    pushedHistoryRef.current = true;
+    const onPopState = () => {
+      if (pushedHistoryRef.current) {
+        pushedHistoryRef.current = false;
+        onOpenChange(false);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      if (pushedHistoryRef.current) {
+        pushedHistoryRef.current = false;
+        if (window.history.state?.continuaNewsSheet === item.id) {
+          window.history.back();
+        }
+      }
+    };
+  }, [open, item.id, onOpenChange]);
+
   const detail = useQuery({
     queryKey: ["continua", "news", "detail", item.id, refreshAttempt],
     queryFn: () => newsApi.getById(item.id, refreshAttempt > 0),

@@ -64,7 +64,7 @@ def decode_nuxt_data(html):
             visiting.discard(idx)
     return resolve(0, 0)
 
-def _extract_nuxt_structured(html, tab):
+def _extract_nuxt_structured(html, tab, category=None):
     root = decode_nuxt_data(html)
     if not isinstance(root, dict):
         return None, []
@@ -139,14 +139,25 @@ def _extract_nuxt_structured(html, tab):
         valid_years = [by_year[y][2] for y in ordered_years]
         if valid_years:
             columns = ['Metric', *ordered_years]
-            metric_map = [
-                ('Revenue', 'revenue'), ('Gross Profit', 'gross_profit'),
-                ('Operating Income', 'operating_profit'), ('Net Income', 'profit'),
-                ('EPS', 'eps'), ('Total Assets', 'total_assets'),
-                ('Total Liabilities', 'total_liabilities'), ('Total Equity', 'total_equity'),
-                ('Cash and Cash Equivalents', 'cash'), ('Total Debt', 'total_debt'),
-                ('Operating Cash Flow', 'total_cashflow'), ('Shares Issued', 'shares_issued'),
+            all_metrics = [
+                ('Revenue', 'revenue', 'profit/loss'),
+                ('Gross Profit', 'gross_profit', 'profit/loss'),
+                ('Operating Income', 'operating_profit', 'profit/loss'),
+                ('Net Income', 'profit', 'profit/loss'),
+                ('EPS', 'eps', 'profit/loss'),
+                ('Total Assets', 'total_assets', 'assets'),
+                ('Cash and Cash Equivalents', 'cash', 'assets'),
+                ('Total Liabilities', 'total_liabilities', 'liabilities'),
+                ('Total Debt', 'total_debt', 'liabilities'),
+                ('Total Equity', 'total_equity', "shareholder's equity"),
+                ('Shares Issued', 'shares_issued', "shareholder's equity"),
+                ('Operating Cash Flow', 'total_cashflow', 'cash flow'),
             ]
+            cat_norm = str(category or '').strip().lower()
+            metric_map = [
+                (label, key) for label, key, owner_cat in all_metrics
+                if not cat_norm or owner_cat == cat_norm
+            ] or [(label, key) for label, key, _ in all_metrics]
             rows = []
             for label, key in metric_map:
                 cells = []
@@ -167,14 +178,14 @@ def _extract_nuxt_structured(html, tab):
                     rows.append({'rowKind': 'item', 'group': 'Financial Analysis', 'label': label, 'cells': cells})
             if rows:
                 tables.append({
-                    'kind': 'publisher_table', 'tab': 'Financials', 'category': 'NuxtFinancialAnalysis',
+                    'kind': 'publisher_table', 'tab': 'Financials', 'category': category or 'NuxtFinancialAnalysis',
                     'index': 0, 'columns': columns, 'rows': rows, 'confidence': 0.85,
                 })
     return company_name, tables
 
 def parse_publisher_view(html,context,url):
     tab=str(context.get('tab') or 'Summary');category=context.get('category')
-    nuxt_company, nuxt_tables = _extract_nuxt_structured(html, tab)
+    nuxt_company, nuxt_tables = _extract_nuxt_structured(html, tab, category if isinstance(category, str) else None)
     doc=soup(html)
     for node in doc.select('script,style,nav,header,footer,noscript'):node.decompose()
     text='\n'.join(line.strip() for line in (doc.body.get_text() if doc.body else '').split('\n') if line.strip()).strip()

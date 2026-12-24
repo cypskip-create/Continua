@@ -9,12 +9,13 @@ const HomeHistoryPlot=lazyWithRetry(()=>import('./HomeHistoryPlot'));
 import { usePortfolioHistory } from '@/hooks/usePortfolioHistory';
 import { computePortfolioStats } from '@/lib/stockPrices';
 import { chartTimeScrubIndex } from '@/lib/chartScrub';
+import { usePortfolioPreferences } from '@/lib/portfolioPreferences';
 
 const periods = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'ALL'];
 const money = value => `KES ${Math.abs(value).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function HomePortfolioOverview({ portfolio, quotes, visible, onToggle }) {
-  const [period, setPeriod] = useState('1M');
+  const { timeframe: period, setTimeframe: setPeriod } = usePortfolioPreferences();
   const [inspected, setInspected] = useState(null);
   const gradient = useId().replace(/:/g, '');
   const mapped = Object.fromEntries(Object.values(quotes).map(q => [q.symbol.toUpperCase(), { price: q.lastPrice, dayChangeAbs: q.change }]));

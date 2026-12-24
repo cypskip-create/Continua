@@ -56,6 +56,7 @@ import {RiskIntelligence} from "@/components/engine/RiskIntelligence";
 import { ShareDilution } from "@/components/portfolio/ShareDilution";
 import { PaperTradingDesk } from "@/components/portfolio/PaperTradingDesk";
 import { useProfile } from "@/hooks/useProfile";
+import { usePortfolioPreferences } from "@/lib/portfolioPreferences";
 import { HoldingsList } from "@/components/portfolio/HoldingsList";
 import { PortfolioVisibilityToggles } from "@/components/portfolio/PortfolioVisibilityToggles";
 import { SharePortfolioDialog } from "@/components/social/SharePortfolioDialog";
@@ -104,7 +105,7 @@ export default function TrackInvestments() {
   const isPremium =
     profile?.subscription_plan === "premium" ||
     profile?.subscription_plan === "premium_plus";
-  const [showBalance, setShowBalance] = useState(true);
+  const { showBalance, setShowBalance } = usePortfolioPreferences();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>("value");
   const [sortAsc, setSortAsc] = useState(false);

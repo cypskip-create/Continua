@@ -1,6 +1,6 @@
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { usePageState } from "@/hooks/usePageState";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import {
   Bookmark,
@@ -215,6 +215,8 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
     });
   }, []);
 
+  const openedViaPushRef = useRef(false);
+
   const article = useQuery({
     queryKey: ["continua", "news", "detail", articleId],
     queryFn: () => newsApi.getById(articleId!),
@@ -223,8 +225,32 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
     retry: 1,
   });
 
+  useEffect(() => {
+    if (!articleId) {
+      openedViaPushRef.current = false;
+      setReaderItem(null);
+    }
+  }, [articleId]);
+
+  const openArticle = useCallback(
+    (item: NewsItem) => {
+      setReaderItem(item);
+      openedViaPushRef.current = true;
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.set("article", item.id);
+          return next;
+        },
+        { replace: false },
+      );
+    },
+    [setParams],
+  );
+
   const selectedArticle = articleId
     ? (article.data ??
+      (readerItem?.id === articleId ? readerItem : null) ??
       news.find((item) => item.id === articleId) ??
       savedItems.find((item) => item.id === articleId) ??
       null)
@@ -233,6 +259,11 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
   const closeArticle = () => {
     setReaderItem(null);
     if (articleId) {
+      if (openedViaPushRef.current) {
+        openedViaPushRef.current = false;
+        navigate(-1);
+        return;
+      }
       setParams(
         (current) => {
           const next = new URLSearchParams(current);
@@ -578,7 +609,7 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setReaderItem(item)}
+                        onClick={() => openArticle(item)}
                         className="block w-full text-left"
                       >
                         <h3 className="text-[0.835rem] font-bold leading-snug text-foreground">
@@ -638,7 +669,7 @@ export function MediaFeed({ searchQuery }: MediaFeedProps) {
               saved={savedIds.has(item.id)}
               onToggleSave={toggleSave}
               onSymbolOpen={(symbol) => navigate(`/stock/${symbol}`)}
-              onOpen={() => setReaderItem(item)}
+              onOpen={() => openArticle(item)}
             />
           ))}
         </div>

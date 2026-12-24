@@ -631,6 +631,426 @@
     "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
   },
   {
+    "id": "wpp-scangroup-filings",
+    "name": "WPP Scangroup PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.wppscangroup.com/investors/"
+      ],
+      "allowedDomains": [
+        "wppscangroup.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "WPP Scangroup PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.wppscangroup.com/investors/",
+    "robotsUrl": "https://wppscangroup.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "tps-serena-filings",
+    "name": "TPS Eastern Africa PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.serenahotels.com/investor-relations"
+      ],
+      "allowedDomains": [
+        "serenahotels.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "TPS Eastern Africa PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.serenahotels.com/investor-relations",
+    "robotsUrl": "https://serenahotels.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "longhorn-filings",
+    "name": "Longhorn Publishers PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://longhornpublishers.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "longhornpublishers.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Longhorn Publishers PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://longhornpublishers.com/investor-relations/",
+    "robotsUrl": "https://longhornpublishers.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "standard-group-filings",
+    "name": "Standard Group PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.standardmedia.co.ke/corporate/investor-relations"
+      ],
+      "allowedDomains": [
+        "standardmedia.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Standard Group PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.standardmedia.co.ke/corporate/investor-relations",
+    "robotsUrl": "https://standardmedia.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "sameer-africa-filings",
+    "name": "Sameer Africa PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.sameerafrica.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "sameerafrica.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Sameer Africa PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.sameerafrica.com/investor-relations/",
+    "robotsUrl": "https://sameerafrica.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "ea-cables-filings",
+    "name": "East African Cables PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.eacables.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "eacables.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "East African Cables PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.eacables.com/investor-relations/",
+    "robotsUrl": "https://eacables.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "transcentury-filings",
+    "name": "TransCentury PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.transcentury.co.ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "transcentury.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "TransCentury PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.transcentury.co.ke/investor-relations/",
+    "robotsUrl": "https://transcentury.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "olympia-capital-filings",
+    "name": "Olympia Capital Holdings Limited official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://olympiacapital.co.ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "olympiacapital.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Olympia Capital Holdings Limited",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://olympiacapital.co.ke/investor-relations/",
+    "robotsUrl": "https://olympiacapital.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "home-afrika-filings",
+    "name": "Home Afrika Limited official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://homeafrika.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "homeafrika.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Home Afrika Limited",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://homeafrika.com/investor-relations/",
+    "robotsUrl": "https://homeafrika.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "flame-tree-filings",
+    "name": "Flame Tree Group Holdings Limited official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://flametreegroup.com/investor-relations/"
+      ],
+      "allowedDomains": [
+        "flametreegroup.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Flame Tree Group Holdings Limited",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://flametreegroup.com/investor-relations/",
+    "robotsUrl": "https://flametreegroup.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "umeme-filings",
+    "name": "Umeme Limited official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.umeme.co.ug/investors/"
+      ],
+      "allowedDomains": [
+        "umeme.co.ug"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Umeme Limited",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.umeme.co.ug/investors/",
+    "robotsUrl": "https://umeme.co.ug/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "eveready-filings",
+    "name": "Eveready East Africa PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.eveready.co.ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "eveready.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Eveready East Africa PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.eveready.co.ke/investor-relations/",
+    "robotsUrl": "https://eveready.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "eaagads-filings",
+    "name": "Eaagads Limited official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://eaagads.co.ke/investor-relations/"
+      ],
+      "allowedDomains": [
+        "eaagads.co.ke"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Eaagads Limited",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://eaagads.co.ke/investor-relations/",
+    "robotsUrl": "https://eaagads.co.ke/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
+    "id": "limuru-tea-filings",
+    "name": "Limuru Tea PLC official report archive",
+    "adapter": "web",
+    "enabled": true,
+    "config": {
+      "seeds": [
+        "https://www.unilever-ewa.com/investors/"
+      ],
+      "allowedDomains": [
+        "unilever-ewa.com"
+      ],
+      "maxDepth": 2,
+      "issuerName": "Limuru Tea PLC",
+      "requestsPerSecond": 0.2,
+      "concurrency": 1,
+      "schedule": "30 4 * * *",
+      "documents": {
+        "pdf": true,
+        "ocr": true,
+        "tables": true
+      }
+    },
+    "termsUrl": "https://www.unilever-ewa.com/investors/",
+    "robotsUrl": "https://unilever-ewa.com/robots.txt",
+    "license": null,
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Official issuer financial facts with source provenance; exact issuer/group scope and accounting validation required. Do not republish full documents."
+  },
+  {
     "id": "afx-company-history",
     "name": "AFX NSE company facts and history candidates",
     "adapter": "afx",
@@ -881,6 +1301,120 @@
     },
     "termsUrl": "https://www.the-star.co.ke/",
     "robotsUrl": "https://www.the-star.co.ke/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "business-today-kenya-rss",
+    "name": "Business Today Kenya",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://businesstoday.co.ke/feed/",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://businesstoday.co.ke/",
+    "robotsUrl": "https://businesstoday.co.ke/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "khusoko-rss",
+    "name": "Khusoko East Africa Markets",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://khusoko.com/feed/",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://khusoko.com/",
+    "robotsUrl": "https://khusoko.com/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "kenya-insights-business-rss",
+    "name": "Kenya Insights Business",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://kenyainsights.com/category/business/feed/",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://kenyainsights.com/",
+    "robotsUrl": "https://kenyainsights.com/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "citizen-business-rss",
+    "name": "Citizen Digital Business",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://www.citizen.digital/rss/business",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://www.citizen.digital/",
+    "robotsUrl": "https://www.citizen.digital/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "kenyans-business-rss",
+    "name": "Kenyans.co.ke Business",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://www.kenyans.co.ke/feeds/business",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://www.kenyans.co.ke/",
+    "robotsUrl": "https://www.kenyans.co.ke/robots.txt",
+    "license": "Publisher RSS feed",
+    "redistributionAllowed": null,
+    "attributionRequired": true,
+    "allowedUsage": "Attributed headlines and short public feed summaries, subject to robots.txt and publisher terms. No paywall bypass or full-article republication."
+  },
+  {
+    "id": "african-markets-kenya-rss",
+    "name": "African Markets NSE",
+    "adapter": "rss",
+    "enabled": true,
+    "config": {
+      "feedUrl": "https://www.african-markets.com/en/stock-markets/nse?format=feed&type=rss",
+      "schedule": "*/5 * * * *",
+      "requestsPerSecond": 0.25,
+      "concurrency": 1,
+      "maxItemsPerRun": 60
+    },
+    "termsUrl": "https://www.african-markets.com/",
+    "robotsUrl": "https://www.african-markets.com/robots.txt",
     "license": "Publisher RSS feed",
     "redistributionAllowed": null,
     "attributionRequired": true,

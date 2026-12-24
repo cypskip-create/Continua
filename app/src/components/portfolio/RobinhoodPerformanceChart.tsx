@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { TrendingUp, TrendingDown } from "lucide-react";
 import { usePortfolioHistory } from "@/hooks/usePortfolioHistory";
+import { usePortfolioPreferences, type PortfolioTimeframe } from "@/lib/portfolioPreferences";
 
 interface PerformancePoint {
   date: string;
@@ -83,7 +84,8 @@ export function RobinhoodPerformanceChart({
   seed: _seed = "",
   holdings,
 }: RobinhoodPerformanceChartProps) {
-  const [activeTimeframe, setActiveTimeframe] = useState("1M");
+  const { timeframe: activeTimeframe, setTimeframe } = usePortfolioPreferences();
+  const setActiveTimeframe = (value: string) => setTimeframe(value as PortfolioTimeframe);
   const [hoverValue, setHoverValue] = useState<number | null>(null);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
   const [hoverFraction, setHoverFraction] = useState<number | null>(null);

@@ -30,7 +30,7 @@ const MIN_ROWS_TO_COUNT_AS_TABLE = 2;
 // — that shape otherwise matches the row heuristic perfectly (label +
 // trailing small number), so it must be excluded explicitly. Caught by
 // testing against a real NSE strategy document with a TOC page.
-const TOC_LEADER = /(\.\s*){3,}/;
+const TOC_LEADER = /\.\s*\.\s*\./;
 function parseRowCandidate(line) {
     if (TOC_LEADER.test(line))
         return null;
