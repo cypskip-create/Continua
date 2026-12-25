@@ -313,7 +313,7 @@ button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active
   .price-up { @apply text-bull; }
   .price-down { @apply text-bear; }
 
-  .skeleton { @apply animate-pulse motion-reduce:animate-none bg-muted rounded; }
+  .skeleton { @apply bg-muted/65 rounded; }
 
   /* Off-screen rendering optimization (modern CSS content-visibility) for long lists.
      Derived intrinsic block-sizes prevent scrollbar jitter while preserving Ctrl+F search. */

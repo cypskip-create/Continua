@@ -3,21 +3,20 @@ import {PriceHistoryStatus} from '@/components/stock/PriceHistoryStatus';
 import { useStickyHeights } from "@/hooks/useStickyHeights";
 import { RollingNumber } from "@/components/shared/RollingNumber";
 import { useStockDirectory } from "@/hooks/useStockDirectory";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import { mediaStoryUrl } from "@/lib/mediaRoute";
 import { navigateBack } from "@/lib/navigation";
 import { useTouchClick } from "@/hooks/useTouchClick";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Heart, TrendingUp, TrendingDown, AlarmClock, GitCompare, MessageSquare, Plus, Pencil, Maximize2, Minimize2, CandlestickChart, LineChart as LineChartIcon, AreaChart as AreaChartIcon, ChevronRight, ChevronDown, FileText, Users2, Briefcase, Download, Building2, Eye, Bell, SlidersHorizontal, Crosshair, LayoutGrid, Expand, Shrink, Trash2, Zap, Search, Share2 } from "lucide-react";
+import { ArrowLeft, Heart, TrendingUp, TrendingDown, AlarmClock, GitCompare, Plus, Pencil, Maximize2, Minimize2, CandlestickChart, LineChart as LineChartIcon, AreaChart as AreaChartIcon, ChevronRight, ChevronDown, SlidersHorizontal, Crosshair, LayoutGrid, Expand, Shrink, Trash2, Zap, Search, Share2, Newspaper } from "lucide-react";
 import { openGlobalCommandPalette } from "@/components/shared/GlobalCommandPalette";
-import { Badge } from "@/components/ui/badge";
 import { StockPriceChart, type ChartType } from "@/components/stock/StockPriceChart";
 import { type DrawToolId } from "@/lib/drawingTools";
 import { anyIndicatorsOn, loadIndicatorSettings, saveIndicatorSettings, type IndicatorSettings } from "@/lib/technicalIndicators";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import { useToast } from "@/hooks/use-toast";
-import { useState, useCallback, useRef, useEffect, useMemo, Suspense } from "react";
+import { useState, useCallback, useRef, useEffect, Suspense } from "react";
 import { lazyWithRetry as lazy } from "@/lib/lazyWithRetry";
 import { usePortfolio } from "@/hooks/usePortfolio";
 
@@ -26,6 +25,7 @@ import { STOCK_META } from "@/lib/stockPrices";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FundamentalsGate } from "@/components/stock/FundamentalsGate";
 import { useSecurityNews } from "@/hooks/useSecurityNews";
+import { useIndices } from "@/hooks/useIndices";
 
 const MoomooTechnicalsStudio = lazy(() => import("@/components/engine/MoomooTechnicalsStudio").then((m) => ({ default: m.MoomooTechnicalsStudio })));
 const MoomooChipCapitalDesk = lazy(() => import("@/components/engine/MoomooChipCapitalDesk").then((m) => ({ default: m.MoomooChipCapitalDesk })));
@@ -39,44 +39,26 @@ const AddInvestmentDialog = lazy(() => import("@/components/portfolio/AddInvestm
 const NewsEventsTab = lazy(() => import("@/components/stock/tabs/NewsEventsTab").then((m) => ({ default: m.NewsEventsTab })));
 const CommunityTab = lazy(() => import("@/components/stock/tabs/CommunityTab").then((m) => ({ default: m.CommunityTab })));
 const StockFundamentals = lazy(() => import("@/components/stock/StockFundamentals").then((m) => ({ default: m.StockFundamentals })));
-import { formatTimestamp } from "@/lib/formatTimestamp";
 import { useLiveQuote } from "@/hooks/useLiveQuotes";
 import { useCompanyProfile } from "@/hooks/useCompanyProfile";
 import { useResearch } from "@/hooks/useResearch";
 import { useStockFinancials } from "@/hooks/useStockFinancials";
 import { useHistoricalCandles } from "@/hooks/useHistoricalCandles";
-import { useDividendHistory } from "@/hooks/useDividendHistory";
-import { useCorporateActions } from "@/hooks/useCorporateActions";
 import { useExchange } from "@/hooks/useExchange";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { ContinuaScores } from "@/components/stock/ContinuaScore";
 import {CHART_TIMEFRAMES, loadChartPreferences, saveChartPreferences, type ChartTimeframe} from '@/lib/chartPreferences';
 import {chartCoverage} from '@/lib/priceHistory';
 import {useMarketStatistics} from '@/hooks/useMarketStatistics';
 import {useStockSnapshot} from '@/hooks/useStockSnapshot';
 
+type StockPrimaryTab = "chart" | "fundamentals" | "news" | "comments";
 
-// Static metadata identifies the issuer; quotes and financial statistics come
-// from the Engine. Missing source coverage is never a demonstration estimate.
-
-const companyInfo: Record<string, { description: string; headquarters: string; ceo: string; employees: string; founded: string }> = {
-  SCOM: { description: "Safaricom PLC is Kenya's largest mobile network operator, best known for M-Pesa mobile money, voice, data and fibre.", headquarters: "Nairobi, Kenya", ceo: "Peter Ndegwa", employees: "6,500+", founded: "1997" },
-  EQTY:   { description: "Equity Group Holdings is a leading pan-African financial services group offering banking, insurance and investment products across seven markets.", headquarters: "Nairobi, Kenya", ceo: "James Mwangi", employees: "15,000+", founded: "1984" },
-  KCB:    { description: "KCB Group is the largest commercial bank in East Africa by assets, serving retail, corporate and government clients across the region.", headquarters: "Nairobi, Kenya", ceo: "Paul Russo", employees: "10,000+", founded: "1896" },
-  EABL:   { description: "East African Breweries produces and distributes beer and spirits including Tusker, Guinness and Bell across East Africa.", headquarters: "Nairobi, Kenya", ceo: "Jane Karuku", employees: "4,000+", founded: "1922" },
-};
-
-type SubSection = "overview" | "analysis" | "fundamentals" | "news" | "community" | "more";
-
-const SUB_NAV: { id: SubSection; label: string }[] = [
-  { id: "overview", label: "Chart" },
-  { id: "analysis", label: "Analysis" },
-  { id: "fundamentals", label: "Company" },
+const PRIMARY_TABS: { id: StockPrimaryTab; label: string }[] = [
+  { id: "chart", label: "Chart" },
+  { id: "fundamentals", label: "Fundamentals" },
   { id: "news", label: "News" },
-  { id: "community", label: "Comments" },
-  { id: "more", label: "More" },
+  { id: "comments", label: "Comments" },
 ];
-
 
 const TIMEFRAME_LABELS: Record<string, string> = {
   "1D": "Today", "1W": "Past week", "1M": "Past month", "3M": "Past 3 months",
@@ -137,12 +119,18 @@ export default function StockDetail() {
   const hoverDate = activeHover?.date ?? null;
   const hoverChangePercent = activeHover?.changePercent ?? null;
   const hoverIsUp = activeHover?.isUp ?? null;
-  const [section, setSection] = useState<SubSection>("overview");
-  const [analysisTab, setAnalysisTab] = useState<"trend" | "flow" | "cost" | "notes">("trend");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab") as StockPrimaryTab | null;
+  const [activeTab, setActiveTabState] = useState<StockPrimaryTab>(() =>
+    requestedTab && ["chart", "fundamentals", "news", "comments"].includes(requestedTab)
+      ? requestedTab
+      : "chart",
+  );
   const [statsExpanded, setStatsExpanded] = useState(false);
-  const { addToWatchlist, removeFromWatchlist, isInWatchlist } = useWatchlist();
+  const { isInWatchlist } = useWatchlist();
   const { portfolio } = usePortfolio();
   const { toast } = useToast();
+  const { indices } = useIndices();
 
   const myHolding = portfolio.find(p => p.symbol.toUpperCase() === (symbol || "").toUpperCase());
 
@@ -156,12 +144,10 @@ export default function StockDetail() {
   const { profile: liveProfile } = useCompanyProfile(upperSymbol || undefined);
   const stockMeta = metadata[upperSymbol] ?? STOCK_META[upperSymbol] ?? (liveProfile ? {name:liveProfile.company.name,sector:liveProfile.company.sectorName ?? 'Other'} : liveQuote ? {name:upperSymbol,sector:'Other'} : undefined);
   const { research: liveResearch } = useResearch(upperSymbol || undefined);
-  const {data: statistics, isLoading: statisticsLoading} = useMarketStatistics(upperSymbol);
+  const { data: statistics } = useMarketStatistics(upperSymbol);
   const { latest: reportedFinancials,isRefreshing: refreshingFinancials,historyError: financialsError,updatedAt: financialsCheckedAt } = useStockFinancials(upperSymbol || undefined);
-  // Warm public Fundamentals before scrolling. Display/quota gates stay intact.
+  // Warm public Fundamentals before switching tabs. Display/quota gates stay intact.
   usePublisherResearch(upperSymbol || undefined);
-  const { actions: corporateActions, isLoading: actionsLoading } = useCorporateActions(upperSymbol || undefined);
-  const [infoSheet, setInfoSheet] = useState<{ title: string; body: React.ReactNode } | null>(null);
   // Indicator choices are a chart preference, not a per-stock one — they're loaded
   // from (and saved to) localStorage so switching stocks, or reloading, keeps
   // whatever was last turned on until the person switches it off themselves.
@@ -200,19 +186,6 @@ export default function StockDetail() {
     marketCap: null, pe: "N/A", eps: "N/A", dividend: "N/A", high52: "N/A", low52: "N/A",
     exchange: "NSE", sector: "Unknown", volume: null, beta: "N/A", avgVolume: "N/A", isLive: false
   };
-
-  const company = liveProfile
-    ? {
-        description: liveProfile.company.description || `${stockMeta?.name ?? symbol} is listed on the Nairobi Securities Exchange.`,
-        headquarters: liveProfile.company.headquarters || "Nairobi, Kenya",
-        ceo: liveProfile.company.ceo || "N/A",
-        employees: liveProfile.company.employees || "N/A",
-        founded: liveProfile.company.founded || "N/A",
-      }
-    : companyInfo[symbol as keyof typeof companyInfo] || {
-        description: `${stock.name} is listed on the Nairobi Securities Exchange in the ${stock.sector} sector.`,
-        headquarters: "Nairobi, Kenya", ceo: "N/A", employees: "N/A", founded: "N/A"
-      };
 
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
 
@@ -364,55 +337,56 @@ export default function StockDetail() {
   // an excerpt is stored, not the full article body (see NewsItem type).
   const { news: stockNews } = useSecurityNews(upperSymbol || undefined);
 
-  // Section refs — sticky sub-nav scrolls to them
-  const sectionNodesRef = useRef<Partial<Record<SubSection, HTMLElement | null>>>({});
-  const scrollTo = useCallback((id: SubSection) => {
-    setSection(id);
-    sectionNodesRef.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
+  const technicalsRef = useRef<HTMLDivElement>(null);
+  const setActiveTab = useCallback(
+    (next: StockPrimaryTab) => {
+      setActiveTabState(next);
+      setSearchParams(
+        (prev) => {
+          const updated = new URLSearchParams(prev);
+          if (next === "chart") updated.delete("tab");
+          else updated.set("tab", next);
+          return updated;
+        },
+        { replace: true },
+      );
+      window.scrollTo({ top: 0, behavior: "instant" });
+    },
+    [setSearchParams],
+  );
 
-  // Scroll spy
+  // Keep activeTab synced when navigating via ?tab= or switching symbols
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (visible[0]) {
-          const id = (visible[0].target as HTMLElement).dataset.section as SubSection;
-          if (id) {
-            setSection(id);
-          }
-        }
-      },
-      { rootMargin: "-140px 0px -60% 0px", threshold: [0, 0.25, 0.5, 1] }
-    );
-    Object.values(sectionNodesRef.current).forEach((el) => {
-      if (el) observer.observe(el);
-    });
-    return () => observer.disconnect();
-  }, []);
+    if (requestedTab && ["chart", "fundamentals", "news", "comments"].includes(requestedTab)) {
+      setActiveTabState(requestedTab);
+    } else if (!requestedTab) {
+      setActiveTabState("chart");
+    }
+  }, [requestedTab, upperSymbol]);
 
-  // Whether the hero price (above the chart) is still on screen. The sticky
-  // header's price/change block only appears once this goes false — i.e.
-  // once the person has actually scrolled the hero price out of view —
-  // rather than sitting there permanently.
+  // Whether the hero price (inside the Chart tab) is still on screen.
+  // On non-Chart tabs, always show the compact live price + change in the top bar (Moomoo style).
   const [priceVisible, setPriceVisible] = useState(true);
   const heroPriceRef = useRef<HTMLDivElement>(null);
-  const STICKY_HEADER_HEIGHT = 53; // matches the header's own height (see sticky top-[53px] sub-nav below)
+  const STICKY_HEADER_HEIGHT = 53;
 
   useEffect(() => {
+    if (activeTab !== "chart") {
+      setPriceVisible(false);
+      return;
+    }
     const el = heroPriceRef.current;
     if (!el) return;
+    setPriceVisible(true);
     const observer = new IntersectionObserver(
       ([entry]) => setPriceVisible(entry.isIntersecting),
-      { root: null, rootMargin: `-${STICKY_HEADER_HEIGHT}px 0px 0px 0px`, threshold: 0 }
+      { root: null, rootMargin: `-${STICKY_HEADER_HEIGHT}px 0px 0px 0px`, threshold: 0 },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [activeTab, upperSymbol]);
 
-  // Add/Update-to-portfolio CTA hides on scroll down and reappears on
-  // scroll up, same as X's bottom nav — keeps it out of the way while
-  // reading, back within reach the moment you start scrolling back.
+  // Bottom dock hides gently on scroll down and returns on scroll up
   const [ctaVisible, setCtaVisible] = useState(true);
   useEffect(() => {
     let lastY = window.scrollY;
@@ -434,15 +408,21 @@ export default function StockDetail() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  const showCompactHeaderPrice = activeTab !== "chart" || !priceVisible;
+  const compactVol =
+    stock.volume != null
+      ? Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.volume)
+      : "—";
+  const compactTurnover =
+    stock.volume != null && stock.price > 0
+      ? Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.volume * stock.price)
+      : "—";
+  const leadHeadline = stockNews[0];
+
   return (
-    <div ref={stickyRoot} className="page-canvas min-h-screen bg-background pb-28">
-      {/* Slim sticky header. Before the hero price scrolls out of view, this
-          shows a bigger ticker symbol + the full company name underneath —
-          filling the space that would otherwise sit empty. Once the hero
-          price is gone, the ticker shrinks back down, the company name is
-          replaced by the market price, and the day's KES/% change fades in
-          on the right (where the market-open badge used to sit). */}
-      <header data-sticky-header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border/50">
+    <div ref={stickyRoot} className="page-canvas min-h-screen bg-background pb-32">
+      {/* Slim sticky header — shows ticker + name on Chart hero, switches to ticker + live price on scroll or other tabs */}
+      <header data-sticky-header className="sticky top-0 z-40 bg-background/95 backdrop-blur-xl border-b border-border/50">
         <div className="flex items-center justify-between px-3 py-2">
           <div className="flex items-center gap-2 min-w-0">
             <Button
@@ -458,43 +438,38 @@ export default function StockDetail() {
             </Button>
             <div className="flex items-center gap-3 min-w-0">
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className={`font-semibold tracking-tight transition-all duration-200 ${priceVisible ? 'text-lg' : 'text-sm'}`}>{symbol}</span>
-                  <span className="text-[0.625rem] text-muted-foreground">{stock.exchange}</span>
-                </div>
-                <div className="relative h-[15px] min-w-0">
-                  <p className={`absolute inset-0 text-[0.6875rem] text-muted-foreground truncate transition-opacity duration-200 ${priceVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-                    {stock.name}
-                  </p>
-                  <span className={`absolute inset-0 text-sm font-bold tabular leading-tight transition-opacity duration-200 ${priceVisible ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-                    {stock.isLive ? <RollingNumber value={stock.price.toFixed(2)} /> : <Skeleton className="h-4 w-14 inline-block align-middle" />}
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-bold tracking-tight transition-all duration-150 ${showCompactHeaderPrice ? "text-sm" : "text-base"}`}>
+                    {upperSymbol || symbol}
+                  </span>
+                  <span className="rounded bg-muted px-1 py-0.5 text-[0.5625rem] font-semibold text-muted-foreground">
+                    {stock.exchange}
                   </span>
                 </div>
-              </div>
-              <div className={`flex flex-col leading-tight shrink-0 transition-opacity duration-200 ${priceVisible ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-                <span className={`text-xs font-semibold tabular ${dayChangeIsUp ? 'text-bull' : 'text-bear'}`}>
-                  {stock.isLive ? <>{dayChangeIsUp ? '+' : ''}<RollingNumber value={stock.change.toFixed(2)} /></> : <Skeleton className="h-3 w-10" />}
-                </span>
-                <span className={`text-[0.6875rem] font-medium tabular flex items-center gap-0.5 ${dayChangeIsUp ? 'text-bull' : 'text-bear'}`}>
-                  {stock.isLive ? (
-                    <>
-                      {dayChangeIsUp ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
-                      {dayChangeIsUp ? '+' : ''}{stock.changePercent}%
-                    </>
-                  ) : (
-                    <Skeleton className="h-3 w-10" />
-                  )}
-                </span>
+                <div className="relative h-[16px] min-w-0">
+                  <p className={`absolute inset-0 text-[0.6875rem] text-muted-foreground truncate transition-opacity duration-150 ${showCompactHeaderPrice ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
+                    {stock.name}
+                  </p>
+                  <div className={`absolute inset-0 flex items-center gap-1.5 text-xs font-bold tabular leading-tight transition-opacity duration-150 ${showCompactHeaderPrice ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
+                    {stock.isLive ? (
+                      <>
+                        <span className={dayChangeIsUp ? "text-bull" : "text-bear"}>
+                          <RollingNumber value={stock.price.toFixed(2)} />
+                        </span>
+                        <span className={`text-[0.6875rem] font-semibold ${dayChangeIsUp ? "text-bull" : "text-bear"}`}>
+                          {dayChangeIsUp ? "+" : ""}{stock.changePercent}%
+                        </span>
+                      </>
+                    ) : (
+                      <Skeleton className="h-3.5 w-20" />
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {priceVisible && stock.sector && (
-              <span className="hidden xs:inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[0.625rem] font-semibold text-primary max-w-[110px] truncate">
-                {stock.sector}
-              </span>
-            )}
             <Button
               type="button"
               variant="ghost"
@@ -532,282 +507,586 @@ export default function StockDetail() {
         </div>
       </header>
 
-      {/* HERO — Moomoo Mobile stock quote header & expandable 2×4 stats matrix */}
-      <div className="px-4 pt-3.5 pb-2 animate-fade-in">
-        <div className="flex items-start justify-between gap-3">
-          <div ref={heroPriceRef} className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-xs font-medium text-muted-foreground tracking-tight truncate">{stock.name}</h1>
-              {stock.sector && (
-                <span className="shrink-0 rounded-md bg-muted/70 px-1.5 py-0.5 text-[0.5625rem] font-semibold text-muted-foreground">
-                  {stock.sector}
-                </span>
-              )}
-            </div>
-            <div className="mt-1 flex items-baseline gap-2.5 flex-wrap">
-              {stock.isLive ? (
-                <span className={`text-4xl font-extrabold tabular tracking-tight leading-none ${priceChange == null ? "text-foreground" : displayIsUp ? "text-bull" : "text-bear"}`}>
-                  <RollingNumber value={displayPrice.toFixed(2)} />
-                </span>
-              ) : (
-                <Skeleton className="h-9 w-36" />
-              )}
-              <span className="text-xs font-semibold text-muted-foreground">{exchangeMeta.currency}</span>
-            </div>
-            <div className={`text-xs font-bold flex items-center gap-1.5 mt-1.5 tabular ${priceChange == null ? "text-muted-foreground" : displayIsUp ? "text-bull" : "text-bear"}`}>
-              {stock.isLive ? (
-                <>
-                  {priceChange != null && (displayIsUp ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />)}
-                  <span>
-                    <RollingNumber
-                      value={
-                        priceChange == null
-                          ? "Period return unavailable"
-                          : `${priceChange >= 0 ? "+" : "−"}${Math.abs(priceChange).toFixed(2)} (${priceChange >= 0 ? "+" : ""}${priceChangePercent}%)`
-                      }
-                    />
-                  </span>
-                  <span className="rounded-full bg-muted/60 px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground">
-                    {hoverDate || TIMEFRAME_LABELS[selectedTimeframe] || selectedTimeframe}
-                  </span>
-                </>
-              ) : (
-                <Skeleton className="h-4 w-32" />
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label="Open Engine research"
-              onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Briefing`)}
-              className="h-7 rounded-full border-border bg-muted px-2.5 text-[0.6875rem] font-bold text-primary hover:bg-muted/80 gap-1"
-            >
-              <Zap className="h-3 w-3" />
-              Engine
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Compare stock"
-              onClick={() => navigate(`/compare?stock=${symbol}`)}
-              className="h-7 rounded-full px-2.5 text-[0.6875rem] font-semibold text-muted-foreground hover:text-foreground gap-1"
-            >
-              <GitCompare className="h-3 w-3" />
-              Compare
-            </Button>
-          </div>
+      {/* MOOMOO PRIMARY TABS — Sticky directly below top header */}
+      <nav
+        data-sticky-nav
+        role="tablist"
+        aria-label="Stock detail sections"
+        className="sticky top-[var(--sticky-header-height)] z-30 bg-background/95 backdrop-blur-xl border-b border-border/60"
+      >
+        <div className="grid grid-cols-4 px-2">
+          {PRIMARY_TABS.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-small-target
+                onClick={() => setActiveTab(t.id)}
+                className={`relative py-2.5 text-center text-[0.8125rem] font-semibold transition-colors ${
+                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t.label}
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-1/2 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-primary"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
+      </nav>
 
-        {/* Moomoo Expandable Quote Matrix */}
-        {stock.isLive ? (
-          <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5">
-            <div className="grid grid-cols-4 gap-x-3 gap-y-2 text-[0.625rem] tabular-nums">
-              {[
-                ["High", liveQuote?.high != null ? liveQuote.high.toFixed(2) : "—"],
-                ["Open", liveQuote?.open != null ? liveQuote.open.toFixed(2) : "—"],
-                ["Vol", stock.volume != null ? Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.volume) : "—"],
-                ["Mkt Cap", stock.marketCap ?? "—"],
-                ["Low", liveQuote?.low != null ? liveQuote.low.toFixed(2) : "—"],
-                ["Prev", liveQuote?.previousClose != null ? liveQuote.previousClose.toFixed(2) : "—"],
-                ["Turnover", stock.volume != null && stock.price > 0 ? Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.volume * stock.price) : "—"],
-                ["P/E (TTM)", stock.pe],
-                ...(statsExpanded
-                  ? [
-                      ["52W High", stock.high52],
-                      ["52W Low", stock.low52],
-                      ["EPS", stock.eps !== "—" && stock.eps !== "N/A" ? stock.eps : "—"],
-                      ["Div Yield", divYield != null ? `${divYield}%` : "—"],
-                      ["P/B", liveResearch?.ratios.pb != null ? `${liveResearch.ratios.pb.toFixed(2)}x` : "—"],
-                      ["Beta", stock.beta || "—"],
-                      ["Bid", liveQuote?.bid != null ? Number(liveQuote.bid).toFixed(2) : "—"],
-                      ["Ask", liveQuote?.ask != null ? Number(liveQuote.ask).toFixed(2) : "—"],
-                      ["Amplitude", liveQuote?.high != null && liveQuote?.low != null && liveQuote?.previousClose ? `${(((liveQuote.high - liveQuote.low) / liveQuote.previousClose) * 100).toFixed(2)}%` : "—"],
-                      ["ROE", liveResearch?.ratios.roe != null ? `${(liveResearch.ratios.roe * 100).toFixed(1)}%` : "—"],
-                      ["Range Basis", statistics?.rangeBasis === "observed_closing_prices" ? "Close" : "OHLC"],
-                      ["Exchange", stock.exchange],
-                    ]
-                  : []),
-              ].map(([label, val]) => (
-                <div key={label} className="min-w-0">
-                  <span className="block text-muted-foreground">{label}</span>
-                  <span className="font-bold text-foreground truncate block mt-0.5">{val}</span>
+      {/* ==================== TAB 1: CHART ==================== */}
+      {activeTab === "chart" && (
+        <div>
+          {/* Compact Moomoo Quote Header — Big price left + High/Low/Vol right */}
+          <div className="px-4 pt-3 pb-2.5">
+            <div ref={heroPriceRef} className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  {stock.isLive ? (
+                    <span className={`text-[2rem] font-extrabold tabular tracking-tight leading-none ${priceChange == null ? "text-foreground" : displayIsUp ? "text-bull" : "text-bear"}`}>
+                      <RollingNumber value={displayPrice.toFixed(2)} />
+                    </span>
+                  ) : (
+                    <Skeleton className="h-8 w-32" />
+                  )}
+                  <span className="text-[0.6875rem] font-semibold text-muted-foreground">
+                    {exchangeMeta.currency}
+                  </span>
                 </div>
+                <div className={`mt-1 flex items-center gap-1.5 text-xs font-bold tabular ${priceChange == null ? "text-muted-foreground" : displayIsUp ? "text-bull" : "text-bear"}`}>
+                  {stock.isLive ? (
+                    <>
+                      {priceChange != null && (displayIsUp ? <TrendingUp className="h-3.5 w-3.5 shrink-0" /> : <TrendingDown className="h-3.5 w-3.5 shrink-0" />)}
+                      <span className="truncate">
+                        <RollingNumber
+                          value={
+                            priceChange == null
+                              ? "Period return unavailable"
+                              : `${priceChange >= 0 ? "+" : "−"}${Math.abs(priceChange).toFixed(2)}  ${priceChange >= 0 ? "+" : ""}${priceChangePercent}%`
+                          }
+                        />
+                      </span>
+                    </>
+                  ) : (
+                    <Skeleton className="h-3.5 w-28" />
+                  )}
+                </div>
+                <p className="mt-1 text-[0.625rem] text-muted-foreground truncate">
+                  {hoverDate || TIMEFRAME_LABELS[selectedTimeframe] || selectedTimeframe}
+                  {stock.sector ? ` · ${stock.sector}` : ""}
+                </p>
+              </div>
+
+              {/* Right column: Moomoo stacked High / Low / Vol */}
+              <div className="w-[126px] shrink-0 space-y-1 text-[0.6875rem] tabular-nums">
+                {stock.isLive ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">High</span>
+                      <span className="font-semibold text-bull">
+                        {liveQuote?.high != null ? liveQuote.high.toFixed(2) : "—"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Low</span>
+                      <span className="font-semibold text-bear">
+                        {liveQuote?.low != null ? liveQuote.low.toFixed(2) : "—"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Vol</span>
+                      <span className="font-semibold text-foreground">{compactVol}</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-3 w-full" />
+                    <Skeleton className="h-3 w-full" />
+                    <Skeleton className="h-3 w-full" />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Moomoo 3-column metrics strip + expandable extra metrics */}
+            {stock.isLive ? (
+              <div className="mt-2.5 border-t border-border/50 pt-2">
+                <div className="grid grid-cols-3 gap-x-4 gap-y-1.5 text-[0.6875rem] tabular-nums">
+                  {[
+                    ["Open", liveQuote?.open != null ? liveQuote.open.toFixed(2) : "—"],
+                    ["Prev Close", liveQuote?.previousClose != null ? liveQuote.previousClose.toFixed(2) : "—"],
+                    ["Turnover", compactTurnover],
+                    ["52W High", stock.high52],
+                    ["P/E (TTM)", stock.pe],
+                    ["Mkt Cap", stock.marketCap ?? "—"],
+                    ...(statsExpanded
+                      ? [
+                          ["52W Low", stock.low52],
+                          ["EPS", stock.eps !== "—" && stock.eps !== "N/A" ? stock.eps : "—"],
+                          ["Div Yield", divYield != null ? `${divYield}%` : "—"],
+                          ["P/B", liveResearch?.ratios.pb != null ? `${liveResearch.ratios.pb.toFixed(2)}x` : "—"],
+                          ["ROE", liveResearch?.ratios.roe != null ? `${(liveResearch.ratios.roe * 100).toFixed(1)}%` : "—"],
+                          ["Amplitude", liveQuote?.high != null && liveQuote?.low != null && liveQuote?.previousClose ? `${(((liveQuote.high - liveQuote.low) / liveQuote.previousClose) * 100).toFixed(2)}%` : "—"],
+                          ["Bid", liveQuote?.bid != null ? Number(liveQuote.bid).toFixed(2) : "—"],
+                          ["Ask", liveQuote?.ask != null ? Number(liveQuote.ask).toFixed(2) : "—"],
+                          ["Range Basis", statistics?.rangeBasis === "observed_closing_prices" ? "Close" : "OHLC"],
+                        ]
+                      : []),
+                  ].map(([label, val]) => (
+                    <div key={label} className="flex items-center justify-between gap-1 min-w-0">
+                      <span className="text-[0.625rem] text-muted-foreground truncate">{label}</span>
+                      <span className="font-semibold text-foreground shrink-0">{val}</span>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStatsExpanded((v) => !v)}
+                  aria-label={statsExpanded ? "Hide quote details" : "Expand quote details"}
+                  className="mt-1.5 flex w-full items-center justify-center text-muted-foreground hover:text-foreground py-0.5"
+                >
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${statsExpanded ? "rotate-180" : ""}`} />
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2.5 border-t border-border/50 pt-2 grid grid-cols-3 gap-2.5" aria-busy="true">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <Skeleton key={i} className="h-3.5 w-full" />
+                ))}
+              </div>
+            )}
+
+            {/* Moomoo 1-Line Breaking News Bar */}
+            {leadHeadline && (
+              <div className="mt-1.5 flex items-center gap-2 rounded-lg bg-card border border-border/50 px-2.5 py-1.5 text-xs">
+                <span className="inline-flex items-center gap-1 shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[0.6rem] font-bold uppercase tracking-wide text-primary">
+                  <Newspaper className="h-2.5 w-2.5" />
+                  News
+                </span>
+                <Link
+                  to={mediaStoryUrl(leadHeadline.id)}
+                  className="min-w-0 flex-1 truncate text-[0.72rem] font-medium text-foreground/90 hover:text-foreground"
+                >
+                  {leadHeadline.headline}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("news")}
+                  aria-label="Open stock news tab"
+                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Moomoo Inline Timeframe & Chart Controls Bar */}
+          <div className="flex items-center justify-between gap-2 px-4 py-1 border-y border-border/50">
+            <div className="flex items-center gap-0.5 overflow-x-auto scrollbar-hide">
+              {CHART_TIMEFRAMES.map((tf) => (
+                <button
+                  key={tf}
+                  data-small-target
+                  onClick={() => setSelectedTimeframe(tf)}
+                  className={`px-2 py-1 text-[0.6875rem] font-bold tabular border-b-2 transition-colors ${
+                    tf === selectedTimeframe
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {tf}
+                </button>
               ))}
             </div>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <Button
+                variant="ghost" size="icon" aria-label="Chart indicators"
+                className={`h-7 w-7 rounded-full ${anyIndicatorsOn(indicatorSettings) ? "text-primary" : "text-muted-foreground"}`}
+                onClick={() => setIndicatorsSheetOpen(true)}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" aria-label="Change chart type" className="h-7 w-7 rounded-full text-muted-foreground">
+                    {chartType === "candle" ? <CandlestickChart className="h-3.5 w-3.5" /> : chartType === "line" ? <LineChartIcon className="h-3.5 w-3.5" /> : <AreaChartIcon className="h-3.5 w-3.5" />}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40 z-[110]">
+                  {([
+                    { id: "line", label: "Line", icon: LineChartIcon },
+                    { id: "area", label: "Area", icon: AreaChartIcon },
+                    { id: "candle", label: "Candlestick", icon: CandlestickChart },
+                  ] as const).map(o => (
+                    <DropdownMenuItem key={o.id} onClick={() => setChartType(o.id)} className="text-xs gap-2">
+                      <o.icon className="h-3.5 w-3.5" />
+                      {o.label}
+                      {chartType === o.id && <span className="ml-auto text-primary">✓</span>}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button variant="ghost" size="icon" aria-label="Fullscreen chart" className="h-7 w-7 rounded-full text-muted-foreground" onClick={() => setFullscreen(true)}>
+                <Maximize2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+
+          {/* CHART — embedded, full bleed, calm static placeholder */}
+          <div className="relative pt-1">
+            <div className="px-1">
+              {hasHistoricalData ? (
+                priceCoverage.pointOnly ? (
+                  <div className="h-[280px]">
+                    <SingleObservation date={periodData[0].date} valueLabel={"KES " + periodData[0].price.toFixed(2)} />
+                  </div>
+                ) : fullscreen ? (
+                  <div className="h-[280px]" aria-hidden="true" />
+                ) : (
+                  <StockPriceChart
+                    symbol={symbol}
+                    timeframe={selectedTimeframe}
+                    chartType={chartType}
+                    onHoverPrice={handleChartHover}
+                    data={periodData}
+                    indicators={indicatorSettings}
+                    mainHeight={280}
+                  />
+                )
+              ) : historyLoading ? (
+                <div className="h-[280px] flex items-stretch gap-3 px-3 py-4" role="status" aria-label="Loading price chart" aria-busy="true">
+                  <div className="flex-1 rounded-lg bg-muted/30 flex items-end p-3">
+                    <Skeleton className="h-0.5 w-full rounded-full opacity-40" />
+                  </div>
+                  <div className="w-10 flex flex-col justify-between py-2">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <Skeleton key={i} className="h-2.5 w-9" />
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="h-[280px] flex flex-col items-center justify-center px-8 text-center">
+                  <LineChartIcon className="h-7 w-7 text-muted-foreground/35 mb-2" />
+                  <PriceHistoryStatus loading={historyLoading} error={historyError} reason={priceCoverage.reason} onRetry={historyRefetch} />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {historyError && hasHistoricalData && (
+            <p role="status" className="px-4 py-1 text-xs text-muted-foreground">
+              Refresh failed; showing cached observations.{" "}
+              <button type="button" className="underline" onClick={() => void historyRefetch()}>Retry</button>
+            </p>
+          )}
+
+          {/* Quick Indicator Strip */}
+          <div className="flex items-center gap-1.5 px-4 py-2 overflow-x-auto scrollbar-hide border-y border-border/40" aria-label="Quick chart indicators">
+            {(["ma", "ema", "boll", "sar"] as const).map((ov) => (
+              <button
+                key={ov}
+                type="button"
+                data-small-target
+                onClick={() =>
+                  setIndicatorSettings({
+                    ...indicatorSettings,
+                    overlays: { ...indicatorSettings.overlays, [ov]: !indicatorSettings.overlays[ov] },
+                  })
+                }
+                className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
+                  indicatorSettings.overlays[ov]
+                    ? "border-primary/40 bg-primary/12 text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {ov}
+              </button>
+            ))}
+            <span className="h-3 w-px bg-border/70 shrink-0" aria-hidden="true" />
             <button
               type="button"
-              onClick={() => setStatsExpanded((v) => !v)}
-              className="mt-2 flex w-full items-center justify-center gap-1 border-t border-border/40 pt-1.5 text-[0.6rem] font-semibold text-muted-foreground hover:text-foreground"
-            >
-              {statsExpanded ? "Hide details" : "Expand quote stats"}
-              <ChevronDown className={`h-3 w-3 transition-transform ${statsExpanded ? "rotate-180" : ""}`} />
-            </button>
-          </div>
-        ) : (
-          <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5" aria-busy="true">
-            <div className="grid grid-cols-4 gap-x-3 gap-y-2.5">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="space-y-1">
-                  <Skeleton className="h-2.5 w-9" />
-                  <Skeleton className="h-3.5 w-12" />
-                </div>
-              ))}
-            </div>
-            <div className="mt-2.5 border-t border-border/40 pt-1.5 flex justify-center">
-              <Skeleton className="h-2.5 w-24" />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Moomoo Inline Timeframe & Chart Controls Bar */}
-      <div className="flex items-center justify-between gap-2 px-4 py-1.5 border-y border-border/50">
-        <div className="flex items-center gap-0.5 overflow-x-auto scrollbar-hide">
-          {CHART_TIMEFRAMES.map((tf) => (
-            <button
-              key={tf}
               data-small-target
-              onClick={() => setSelectedTimeframe(tf)}
-              className={`px-2 py-1 text-[0.6875rem] font-bold tabular border-b-2 transition-colors ${
-                tf === selectedTimeframe
-                  ? "border-primary text-primary"
+              onClick={() => setIndicatorSettings({ ...indicatorSettings, volume: !indicatorSettings.volume })}
+              className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
+                indicatorSettings.volume
+                  ? "border-bull/40 bg-bull/12 text-bull"
                   : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
-              {tf}
+              VOL
             </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-0.5 shrink-0">
-          <Button
-            variant="ghost" size="icon" aria-label="Chart indicators"
-            className={`h-7 w-7 rounded-full ${anyIndicatorsOn(indicatorSettings) ? "text-primary" : "text-muted-foreground"}`}
-            onClick={() => setIndicatorsSheetOpen(true)}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Change chart type" className="h-7 w-7 rounded-full text-muted-foreground">
-                {chartType === "candle" ? <CandlestickChart className="h-3.5 w-3.5" /> : chartType === "line" ? <LineChartIcon className="h-3.5 w-3.5" /> : <AreaChartIcon className="h-3.5 w-3.5" />}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40 z-[110]">
-              {([
-                { id: "line", label: "Line", icon: LineChartIcon },
-                { id: "area", label: "Area", icon: AreaChartIcon },
-                { id: "candle", label: "Candlestick", icon: CandlestickChart },
-              ] as const).map(o => (
-                <DropdownMenuItem key={o.id} onClick={() => setChartType(o.id)} className="text-xs gap-2">
-                  <o.icon className="h-3.5 w-3.5" />
-                  {o.label}
-                  {chartType === o.id && <span className="ml-auto text-primary">✓</span>}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button variant="ghost" size="icon" aria-label="Fullscreen chart" className="h-7 w-7 rounded-full text-muted-foreground" onClick={() => setFullscreen(true)}>
-            <Maximize2 className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </div>
+            {(["macd", "rsi", "kdj", "wr", "cci"] as const).map((sub) => (
+              <button
+                key={sub}
+                type="button"
+                data-small-target
+                onClick={() =>
+                  setIndicatorSettings({
+                    ...indicatorSettings,
+                    subPanel: indicatorSettings.subPanel === sub ? "none" : sub,
+                  })
+                }
+                className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
+                  indicatorSettings.subPanel === sub
+                    ? "border-primary/40 bg-primary/12 text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {sub}
+              </button>
+            ))}
+            <button
+              type="button"
+              data-small-target
+              onClick={() => technicalsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              className="ml-auto shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-semibold text-primary hover:bg-muted"
+            >
+              Signals ↓
+            </button>
+          </div>
 
-      {/* CHART — embedded, full bleed */}
-      <div className="relative pt-1">
-        <div className="px-1">
-          {hasHistoricalData ? (
-            priceCoverage.pointOnly?<div className="h-[280px]"><SingleObservation date={periodData[0].date} valueLabel={'KES '+periodData[0].price.toFixed(2)}/></div>:fullscreen ? <div className="h-[280px]" aria-hidden="true" /> : <StockPriceChart symbol={symbol} timeframe={selectedTimeframe} chartType={chartType} onHoverPrice={handleChartHover} data={periodData} indicators={indicatorSettings} mainHeight={280} />
-          ) : historyLoading ? (
-            <div className="h-[280px] flex items-stretch gap-3 px-3 py-4" role="status" aria-label="Loading price chart" aria-busy="true">
-              <div className="flex-1 rounded-lg bg-muted/45 animate-pulse motion-reduce:animate-none flex items-end p-3">
-                <Skeleton className="h-0.5 w-full rounded-full opacity-40" />
+          {/* Bid / Ask Bar — only when real NSE quote bid/ask is published */}
+          {(liveQuote?.bid != null || liveQuote?.ask != null) && (
+            <div className="px-4 pt-3">
+              <div className="grid grid-cols-2 divide-x divide-border/50 rounded-lg border border-border/50 bg-card text-xs tabular-nums">
+                <div className="flex items-center justify-between px-3 py-2">
+                  <span className="text-[0.65rem] font-semibold text-bull">Bid</span>
+                  <span className="font-bold text-foreground">
+                    {liveQuote?.bid != null ? `${exchangeMeta.currency} ${Number(liveQuote.bid).toFixed(2)}` : "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between px-3 py-2">
+                  <span className="text-[0.65rem] font-semibold text-bear">Ask</span>
+                  <span className="font-bold text-foreground">
+                    {liveQuote?.ask != null ? `${exchangeMeta.currency} ${Number(liveQuote.ask).toFixed(2)}` : "—"}
+                  </span>
+                </div>
               </div>
-              <div className="w-10 flex flex-col justify-between py-2">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <Skeleton key={i} className="h-2.5 w-9" />
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="h-[280px] flex flex-col items-center justify-center px-8 text-center">
-              <LineChartIcon className="h-7 w-7 text-muted-foreground/35 mb-2" />
-              <PriceHistoryStatus loading={historyLoading} error={historyError} reason={priceCoverage.reason} onRetry={historyRefetch}/>
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Quick Indicator Strip (one-tap overlays & sub-charts) */}
-      <div className="flex items-center gap-1.5 px-4 py-2 overflow-x-auto scrollbar-hide border-b border-border/40" aria-label="Quick chart indicators">
-        {(["ma", "ema", "boll", "sar"] as const).map((ov) => (
-          <button
-            key={ov}
-            type="button"
-            data-small-target
-            onClick={() =>
-              setIndicatorSettings({
-                ...indicatorSettings,
-                overlays: { ...indicatorSettings.overlays, [ov]: !indicatorSettings.overlays[ov] },
-              })
-            }
-            className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
-              indicatorSettings.overlays[ov]
-                ? "border-border bg-muted text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
+          {/* Moomoo-Style Chart Tab Scrollable Modules */}
+          <div className="px-4 pt-4 pb-6 space-y-6">
+            {/* Continua Engine Promo Banner (Moomoo "AI | Unlock deeper insights · Explore" style) */}
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="inline-flex items-center gap-1 rounded-md bg-primary/15 px-2 py-0.5 text-[0.6875rem] font-bold text-primary shrink-0">
+                  <Zap className="h-3 w-3" />
+                  Engine
+                </span>
+                <p className="text-xs text-muted-foreground truncate">
+                  Deep F10, DCF models &amp; 26 technicals for {upperSymbol}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Briefing`)}
+                className="h-7 shrink-0 rounded-full bg-primary px-3 text-[0.6875rem] font-bold text-primary-foreground hover:bg-primary/90"
+              >
+                Explore
+              </Button>
+            </div>
+
+            {/* Your Position */}
+            {myHolding && (
+              <section className="rounded-xl border border-border/60 bg-card px-3.5 py-3">
+                <div className="flex items-center justify-between mb-2">
+                  <Eyebrow>Your Position</Eyebrow>
+                  <Suspense fallback={null}>
+                    <AddInvestmentDialog
+                      lockedSymbol={symbol}
+                      lockedName={stock.name}
+                      lockedSector={stock.sector}
+                      trigger={
+                        <Button size="sm" variant="ghost" className="h-7 text-xs text-primary px-2">
+                          <Pencil className="h-3 w-3 mr-1" /> Edit
+                        </Button>
+                      }
+                    />
+                  </Suspense>
+                </div>
+                <div className="grid grid-cols-3 gap-4 border-t border-border/50 pt-2.5">
+                  <div>
+                    <p className="text-[0.625rem] text-muted-foreground">Shares</p>
+                    <p className="text-sm font-semibold tabular"><RollingNumber value={myHolding.shares} /></p>
+                  </div>
+                  <div>
+                    <p className="text-[0.625rem] text-muted-foreground">Avg cost</p>
+                    <p className="text-sm font-semibold tabular">KES <RollingNumber value={myHolding.avg_cost.toFixed(2)} /></p>
+                  </div>
+                  <div>
+                    <p className="text-[0.625rem] text-muted-foreground">P/L</p>
+                    <p className={`text-sm font-semibold tabular ${(stock.price - myHolding.avg_cost) >= 0 ? "text-bull" : "text-bear"}`}>
+                      {(stock.price - myHolding.avg_cost) >= 0 ? "+" : ""}
+                      <RollingNumber value={(((stock.price - myHolding.avg_cost) / myHolding.avg_cost) * 100).toFixed(2)} />%
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Market Position Overview (Moomoo CYQ Cost Distribution) */}
+            <section className="border-t border-border/50 pt-4">
+              <div className="flex items-center justify-between mb-1">
+                <h2 className="text-sm font-bold tracking-tight">Market Position Overview</h2>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Chips`)}
+                  className="text-[0.6875rem] font-semibold text-muted-foreground hover:text-foreground inline-flex items-center"
+                >
+                  Details <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <Suspense fallback={<Skeleton className="h-36 w-full rounded-xl" />}>
+                <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="chips" />
+              </Suspense>
+            </section>
+
+            {/* Trade Overview & Money Flow (Moomoo Donut + XL/L/M/S + Net Flow) */}
+            <section className="border-t border-border/50 pt-4">
+              <div className="flex items-center justify-between mb-1">
+                <h2 className="text-sm font-bold tracking-tight">Trade Overview &amp; Money Flow</h2>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Flow`)}
+                  className="text-[0.6875rem] font-semibold text-muted-foreground hover:text-foreground inline-flex items-center"
+                >
+                  Details <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <Suspense fallback={<Skeleton className="h-40 w-full rounded-xl" />}>
+                <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="flow" />
+              </Suspense>
+            </section>
+
+            {/* Technical Sentiment (Moomoo Bullish / Bearish + Indicator Signal Rows) */}
+            <section ref={technicalsRef} className="border-t border-border/50 pt-4 scroll-mt-28">
+              <div className="flex items-center justify-between mb-1">
+                <h2 className="text-sm font-bold tracking-tight">Technical Sentiment</h2>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Technicals`)}
+                  className="text-[0.6875rem] font-semibold text-muted-foreground hover:text-foreground inline-flex items-center"
+                >
+                  Studio <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <Suspense fallback={<Skeleton className="h-36 w-full rounded-xl" />}>
+                <MoomooTechnicalsStudio symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} compact />
+              </Suspense>
+            </section>
+
+            {/* Continua Score */}
+            <section className="border-t border-border/50 pt-4">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-sm font-bold tracking-tight">Continua Score</h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("fundamentals")}
+                  className="text-[0.6875rem] font-semibold text-primary inline-flex items-center"
+                >
+                  Fundamentals <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <ContinuaScoreCard
+                scores={
+                  scores ?? {
+                    value: null,
+                    growth: null,
+                    health: null,
+                    dividend: null,
+                    risk: null,
+                    position: null,
+                    quality: null,
+                    overall: null,
+                  }
+                }
+                symbol={upperSymbol}
+                currency={exchangeMeta.currency}
+              />
+            </section>
+
+            {/* Personal Stock Note */}
+            <section className="border-t border-border/50 pt-4">
+              <Suspense fallback={<Skeleton className="h-24 w-full rounded-xl" />}>
+                <StockNotesCard symbol={upperSymbol} />
+              </Suspense>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 2: FUNDAMENTALS ==================== */}
+      {activeTab === "fundamentals" && (
+        <div className="px-4 pb-6">
+          {financialsError ? (
+            <p role="status" className="pt-2 text-xs text-muted-foreground">
+              Refresh unavailable. Previously loaded statements, if any, remain visible.
+            </p>
+          ) : refreshingFinancials && financialsCheckedAt > 0 ? (
+            <p role="status" className="pt-2 text-xs text-muted-foreground">
+              Showing saved statements. Checking for updates…
+            </p>
+          ) : null}
+          <FundamentalsGate
+            key={upperSymbol}
+            symbol={exchangeMeta.code === "NSE" ? upperSymbol : `${exchangeMeta.code}:${upperSymbol}`}
           >
-            {ov}
-          </button>
-        ))}
-        <span className="h-3 w-px bg-border/70 shrink-0" aria-hidden="true" />
-        <button
-          type="button"
-          data-small-target
-          onClick={() => setIndicatorSettings({ ...indicatorSettings, volume: !indicatorSettings.volume })}
-          className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
-            indicatorSettings.volume
-              ? "border-border bg-muted text-bull"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          VOL
-        </button>
-        {(["macd", "rsi", "kdj", "wr", "cci"] as const).map((sub) => (
-          <button
-            key={sub}
-            type="button"
-            data-small-target
-            onClick={() =>
-              setIndicatorSettings({
-                ...indicatorSettings,
-                subPanel: indicatorSettings.subPanel === sub ? "none" : sub,
-              })
-            }
-            className={`shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide border transition-colors ${
-              indicatorSettings.subPanel === sub
-                ? "border-border bg-muted text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {sub}
-          </button>
-        ))}
-        <button
-          type="button"
-          data-small-target
-          onClick={() => scrollTo("analysis")}
-          className="ml-auto shrink-0 rounded-md px-2 py-0.5 text-[0.625rem] font-semibold text-primary hover:bg-muted"
-        >
-          Indicators →
-        </button>
-      </div>
+            <Suspense fallback={<Skeleton className="mt-4 h-48 w-full rounded-xl" />}>
+              <StockFundamentals
+                symbol={upperSymbol}
+                currency={exchangeMeta.currency}
+                price={stock.price}
+                name={stock.name}
+                sector={stock.sector}
+                marketCap={stock.marketCap ?? "—"}
+                onExportCsv={exportHistoricalCsv}
+              />
+            </Suspense>
+          </FundamentalsGate>
+        </div>
+      )}
+
+      {/* ==================== TAB 3: NEWS ==================== */}
+      {activeTab === "news" && (
+        <div className="px-4 pt-3 pb-6">
+          <Suspense fallback={<Skeleton className="h-44 w-full rounded-xl" />}>
+            <NewsEventsTab
+              symbol={symbol || ""}
+              name={stock.name}
+              sector={stock.sector}
+              price={stock.price}
+              changePercent={stock.changePercent}
+              pe={stock.pe}
+              eps={stock.eps}
+              dividend={stock.dividend}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {/* ==================== TAB 4: COMMENTS ==================== */}
+      {activeTab === "comments" && (
+        <div className="px-4 pt-3 pb-6">
+          <Suspense fallback={<Skeleton className="h-44 w-full rounded-xl" />}>
+            <CommunityTab symbol={symbol || ""} />
+          </Suspense>
+        </div>
+      )}
 
       {/* FULLSCREEN CHART — Moomoo-style landscape overlay */}
       {fullscreen && (
-        <div className="fixed inset-0 z-[100] bg-background flex flex-col animate-fade-in">
+        <div className="fixed inset-0 z-[100] bg-background flex flex-col">
           {!fsImmersive && (
             <div className="flex items-center justify-between px-4 py-3 border-b border-border/60 shrink-0">
               <div className="min-w-0">
@@ -817,8 +1096,8 @@ export default function StockDetail() {
                 </div>
                 <div className="flex items-baseline gap-2">
                   <span className="text-xl font-bold tabular"><RollingNumber value={`KES ${displayPrice.toFixed(2)}`} /></span>
-                  <span className={`text-xs font-semibold tabular ${displayIsUp ? 'text-bull' : 'text-bear'}`}>
-                    {priceChange == null ? 'Return unavailable' : `${priceChange >= 0 ? '+' : ''}${priceChangePercent}%`}
+                  <span className={`text-xs font-semibold tabular ${displayIsUp ? "text-bull" : "text-bear"}`}>
+                    {priceChange == null ? "Return unavailable" : `${priceChange >= 0 ? "+" : ""}${priceChangePercent}%`}
                   </span>
                 </div>
               </div>
@@ -856,38 +1135,36 @@ export default function StockDetail() {
             </div>
           )}
 
-          {/* Chart pane — real price scale on the right, draggable to zoom
-              (drag the numbers up/down). The pencil tool's trendline drawing
-              is handled inside StockPriceChart itself, anchored to real
-              price/time so it survives axis zoom and resizing. */}
           <div className="relative flex-1 min-h-0 px-1 py-2">
-            {hasHistoricalData ? (priceCoverage.pointOnly?<SingleObservation date={periodData[0].date} valueLabel={'KES '+periodData[0].price.toFixed(2)}/>:<StockPriceChart
-                symbol={symbol}
-                timeframe={selectedTimeframe}
-                chartType={chartType}
-                onHoverPrice={handleChartHover}
-                data={periodData}
-                indicators={indicatorSettings}
-                showPriceAxis
-                showGrid={fsShowGrid}
-                pinCrosshair={fsCrosshairPinned}
-                activeDrawTool={fsActiveDrawTool}
-                onDrawToolComplete={() => setFsActiveDrawTool(null)}
-                hideDrawings={fsDrawingsHidden}
-                clearDrawSignal={fsClearDrawSignal}
-                onDrawingsChange={setFsHasDrawings}
-              />
+            {hasHistoricalData ? (
+              priceCoverage.pointOnly ? (
+                <SingleObservation date={periodData[0].date} valueLabel={"KES " + periodData[0].price.toFixed(2)} />
+              ) : (
+                <StockPriceChart
+                  symbol={symbol}
+                  timeframe={selectedTimeframe}
+                  chartType={chartType}
+                  onHoverPrice={handleChartHover}
+                  data={periodData}
+                  indicators={indicatorSettings}
+                  showPriceAxis
+                  showGrid={fsShowGrid}
+                  pinCrosshair={fsCrosshairPinned}
+                  activeDrawTool={fsActiveDrawTool}
+                  onDrawToolComplete={() => setFsActiveDrawTool(null)}
+                  hideDrawings={fsDrawingsHidden}
+                  clearDrawSignal={fsClearDrawSignal}
+                  onDrawingsChange={setFsHasDrawings}
+                />
+              )
             ) : (
               <div className="h-full flex flex-col items-center justify-center px-8 text-center">
                 <LineChartIcon className="h-8 w-8 text-muted-foreground/35 mb-2" />
-                <PriceHistoryStatus loading={historyLoading} error={historyError} reason={priceCoverage.reason} onRetry={historyRefetch}/>
+                <PriceHistoryStatus loading={historyLoading} error={historyError} reason={priceCoverage.reason} onRetry={historyRefetch} />
               </div>
             )}
           </div>
 
-          {/* Bottom toolbar — period picker on the left (opens the same
-              timeframes as the pills above), tools on the right. No share
-              button here by design. */}
           <div className="flex items-center justify-between gap-2 px-3 py-2 border-t border-border/60 shrink-0" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}>
             <DropdownMenu open={fsPeriodMenuOpen} onOpenChange={setFsPeriodMenuOpen}>
               <DropdownMenuTrigger asChild>
@@ -962,365 +1239,38 @@ export default function StockDetail() {
         </Suspense>
       )}
 
-      {historyError&&hasHistoricalData&&<p role="status" className="px-4 pb-3 text-xs text-muted-foreground">Refresh failed; showing cached observations. <button type="button" className="underline" onClick={()=>void historyRefetch()}>Retry</button></p>}
-      {/* STICKY SUB-NAV — Moomoo Mobile flat underline tabs */}
-      <div data-sticky-nav className="sticky top-[var(--sticky-header-height)] z-30 bg-background/95 backdrop-blur-xl border-b border-border/60">
-        <div className="flex items-center justify-between px-4 overflow-x-auto scrollbar-hide gap-4">
-          {SUB_NAV.map(s => (
-            <button
-              key={s.id}
-              data-small-target
-              onClick={() => scrollTo(s.id)}
-              className={`py-2.5 text-xs font-bold whitespace-nowrap border-b-2 transition-colors ${
-                section === s.id
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* SECTIONS — canvas-first, hairline separated */}
-      <div className="px-4 pt-5 pb-6 space-y-10">
-        {/* OVERVIEW */}
-        <section ref={(el) => { sectionNodesRef.current.overview = el; }} data-section="overview" className="space-y-5 scroll-mt-32">
-          {myHolding && (
-            <div>
-              <Eyebrow>Your Position</Eyebrow>
-              <div className="flex items-center justify-between border-t border-border/60 pt-3">
-                <div className="grid grid-cols-3 gap-6 flex-1">
-                  <div><p className="text-[0.625rem] text-muted-foreground">Shares</p><p className="text-sm font-semibold tabular"><RollingNumber value={myHolding.shares} /></p></div>
-                  <div><p className="text-[0.625rem] text-muted-foreground">Avg cost</p><p className="text-sm font-semibold tabular">KES <RollingNumber value={myHolding.avg_cost.toFixed(2)} /></p></div>
-                  <div><p className="text-[0.625rem] text-muted-foreground">P/L</p>
-                    <p className={`text-sm font-semibold tabular ${(stock.price - myHolding.avg_cost) >= 0 ? 'text-bull' : 'text-bear'}`}>
-                      {(stock.price - myHolding.avg_cost) >= 0 ? '+' : ''}<RollingNumber value={(((stock.price - myHolding.avg_cost) / myHolding.avg_cost) * 100).toFixed(2)} />%
-                    </p>
-                  </div>
-                </div>
-                <Suspense fallback={null}>
-                  <AddInvestmentDialog lockedSymbol={symbol} lockedName={stock.name} lockedSector={stock.sector}
-                    trigger={<Button size="sm" variant="ghost" className="h-8 text-xs text-primary"><Pencil className="h-3 w-3 mr-1" /> Edit</Button>} />
-                </Suspense>
-              </div>
-            </div>
-          )}
-
-          <div>
-            <Eyebrow>Continua Score</Eyebrow>
-            <ContinuaScoreCard
-              scores={
-                scores ?? {
-                  value: null,
-                  growth: null,
-                  health: null,
-                  dividend: null,
-                  risk: null,
-                  position: null,
-                  quality: null,
-                  overall: null,
-                }
-              }
-              symbol={upperSymbol}
-              currency={exchangeMeta.currency}
-            />
-          </div>
-
-          {stockNews.length > 0 && (
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <p className="section-eyebrow">Recent News</p>
-                <button data-small-target onClick={() => scrollTo("news")} className="text-[0.6875rem] text-primary font-semibold flex items-center">More <ChevronRight className="h-3 w-3" /></button>
-              </div>
-              <div className="border-t border-border/60">
-                {stockNews.slice(0, 3).map(n => (
-                  <Link
-                    key={n.id}
-                    to={mediaStoryUrl(n.id)}
-                    data-small-target
-                    className="w-full flex items-start justify-between py-3 border-b border-border/40 gap-3 text-left active:opacity-70 transition-opacity"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-medium leading-snug">{n.headline}</p>
-                      <p className="text-[0.625rem] text-muted-foreground mt-0.5">{n.sourceName} · {n.publishedAt ? formatTimestamp(n.publishedAt) : "Date unknown"}</p>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* MARKET POSITION OVERVIEW (Trend & Technical Sentiment · Money Flow · Cost & Liquidity · Notes) */}
-        <section ref={(el) => { sectionNodesRef.current.analysis = el; }} data-section="analysis" className="space-y-3 border-t border-border/50 pt-5 scroll-mt-32">
-          <div className="flex items-center justify-between gap-2">
-            <Eyebrow>Market Position Overview</Eyebrow>
-            <button
-              type="button"
-              onClick={() => navigate(`/engine?symbol=${encodeURIComponent(upperSymbol)}&tool=Technicals`)}
-              className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-[0.6875rem] font-semibold text-primary"
-            >
-              <Zap className="h-3 w-3" /> Open Engine →
-            </button>
-          </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1" role="tablist" aria-label="Market position analysis">
-            {([
-              ["trend", "Trend & Sentiment"],
-              ["flow", "Money Flow"],
-              ["cost", "Cost & Liquidity"],
-              ["notes", "My Note"],
-            ] as const).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={analysisTab === id}
-                onClick={() => setAnalysisTab(id)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  analysisTab === id
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted/50 text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {analysisTab === "trend" && (
-            <div className="space-y-2">
-              {periodData.length >= 2 && (
-                <div className="grid grid-cols-3 divide-x divide-border/50 border-y border-border/50 py-3 text-xs tabular-nums">
-                  {(() => {
-                    const last = periodData[periodData.length - 1]?.price ?? stock.price;
-                    const first = periodData[0]?.price ?? last;
-                    const hi = Math.max(...periodData.map((p) => p.price));
-                    const lo = Math.min(...periodData.map((p) => p.price));
-                    const windowPct = first > 0 ? ((last - first) / first) * 100 : 0;
-                    const rangePos = hi > lo ? ((last - lo) / (hi - lo)) * 100 : 50;
-                    return (
-                      <>
-                        <div className="pr-3">
-                          <p className="text-[0.625rem] text-muted-foreground">{selectedTimeframe} Return</p>
-                          <p className={`mt-0.5 text-sm font-bold ${windowPct >= 0 ? "text-bull" : "text-bear"}`}>
-                            {windowPct >= 0 ? "+" : ""}{windowPct.toFixed(2)}%
-                          </p>
-                        </div>
-                        <div className="px-3">
-                          <p className="text-[0.625rem] text-muted-foreground">{selectedTimeframe} Range</p>
-                          <p className="mt-0.5 text-xs font-semibold">{lo.toFixed(2)} – {hi.toFixed(2)}</p>
-                        </div>
-                        <div className="pl-3">
-                          <p className="text-[0.625rem] text-muted-foreground">Range Position</p>
-                          <p className="mt-0.5 text-sm font-bold text-primary">{rangePos.toFixed(0)}%</p>
-                        </div>
-                      </>
-                    );
-                  })()}
-                </div>
-              )}
-              <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
-                <MoomooTechnicalsStudio symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} compact />
-              </Suspense>
-            </div>
-          )}
-          {analysisTab === "flow" && (
-            <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
-              <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="flow" />
-            </Suspense>
-          )}
-          {analysisTab === "cost" && (
-            <div className="divide-y divide-border/50">
-              <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
-                <MoomooChipCapitalDesk symbol={upperSymbol} exchange={exchangeMeta.code} currency={exchangeMeta.currency} mode="chips" />
-              </Suspense>
-              <div className="py-4 space-y-2">
-                <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
-                  Trading Liquidity &amp; Short-Sale Context
-                </p>
-                <dl className="grid grid-cols-3 divide-x divide-border/50 border-y border-border/50 py-3 text-xs tabular-nums">
-                  <div className="pr-3">
-                    <dt className="text-[0.625rem] text-muted-foreground">Session Volume</dt>
-                    <dd className="mt-0.5 text-sm font-bold">
-                      {stock.volume != null ? Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.volume) : "—"}
-                    </dd>
-                  </div>
-                  <div className="px-3">
-                    <dt className="text-[0.625rem] text-muted-foreground">Est. Turnover</dt>
-                    <dd className="mt-0.5 text-sm font-bold">
-                      {stock.volume != null && stock.price > 0
-                        ? `${exchangeMeta.currency} ${Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(stock.volume * stock.price)}`
-                        : "—"}
-                    </dd>
-                  </div>
-                  <div className="pl-3">
-                    <dt className="text-[0.625rem] text-muted-foreground">Short Interest</dt>
-                    <dd className="mt-0.5 text-xs font-semibold text-muted-foreground">Not published</dd>
-                  </div>
-                </dl>
-                <p className="text-[0.625rem] text-muted-foreground">
-                  The Nairobi Securities Exchange does not publish a daily short-sale volume or short-interest tape for listed equities; short interest is withheld rather than estimated.
-                </p>
-              </div>
-            </div>
-          )}
-          {analysisTab === "notes" && (
-            <Suspense fallback={<Skeleton className="h-28 w-full rounded-xl" />}>
-              <StockNotesCard symbol={upperSymbol} />
-            </Suspense>
-          )}
-        </section>
-
-        <section ref={(el) => { sectionNodesRef.current.fundamentals = el; }} data-section="fundamentals" className="space-y-4 scroll-mt-32">
-          <Eyebrow>Fundamentals</Eyebrow>
-          {financialsError ? <p role="status" className="text-xs text-muted-foreground">Refresh unavailable. Previously loaded statements, if any, remain visible.</p> : refreshingFinancials && financialsCheckedAt>0 ? <p role="status" className="text-xs text-muted-foreground">Showing saved statements. Checking for updates…</p> : null}
-          <FundamentalsGate key={upperSymbol} symbol={exchangeMeta.code === "NSE" ? upperSymbol : `${exchangeMeta.code}:${upperSymbol}`}>
-            <Suspense fallback={<Skeleton className="h-44 w-full rounded-xl" />}>
-              <StockFundamentals symbol={upperSymbol} currency={exchangeMeta.currency} price={stock.price} name={stock.name} sector={stock.sector} marketCap={stock.marketCap ?? "—"} />
-            </Suspense>
-          </FundamentalsGate>
-        </section>
-
-        {/* NEWS */}
-        <section ref={(el) => { sectionNodesRef.current.news = el; }} data-section="news" className="space-y-4 scroll-mt-32">
-          <Eyebrow>News about {symbol}</Eyebrow>
-          <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
-            <NewsEventsTab
-              symbol={symbol || ""} name={stock.name} sector={stock.sector}
-              price={stock.price} changePercent={stock.changePercent}
-              pe={stock.pe} eps={stock.eps} dividend={stock.dividend}
-            />
-          </Suspense>
-        </section>
-
-        {/* COMMUNITY */}
-        <section ref={(el) => { sectionNodesRef.current.community = el; }} data-section="community" className="space-y-4 scroll-mt-32">
-          <Eyebrow>Community</Eyebrow>
-          <Suspense fallback={<Skeleton className="h-28 w-full rounded-xl" />}>
-            <CommunityTab symbol={symbol || ""} />
-          </Suspense>
-        </section>
-
-        {/* MORE */}
-        <section ref={(el) => { sectionNodesRef.current.more = el; }} data-section="more" className="space-y-3 scroll-mt-32">
-          <Eyebrow>More</Eyebrow>
-          <div className="border-t border-border/60">
-            {[
-              { id: "profile", icon: Building2, label: "Company Profile", detail: company.description },
-              { id: "management", icon: Users2, label: "Management", detail: `CEO · ${company.ceo}` },
-              {
-                id: "actions",
-                icon: Briefcase,
-                label: "Corporate Actions",
-                detail: actionsLoading ? "Loading…" : corporateActions.length > 0 ? `${corporateActions.length} on record` : "None on record yet",
-              },
-              { id: "documents", icon: FileText, label: "Documents & Filings", detail: "NSE announcements and company reports" },
-              { id: "export", icon: Download, label: "Export", detail: "Download verified OHLCV history as CSV" },
-              { id: "discuss", icon: MessageSquare, label: "Discuss on TradersHub", detail: `Start a $${symbol} thread` },
-              { id: "hq", icon: Eye, label: "Founded / HQ", detail: `${company.founded} · ${company.headquarters}` },
-            ].map(row => (
-              <button
-                key={row.id}
-                data-small-target
-                onClick={() => {
-                  switch (row.id) {
-                    case "profile":
-                      setInfoSheet({ title: "Company Profile", body: <p className="text-sm leading-relaxed">{company.description}</p> });
-                      break;
-                    case "management":
-                      setInfoSheet({
-                        title: "Management",
-                        body: (
-                          <div className="text-sm space-y-1">
-                            <p><span className="text-muted-foreground">CEO:</span> {company.ceo}</p>
-                            <p><span className="text-muted-foreground">Employees:</span> {company.employees}</p>
-                            <p className="text-[0.6875rem] text-muted-foreground pt-2">Additional leadership details are not available yet.</p>
-                          </div>
-                        ),
-                      });
-                      break;
-                    case "actions":
-                      setInfoSheet({
-                        title: "Corporate Actions",
-                        body: corporateActions.length === 0 ? (
-                          <p className="text-sm text-muted-foreground">No dividends, splits, or other corporate actions on record for {symbol} yet.</p>
-                        ) : (
-                          <div className="space-y-2.5 max-h-[50vh] overflow-y-auto">
-                            {corporateActions.map(a => (
-                              <div key={a.id} className="flex items-center justify-between border-b border-border/40 pb-2 last:border-0">
-                                <div>
-                                  <p className="text-xs font-semibold capitalize">{a.type.replace(/_/g, " ")}</p>
-                                  <p className="text-[0.6875rem] text-muted-foreground">{a.exDate ? `Ex-date ${new Date(a.exDate).toLocaleDateString()}` : new Date(a.announcedAt).toLocaleDateString()}</p>
-                                </div>
-                                <Badge variant="outline" className="text-[0.625rem] capitalize">{a.status}</Badge>
-                              </div>
-                            ))}
-                          </div>
-                        ),
-                      });
-                      break;
-                    case "documents":
-                      scrollTo("news");
-                      break;
-                    case "watchlist":
-                      void handleWatchlistToggle();
-                      break;
-                    case "compare":
-                      navigate(`/compare?stock=${symbol}`);
-                      break;
-                    case "export":
-                      exportHistoricalCsv();
-                      break;
-                    case "alerts":
-                      setShowAlertsDialog(true);
-                      break;
-                    case "discuss":
-                      navigate(`/traders-hub?compose=true&ticker=${symbol}`);
-                      break;
-                    case "hq":
-                      setInfoSheet({
-                        title: "Founded / HQ",
-                        body: (
-                          <div className="text-sm space-y-1">
-                            <p><span className="text-muted-foreground">Founded:</span> {company.founded}</p>
-                            <p><span className="text-muted-foreground">Headquarters:</span> {company.headquarters}</p>
-                          </div>
-                        ),
-                      });
-                      break;
-                  }
-                }}
-                className="w-full flex items-center justify-between py-3 border-b border-border/40 text-left hover:bg-muted/30 -mx-4 px-4 transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <row.icon className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold">{row.label}</p>
-                    <p className="text-[0.625rem] text-muted-foreground truncate">{row.detail}</p>
-                  </div>
-                </div>
-                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <Dialog open={!!infoSheet} onOpenChange={(open) => !open && setInfoSheet(null)}>
-        <DialogContent className="max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-sm">{infoSheet?.title}</DialogTitle>
-          </DialogHeader>
-          {infoSheet?.body}
-        </DialogContent>
-      </Dialog>
-
-      {/* Sticky Bottom Research & Portfolio Bar — Moomoo Mobile style (Research & Tracking only, no trading) */}
+      {/* Sticky Bottom Live NSE Index Ticker Strip + Moomoo Action Bar */}
       <div
         className={`fixed left-0 right-0 bottom-0 z-30 border-t border-border/60 bg-background/95 backdrop-blur-xl transition-transform duration-300 ease-out ${ctaVisible ? "translate-y-0" : "translate-y-full"}`}
         style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 8px)" }}
       >
+        {indices.length > 0 && (
+          <div className="border-b border-border/40 bg-card/85">
+            <div className="mx-auto flex max-w-2xl items-center gap-4 overflow-x-auto scrollbar-hide px-3 py-1.5 text-[0.6875rem] tabular-nums">
+              {indices.slice(0, 4).map((idx) => {
+                const up = (idx.changePercent ?? 0) >= 0;
+                return (
+                  <button
+                    key={idx.code}
+                    type="button"
+                    onClick={() => navigate("/markets")}
+                    className="flex shrink-0 items-center gap-1.5 whitespace-nowrap hover:opacity-80"
+                  >
+                    <span className="font-semibold text-foreground">{idx.code}</span>
+                    <span className="text-muted-foreground">
+                      {Number.isFinite(idx.value) ? idx.value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}
+                    </span>
+                    <span className={`font-semibold ${up ? "text-bull" : "text-bear"}`}>
+                      {idx.changePercent != null && Number.isFinite(idx.changePercent)
+                        ? `${up ? "+" : ""}${idx.changePercent.toFixed(2)}%`
+                        : "—"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div className="mx-auto flex max-w-2xl items-center gap-1.5 px-3 pt-2">
           <Button
             type="button"
@@ -1377,7 +1327,6 @@ export default function StockDetail() {
           </div>
         </div>
       </div>
-
 
       {indicatorsSheetOpen && (
         <Suspense fallback={null}>

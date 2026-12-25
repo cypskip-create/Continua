@@ -73,9 +73,9 @@ export function AIThesisCard(props: Props) {
         </div>
         {loading && !text ? (
           <div className="space-y-2">
-            <div className="h-3 bg-muted/60 rounded animate-pulse w-full" />
-            <div className="h-3 bg-muted/60 rounded animate-pulse w-5/6" />
-            <div className="h-3 bg-muted/60 rounded animate-pulse w-4/6" />
+            <div className="h-3 bg-muted/55 rounded w-full" />
+            <div className="h-3 bg-muted/55 rounded w-5/6" />
+            <div className="h-3 bg-muted/55 rounded w-4/6" />
           </div>
         ) : error ? (
           <p className="text-xs text-bear">{error}</p>

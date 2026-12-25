@@ -320,38 +320,53 @@ export function MoomooTechnicalsStudio({
                   </div>
                 </div>
 
-                {/* Active Signals */}
+                {/* Active Signals — Moomoo full-width subtle-tinted indicator rows */}
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <p className="flex items-center gap-1.5 text-xs font-semibold">
                       <Radar className="h-3.5 w-3.5 text-primary" />
                       Active Signals ({activeSignals.length})
                     </p>
-                    <span className="text-[0.625rem] text-muted-foreground tabular-nums">
-                      {summary.signals.bullishCount} bullish · {summary.signals.bearishCount} bearish
-                    </span>
+                    <div className="flex items-center gap-2 text-[0.6875rem] font-bold tabular-nums">
+                      <span className="text-bull">{summary.signals.bullishCount} Bullish</span>
+                      <span className="text-muted-foreground/50">·</span>
+                      <span className="text-bear">{summary.signals.bearishCount} Bearish</span>
+                    </div>
                   </div>
                   {activeSignals.length ? (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
+                    <div className="mt-2 space-y-1.5">
                       {activeSignals.map((sig) => (
-                        <span
+                        <div
                           key={sig.id}
                           title={sig.description}
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium ${
+                          className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
                             sig.bias === "bullish"
-                              ? "bg-bull/12 text-bull"
+                              ? "border-bull/25 bg-bull/8 text-foreground"
                               : sig.bias === "bearish"
-                                ? "bg-bear/12 text-bear"
-                                : "bg-muted/60 text-muted-foreground"
+                                ? "border-bear/25 bg-bear/8 text-foreground"
+                                : "border-border/60 bg-card text-foreground"
                           }`}
                         >
-                          {sig.bias === "bullish" ? (
-                            <TrendingUp className="h-3 w-3" />
-                          ) : sig.bias === "bearish" ? (
-                            <TrendingDown className="h-3 w-3" />
-                          ) : null}
-                          {sig.label}
-                        </span>
+                          <div className="flex items-center gap-2 min-w-0">
+                            {sig.bias === "bullish" ? (
+                              <TrendingUp className="h-3.5 w-3.5 shrink-0 text-bull" />
+                            ) : sig.bias === "bearish" ? (
+                              <TrendingDown className="h-3.5 w-3.5 shrink-0 text-bear" />
+                            ) : null}
+                            <span className="font-semibold truncate">{sig.label}</span>
+                          </div>
+                          <span
+                            className={`shrink-0 text-[0.65rem] font-bold uppercase ${
+                              sig.bias === "bullish"
+                                ? "text-bull"
+                                : sig.bias === "bearish"
+                                  ? "text-bear"
+                                  : "text-muted-foreground"
+                            }`}
+                          >
+                            {sig.bias}
+                          </span>
+                        </div>
                       ))}
                     </div>
                   ) : (

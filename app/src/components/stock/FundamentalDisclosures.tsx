@@ -8,9 +8,18 @@ import { FundamentalDetail, FundamentalHeading } from "./FundamentalDetail";
 import { DisclosureDonut } from "./FundamentalResearch";
 import { financialTab } from "./FinancialStatementExplorer";
 
-export function ShareholderDisclosures({symbol,currency}: {symbol:string;currency:string}) {
+import { useStockDirectory } from "@/hooks/useStockDirectory";
+import { useLiveQuotes } from "@/hooks/useLiveQuotes";
+
+export function ShareholderDisclosures({symbol,currency,sector}: {symbol:string;currency:string;sector?:string}) {
   const [detail,setDetail]=useState<"Shareholders"|"Institutions"|null>(null);
   const {records,isLoading,error,isPublisherObservation}=useOwnership(symbol);
+  const {symbols,metadata}=useStockDirectory();
+  const normalizedSector=(sector||metadata[symbol]?.sector||"").trim().toLowerCase();
+  const peerSymbols=symbols
+    .filter(s=>s!==symbol && normalizedSector && (metadata[s]?.sector||"").trim().toLowerCase()===normalizedSector)
+    .slice(0,6);
+  const {quotes:peerQuotes}=useLiveQuotes(peerSymbols,"NSE");
   // Do not mix different snapshot dates or count a holder twice.
   const latestDate=records.map(r=>r.asOf).filter(Boolean).sort().at(-1);
   const snapshot=latestDate?records.filter(r=>r.asOf===latestDate):records.filter(r=>!r.asOf);
@@ -23,8 +32,42 @@ export function ShareholderDisclosures({symbol,currency}: {symbol:string;currenc
   if(total<=100&&disclosed.length)rows.push({name:"Other / not itemised",value:Math.max(0,100-rows.reduce((s,r)=>s+r.value,0))});
   return <>
     {isPublisherObservation&&<p className="py-2 text-xs text-muted-foreground">Engine-mapped publisher ownership observations. Disclosure dates and institution classifications are not supplied; they are not inferred from names.</p>}
-    <section className="py-3 space-y-2"><FundamentalHeading title="Shareholders" onOpen={()=>setDetail("Shareholders")}/><p className="text-xs text-muted-foreground">As of {latestDate?.slice(0,10)??"date not supplied"}</p>{isLoading&&!unique.length?<p className="text-sm">Loading disclosures…</p>:error?<p role="alert" className="text-sm text-bear">Shareholder disclosures could not load.</p>:rows.length&&total<=100?<DisclosureDonut rows={rows} label="Shareholder ownership breakdown"/>:<p className="text-sm text-muted-foreground">{total>100?"Reported percentages exceed 100%; the chart is withheld pending review.":"No verified shareholder disclosures are on file yet."}</p>}</section>
-    <section className="border-t border-border py-3 space-y-2"><FundamentalHeading title="Institutions" onOpen={()=>setDetail("Institutions")}/><dl className="grid grid-cols-3 gap-2 text-sm"><div><dt className="text-muted-foreground">% disclosed</dt><dd className="text-xl font-semibold"><RollingNumber value={institutions.length?`${pct.toFixed(2)}%`:"—"} /></dd></div><div><dt className="text-muted-foreground">Shares held</dt><dd className="text-xl font-semibold"><RollingNumber value={hasShares?financialNumber(shares):"—"} /></dd></div><div><dt className="text-muted-foreground">Institutions</dt><dd className="text-xl font-semibold">{institutions.length||"—"}</dd></div></dl><p className="text-xs text-muted-foreground">Counts cover disclosed holders on the latest snapshot only. Institutional history and transaction flows are not supplied.</p></section>
+    <section className="py-3.5 space-y-2"><FundamentalHeading title="Shareholders" onOpen={()=>setDetail("Shareholders")}/><p className="text-xs text-muted-foreground">As of {latestDate?.slice(0,10)??"date not supplied"}</p>{isLoading&&!unique.length?<p className="text-sm text-muted-foreground">Loading disclosures…</p>:error?<p role="alert" className="text-sm text-bear">Shareholder disclosures could not load.</p>:rows.length&&total<=100?<DisclosureDonut rows={rows} label="Shareholder ownership breakdown"/>:<p className="py-6 text-center text-sm text-muted-foreground">{total>100?"Reported percentages exceed 100%; the chart is withheld pending review.":"No verified shareholder disclosures are on file yet."}</p>}</section>
+    <section className="border-t border-border/70 py-3.5 space-y-2"><FundamentalHeading title="Institutions" onOpen={()=>setDetail("Institutions")}/><dl className="grid grid-cols-3 gap-2 text-sm tabular-nums"><div><dt className="text-xs text-muted-foreground">% disclosed</dt><dd className="text-lg font-bold mt-0.5"><RollingNumber value={institutions.length?`${pct.toFixed(2)}%`:"—"} /></dd></div><div><dt className="text-xs text-muted-foreground">Shares held</dt><dd className="text-lg font-bold mt-0.5"><RollingNumber value={hasShares?financialNumber(shares):"—"} /></dd></div><div><dt className="text-xs text-muted-foreground">Institutions</dt><dd className="text-lg font-bold mt-0.5">{institutions.length||"—"}</dd></div></dl><p className="text-xs text-muted-foreground">Counts cover disclosed holders on the latest snapshot only. Institutional history and transaction flows are not supplied.</p></section>
+    {peerSymbols.length>0&&(
+      <section className="border-t border-border/70 py-4 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-semibold">Related NSE Sector Peers</h3>
+          <Link to={`/compare?symbols=${encodeURIComponent([symbol,...peerSymbols.slice(0,2)].join(","))}`} className="text-xs font-semibold text-primary">
+            Compare ›
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {peerSymbols.map(peer=>{
+            const q=peerQuotes[peer];
+            const up=(q?.changePercent??0)>=0;
+            return (
+              <Link
+                key={peer}
+                to={`/stock/${encodeURIComponent(peer)}`}
+                className="flex items-center justify-between rounded-xl border border-border/60 bg-card px-3 py-2.5 hover:border-border transition-colors"
+              >
+                <div className="min-w-0 pr-2">
+                  <p className="text-xs font-bold text-foreground">{peer}</p>
+                  <p className="text-[0.65rem] text-muted-foreground truncate">{metadata[peer]?.name??peer}</p>
+                </div>
+                <div className="text-right tabular-nums shrink-0">
+                  <p className="text-xs font-semibold">{q?.lastPrice!=null?q.lastPrice.toFixed(2):"—"}</p>
+                  <p className={`text-[0.65rem] font-semibold ${q?.changePercent==null?"text-muted-foreground":up?"text-bull":"text-bear"}`}>
+                    {q?.changePercent!=null?`${up?"+":""}${q.changePercent.toFixed(2)}%`:"—"}
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+    )}
     <FundamentalDetail title={detail??"Shareholders"} symbol={symbol} currency={currency} open={detail!=null} onOpenChange={open=>{if(!open)setDetail(null);}}><p className="text-xs text-muted-foreground py-2">Latest snapshot: {latestDate?.slice(0,10)??"not supplied"}</p><div className="overflow-x-auto" tabIndex={0} aria-label="Shareholder disclosure table"><table className="w-full text-sm"><thead><tr className="text-xs text-muted-foreground"><th className="min-w-[180px] text-left p-2">Holder</th><th className="p-2">Type</th><th className="p-2 text-right">Owned</th><th className="min-w-[100px] p-2 text-right">Shares</th></tr></thead><tbody>{(detail==="Institutions"?institutions:unique).map(r=><tr key={r.holderName} className="border-t border-border"><th className="p-2 text-left font-normal">{r.holderName}</th><td className="p-2 capitalize">{r.holderType}</td><td className="p-2 text-right tabular-nums"><RollingNumber value={financialNumber(r.percentHeld)} />%</td><td className="p-2 text-right tabular-nums"><RollingNumber value={financialNumber(r.sharesHeld)} /></td></tr>)}</tbody></table></div>{!unique.length&&<p className="text-sm py-3">No verified holder details are available.</p>}<p className="text-xs text-muted-foreground py-3">Source: ownership disclosures. Older snapshots are excluded rather than added to current ownership.</p></FundamentalDetail>
   </>;
 }

@@ -127,7 +127,9 @@ export default function TradersHub() {
     preset?: { hideAmounts: boolean; hideGains: boolean; topHoldingsOnly: boolean; showDayChange: boolean };
   }>(() => {
     if (urlComposeParam && urlTickerParam) {
-      return { open: true, prefill: `$${urlTickerParam.toUpperCase()} ` };
+      const stance = searchParams.get("stance");
+      const stanceLabel = stance === "bullish" ? "Bullish — " : stance === "bearish" ? "Bearish — " : "";
+      return { open: true, prefill: `$${urlTickerParam.toUpperCase()} ${stanceLabel}` };
     }
     if (urlComposeParam && urlAttachPortfolioParam) {
       return {

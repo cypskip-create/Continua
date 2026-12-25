@@ -4,10 +4,11 @@ import {
   BarChart,
   Bar,
   Cell,
+  PieChart,
+  Pie,
   XAxis,
   YAxis,
   Tooltip,
-  CartesianGrid,
   ReferenceLine,
 } from "recharts";
 import { ArrowDownRight, ArrowUpRight, Layers, Loader2 } from "lucide-react";
@@ -65,7 +66,7 @@ export function MoomooChipCapitalDesk({
     <div className="divide-y divide-border/50">
       {/* Money / Capital Flow */}
       {showFlow && (
-        <section className="space-y-4 py-4" aria-label="Money Flow Analytics">
+        <section className="space-y-4 py-3" aria-label="Money Flow Analytics">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary">
@@ -165,39 +166,122 @@ export function MoomooChipCapitalDesk({
                 </div>
               )}
 
-              {/* Moomoo 4-Tier Order-Size Capital Flow Breakdown */}
-              {flow.orderTiers && flow.orderTiers.length > 0 && (
-                <div className="space-y-2.5 pt-1">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-semibold text-foreground">Order-Size Capital Breakdown (20D)</p>
-                    <span className="text-[0.625rem] text-muted-foreground">Inflow vs Outflow by Size Tier</span>
-                  </div>
-                  <div className="space-y-2">
-                    {flow.orderTiers.map((tier) => {
-                      const tot = tier.inflow + tier.outflow;
-                      const inPct = tot > 0 ? (tier.inflow / tot) * 100 : 50;
-                      const pos = tier.netFlow >= 0;
-                      return (
-                        <div key={tier.tier} className="space-y-1">
-                          <div className="flex items-center justify-between text-[0.6875rem] tabular-nums">
-                            <span className="font-medium text-foreground">{tier.label}</span>
-                            <span className={`font-semibold ${pos ? "text-bull" : "text-bear"}`}>
-                              {pos ? "+" : ""}{compactMoney(tier.netFlow, currency)}
+              {/* Moomoo Trade Overview: Segmented Buy/Sell Donut + Diverging XL / L / M / S Bars */}
+              {flow.orderTiers && flow.orderTiers.length > 0 && (() => {
+                const totalIn = flow.orderTiers.reduce((s, t) => s + Math.max(0, t.inflow), 0);
+                const totalOut = flow.orderTiers.reduce((s, t) => s + Math.max(0, t.outflow), 0);
+                const netTotal = totalIn - totalOut;
+                const maxTierVal = Math.max(
+                  ...flow.orderTiers.map((t) => Math.max(t.inflow, t.outflow)),
+                  1,
+                );
+                const bullPalette = ["#00A870", "#16B37C", "#34C78F", "#6BD6AB"];
+                const bearPalette = ["#E02D48", "#EB4B62", "#F17083", "#F699A7"];
+                const donutSlices = [
+                  ...flow.orderTiers.map((t, i) => ({
+                    name: `${t.label} Inflow`,
+                    value: Math.max(0, t.inflow),
+                    color: bullPalette[i % bullPalette.length],
+                  })),
+                  ...flow.orderTiers.map((t, i) => ({
+                    name: `${t.label} Outflow`,
+                    value: Math.max(0, t.outflow),
+                    color: bearPalette[i % bearPalette.length],
+                  })),
+                ].filter((s) => s.value > 0);
+                const shortCodes = ["XL", "L", "M", "S"];
+
+                return (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold text-foreground">Trade Overview · Order-Size Flow (20D)</p>
+                      <span className="text-[0.625rem] text-muted-foreground">Inflow vs Outflow</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-center">
+                      {/* Segmented Donut Ring with Center Net Flow */}
+                      {donutSlices.length > 0 && (
+                        <div className="relative mx-auto h-36 w-36 sm:col-span-5">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                              <Pie
+                                data={donutSlices}
+                                dataKey="value"
+                                nameKey="name"
+                                innerRadius="62%"
+                                outerRadius="88%"
+                                paddingAngle={2}
+                                stroke="none"
+                                isAnimationActive={false}
+                              >
+                                {donutSlices.map((slice) => (
+                                  <Cell key={slice.name} fill={slice.color} />
+                                ))}
+                              </Pie>
+                            </PieChart>
+                          </ResponsiveContainer>
+                          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                            <span className="text-[0.5625rem] font-medium text-muted-foreground">
+                              {netTotal >= 0 ? "Net Inflow" : "Net Outflow"}
+                            </span>
+                            <span
+                              className={`text-xs font-bold tabular-nums leading-tight mt-0.5 ${
+                                netTotal >= 0 ? "text-bull" : "text-bear"
+                              }`}
+                            >
+                              {compactMoney(Math.abs(netTotal), currency)}
                             </span>
                           </div>
-                          <div className="flex h-2 w-full overflow-hidden rounded-full bg-bear/35">
-                            <div className="bg-bull transition-all" style={{ width: `${Math.max(2, Math.min(98, inPct))}%` }} />
-                          </div>
-                          <div className="flex justify-between text-[0.625rem] text-muted-foreground tabular-nums">
-                            <span>In: {compactMoney(tier.inflow, currency)} ({inPct.toFixed(0)}%)</span>
-                            <span>Out: {compactMoney(tier.outflow, currency)} ({(100 - inPct).toFixed(0)}%)</span>
-                          </div>
                         </div>
-                      );
-                    })}
+                      )}
+
+                      {/* Diverging XL / L / M / S Bars */}
+                      <div className="space-y-2.5 sm:col-span-7">
+                        <div className="grid grid-cols-[1fr_32px_1fr] text-[0.625rem] font-semibold text-muted-foreground">
+                          <span className="text-right pr-2 text-bull">Inflow ({compactMoney(totalIn, currency)})</span>
+                          <span className="text-center">Tier</span>
+                          <span className="pl-2 text-bear">Outflow ({compactMoney(totalOut, currency)})</span>
+                        </div>
+                        {flow.orderTiers.map((tier, idx) => {
+                          const inWidth = Math.max(4, (tier.inflow / maxTierVal) * 100);
+                          const outWidth = Math.max(4, (tier.outflow / maxTierVal) * 100);
+                          const code = shortCodes[idx] ?? tier.tier.slice(0, 2).toUpperCase();
+                          return (
+                            <div key={tier.tier} className="space-y-0.5">
+                              <div className="grid grid-cols-[1fr_32px_1fr] items-center gap-1.5 text-[0.65rem] tabular-nums">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <span className="text-[0.6rem] text-muted-foreground hidden xs:inline">
+                                    {compactMoney(tier.inflow, "")}
+                                  </span>
+                                  <div className="flex h-2.5 flex-1 justify-end overflow-hidden rounded-l-sm bg-muted/40">
+                                    <div
+                                      className="h-full rounded-l-sm"
+                                      style={{ width: `${inWidth}%`, backgroundColor: bullPalette[idx % bullPalette.length] }}
+                                    />
+                                  </div>
+                                </div>
+                                <span className="text-center text-[0.65rem] font-bold text-foreground">
+                                  {code}
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <div className="flex h-2.5 flex-1 justify-start overflow-hidden rounded-r-sm bg-muted/40">
+                                    <div
+                                      className="h-full rounded-r-sm"
+                                      style={{ width: `${outWidth}%`, backgroundColor: bearPalette[idx % bearPalette.length] }}
+                                    />
+                                  </div>
+                                  <span className="text-[0.6rem] text-muted-foreground hidden xs:inline">
+                                    {compactMoney(tier.outflow, "")}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {dailyFlow.length >= 2 && (
                 <div>

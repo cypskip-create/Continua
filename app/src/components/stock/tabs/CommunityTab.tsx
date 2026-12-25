@@ -65,54 +65,68 @@ export function CommunityTab({ symbol }: Props) {
   }, [classified, filter]);
 
   return (
-    <div className="divide-y divide-border/50">
-      {/* Flat Sentiment Bar */}
-      <div className="pb-4 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-bold">Community Sentiment · ${symbol}</h4>
-          <span className="text-[0.625rem] text-muted-foreground tabular-nums">
+    <div className="space-y-4">
+      {/* Moomoo Top Bullish vs Bearish Sentiment Poll Card */}
+      <div className="rounded-xl border border-border/60 bg-card p-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-bold text-foreground">What&apos;s your take on ${symbol}?</h4>
+            <p className="text-[0.65rem] text-muted-foreground mt-0.5">
+              Based on <RollingNumber value={relevant.length} /> TradersHub posts
+              {sentiment.unclassified > 0 ? ` · ${sentiment.unclassified} neutral` : ""}
+            </p>
+          </div>
+          <span className="rounded-md bg-muted px-2 py-0.5 text-[0.625rem] font-semibold text-muted-foreground tabular-nums">
             <RollingNumber value={relevant.length} /> posts
           </span>
         </div>
-        <div className="flex items-center gap-2 text-xs">
-          <TrendingUp className="h-3.5 w-3.5 text-bull shrink-0" />
-          <span className="font-bold text-bull tabular-nums">
-            <RollingNumber value={sentiment.bullPct} />%
-          </span>
-          <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden flex">
+
+        {/* Split Sentiment Progress Bar */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-bold tabular-nums">
+            <span className="text-bull flex items-center gap-1">
+              <TrendingUp className="h-3.5 w-3.5" />
+              Bullish <RollingNumber value={sentiment.bullPct} />%
+            </span>
+            <span className="text-bear flex items-center gap-1">
+              <RollingNumber value={sentiment.bearPct} />% Bearish
+              <TrendingDown className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
             <div className="h-full bg-bull" style={{ width: `${sentiment.bullPct}%` }} />
             <div className="h-full bg-bear" style={{ width: `${sentiment.bearPct}%` }} />
           </div>
-          <span className="font-bold text-bear tabular-nums">
-            <RollingNumber value={sentiment.bearPct} />%
-          </span>
-          <TrendingDown className="h-3.5 w-3.5 text-bear shrink-0" />
         </div>
-        <p className="text-[0.625rem] text-muted-foreground">
-          Based on <RollingNumber value={relevant.length} /> recent TradersHub posts mentioning ${symbol}.{" "}
-          <RollingNumber value={sentiment.unclassified} /> neutral or mixed.
-        </p>
 
-        {/* Quick Compose Prompt Bar */}
-        <button
-          type="button"
-          onClick={() => navigate(`/traders-hub?compose=true&ticker=${encodeURIComponent(symbol)}`)}
-          className="mt-1 flex w-full items-center justify-between rounded-full bg-muted/50 px-3.5 py-2 text-left text-xs text-muted-foreground hover:bg-muted/80 transition-colors"
-        >
-          <span>Share your view on ${symbol}…</span>
-          <span className="inline-flex items-center gap-1 font-semibold text-primary">
-            <Feather className="h-3 w-3" /> Post
-          </span>
-        </button>
+        {/* Moomoo Side-by-Side Bullish / Bearish CTA Buttons */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => navigate(`/traders-hub?compose=true&ticker=${encodeURIComponent(symbol)}&stance=bullish`)}
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-bull/35 bg-bull/12 py-2 text-xs font-bold text-bull hover:bg-bull/18 transition-colors"
+          >
+            <TrendingUp className="h-3.5 w-3.5" />
+            Bullish
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate(`/traders-hub?compose=true&ticker=${encodeURIComponent(symbol)}&stance=bearish`)}
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-bear/35 bg-bear/12 py-2 text-xs font-bold text-bear hover:bg-bear/18 transition-colors"
+          >
+            <TrendingDown className="h-3.5 w-3.5" />
+            Bearish
+          </button>
+        </div>
       </div>
 
       {/* Filter Pills & Flat Stock Comments Feed */}
-      <div className="pt-3 space-y-3">
+      <div className="space-y-3">
         {relevant.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Comment filters">
             {([
               ["all", `All (${relevant.length})`],
-              ["popular", "Most Liked"],
+              ["popular", "Popular"],
               ["bullish", `Bullish (${sentiment.bull})`],
               ["bearish", `Bearish (${sentiment.bear})`],
             ] as const).map(([id, label]) => (
@@ -122,10 +136,10 @@ export function CommunityTab({ symbol }: Props) {
                 role="tab"
                 aria-selected={filter === id}
                 onClick={() => setFilter(id)}
-                className={`shrink-0 rounded-full px-3 py-1 text-[0.6875rem] font-semibold transition-colors ${
+                className={`shrink-0 rounded-lg border px-3 py-1.5 text-[0.7rem] font-semibold transition-colors ${
                   filter === id
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted/50 text-muted-foreground hover:text-foreground"
+                    ? "border-primary/45 bg-primary/14 text-primary"
+                    : "border-border/60 bg-card text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {label}
@@ -135,14 +149,14 @@ export function CommunityTab({ symbol }: Props) {
         )}
 
         {visiblePosts.length === 0 ? (
-          <div className="py-6 text-center space-y-2">
+          <div className="rounded-xl border border-border/50 bg-card/50 py-8 px-4 text-center space-y-2.5">
             <MessageSquare className="h-7 w-7 text-primary mx-auto opacity-80" />
             <p className="text-sm font-semibold">
-              {relevant.length === 0 ? "Start the conversation" : `No ${filter} comments yet`}
+              {relevant.length === 0 ? `Start the $${symbol} conversation` : `No ${filter} comments yet`}
             </p>
             <p className="text-xs text-muted-foreground">
               {relevant.length === 0
-                ? `No posts yet mention $${symbol}. Share your thesis with NSE investors.`
+                ? `Share your thesis, earnings notes, or chart setup for $${symbol}.`
                 : `Switch filter or add your own ${filter} take on $${symbol}.`}
             </p>
             <Button
@@ -150,11 +164,12 @@ export function CommunityTab({ symbol }: Props) {
               size="sm"
               onClick={() => navigate(`/traders-hub?compose=true&ticker=${encodeURIComponent(symbol)}`)}
             >
-              Post on TradersHub
+              <Feather className="h-3.5 w-3.5 mr-1.5" />
+              Write a Post
             </Button>
           </div>
         ) : (
-          <div className="divide-y divide-border/40">
+          <div className="divide-y divide-border/50 border-t border-border/50">
             {visiblePosts.map(({ post: p, stance }) => {
               const handle = (p.author as { handle?: string | null } | undefined)?.handle;
               return (
@@ -166,9 +181,9 @@ export function CommunityTab({ symbol }: Props) {
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") navigate(`/traders-hub/post/${p.id}`);
                   }}
-                  className="py-3 cursor-pointer active:opacity-75 transition-opacity"
+                  className="py-3.5 cursor-pointer active:opacity-75 transition-opacity"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-1">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <p className="text-xs font-bold truncate">
                         {p.author?.full_name || "Investor"}
@@ -188,16 +203,16 @@ export function CommunityTab({ symbol }: Props) {
                       {formatPostDate(p.created_at)}
                     </span>
                   </div>
-                  <p className="text-xs leading-relaxed line-clamp-3 text-foreground/90">{p.content}</p>
-                  <div className="flex items-center gap-4 mt-2 text-[0.6875rem] text-muted-foreground tabular-nums">
+                  <p className="text-[0.8125rem] leading-relaxed line-clamp-3 text-foreground/90">{p.content}</p>
+                  <div className="flex items-center gap-5 mt-2.5 text-[0.6875rem] text-muted-foreground tabular-nums">
                     <span className="inline-flex items-center gap-1">
-                      <Heart className="h-3 w-3" /> <RollingNumber value={p.likes_count || 0} />
+                      <Heart className="h-3.5 w-3.5" /> <RollingNumber value={p.likes_count || 0} />
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <MessageSquare className="h-3 w-3" /> <RollingNumber value={p.comments_count || 0} />
+                      <MessageSquare className="h-3.5 w-3.5" /> <RollingNumber value={p.comments_count || 0} />
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Repeat2 className="h-3 w-3" /> <RollingNumber value={p.reposts_count || 0} />
+                      <Repeat2 className="h-3.5 w-3.5" /> <RollingNumber value={p.reposts_count || 0} />
                     </span>
                   </div>
                 </div>
@@ -215,6 +230,16 @@ export function CommunityTab({ symbol }: Props) {
           </div>
         )}
       </div>
+
+      {/* Moomoo-style crisp flat circular compose FAB */}
+      <button
+        type="button"
+        aria-label={`Post about $${symbol}`}
+        onClick={() => navigate(`/traders-hub?compose=true&ticker=${encodeURIComponent(symbol)}`)}
+        className="fixed bottom-28 right-4 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground border border-primary/40 hover:bg-primary/90 active:scale-95 transition-transform"
+      >
+        <Feather className="h-5 w-5" />
+      </button>
     </div>
   );
 }

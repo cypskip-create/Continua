@@ -156,7 +156,7 @@ export function KeyMetricsBenchmarks({ holdings, research, valuations, growth, d
           Your value-weighted portfolio average compared against the {benchmark.sampleLabel} — a
           market-cap sample, not the full exchange. Missing figures are left out of the comparison.
         </InfoTip>
-        {isLoading && <span className="ml-auto h-2 w-2 animate-pulse rounded-full bg-primary" aria-label="Updating benchmark data" />}
+        {isLoading && <span className="ml-auto text-[0.65rem] text-muted-foreground" aria-label="Updating benchmark data">Updating…</span>}
       </div>
 
       <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 mb-5 scrollbar-hide">

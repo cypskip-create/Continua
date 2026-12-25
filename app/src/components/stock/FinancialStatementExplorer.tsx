@@ -11,7 +11,7 @@ import { PremiumDetail } from "@/components/engine/PremiumDetail";
 import { ResearchTable } from "./ForecastWorkbenches";
 import { fx } from "@/lib/chartPalette";
 
-export const financialTab = (active:boolean) => `shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${active ? "contrast-active" : "text-muted-foreground hover:text-foreground"}`;
+export const financialTab = (active:boolean) => `shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold border transition-colors ${active ? "border-primary/45 bg-primary/14 text-primary" : "border-border/60 bg-card text-muted-foreground hover:text-foreground"}`;
 export function FinancialTrend({history,metric,title,balance=false}: {history:FinancialHistoryEntry[];metric:FinancialMetric;title:string;balance?:boolean}) {
   const [learn,setLearn]=useState(false);
   const points=metricPoints(history,metric).slice(-10);
@@ -26,21 +26,60 @@ export function FinancialTrend({history,metric,title,balance=false}: {history:Fi
     </ComposedChart></ResponsiveContainer></div>
     <div className="overflow-x-auto"><table className="financial-values w-full table-fixed text-center text-xs tabular-nums"><caption className="sr-only">{title} chart values</caption><thead><tr>{points.map(p=><th className="font-normal py-1 text-muted-foreground" key={p.period}>{p.period}</th>)}</tr></thead><tbody><tr>{points.map(p=><td className="text-primary font-medium py-1" key={p.period}><RollingNumber value={metricNumber(p.value,metric)} /></td>)}</tr>{balance&&<tr>{points.map(p=><td className="text-[#22c3d6] font-medium py-1" key={p.period}><RollingNumber value={metricNumber(p.liabilities,metric)} /></td>)}</tr>}<tr>{points.map(p=><td className={`py-1 font-medium ${balance?"text-[#f59e0b]":(p.yoy??0)>=0?"text-bull":"text-bear"}`} key={p.period}><RollingNumber value={balance?(p.ratio==null?"—":`${p.ratio.toFixed(2)}%`):financialPercent(p.yoy)} /></td>)}</tr></tbody></table></div>
     <p className="text-center text-xs text-muted-foreground py-1"><span className="text-primary">●</span> {metric.label} {balance&&<><span className="text-[#22c3d6]">●</span> Liabilities </>}· <span className="text-[#f59e0b]">●</span> {balance?"Liabilities / assets":"YoY"}</p></>:
-      <p className="py-3 text-sm text-muted-foreground">No reported {metric.label.toLowerCase()} history is on file yet.</p>}
-    {metric.description&&<div className="border-t border-border py-2"><button className="text-xs text-primary" aria-expanded={learn} onClick={()=>setLearn(!learn)}>Learn more about {metric.label} {learn?"−":"+"}</button>{learn&&<div className="space-y-3 mt-2"><p className="text-sm text-muted-foreground">{metric.description}</p><div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th>Period / currency</th>{metric.inputs?.map(field=><th className="p-2" key={field}>{field.replace(/([A-Z])/g,' $1')}</th>)}<th>{metric.label}</th><th>Source availability</th></tr></thead><tbody>{history.map(row=><tr key={financialPeriod(row)} className="border-t"><th className="p-2 text-left">{financialPeriod(row)} · {row.currency??'Unknown currency'}</th>{metric.inputs?.map(field=><td className="p-2 text-right" key={field}><RollingNumber value={row[field]==null?`Missing ${field}`:financialNumber(row[field])} /></td>)}<td className="p-2 text-right"><RollingNumber value={metricNumber(metric.get(row),metric)} /></td><td className="p-2">{row.reportedAt?.slice(0,10)??'Publication date unknown'}{row.sourceUrls?.filter(url=>url.startsWith('https://')).map((url,i)=><a className="block text-primary" key={url} href={url} target="_blank" rel="noreferrer">Source <RollingNumber value={i+1} /></a>)}</td></tr>)}</tbody></table></div><p className="text-xs text-muted-foreground">Ratios use the displayed same-period inputs. Missing inputs and nonpositive denominators withhold ratios. ROE uses closing equity, not average equity. Compare matching fiscal periods, currencies and sectors; no peer average is invented when comparable inputs are unavailable.</p></div>}</div>}
+      <p className="py-4 text-center text-xs text-muted-foreground">No reported {metric.label.toLowerCase()} history is on file yet.</p>}
+    {metric.description&&<div className="border-t border-border/60 pt-2.5"><button type="button" className="flex w-full items-center justify-between rounded-lg bg-card border border-border/50 px-3 py-2 text-xs font-medium text-foreground hover:border-border" aria-expanded={learn} onClick={()=>setLearn(!learn)}><span>Learn more about {metric.label}</span><span className="text-primary font-semibold">{learn?"Hide −":"View ›"}</span></button>{learn&&<div className="space-y-3 mt-2.5"><p className="text-sm text-muted-foreground">{metric.description}</p><div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th>Period / currency</th>{metric.inputs?.map(field=><th className="p-2" key={field}>{field.replace(/([A-Z])/g,' $1')}</th>)}<th>{metric.label}</th><th>Source availability</th></tr></thead><tbody>{history.map(row=><tr key={financialPeriod(row)} className="border-t"><th className="p-2 text-left">{financialPeriod(row)} · {row.currency??'Unknown currency'}</th>{metric.inputs?.map(field=><td className="p-2 text-right" key={field}><RollingNumber value={row[field]==null?`Missing ${field}`:financialNumber(row[field])} /></td>)}<td className="p-2 text-right"><RollingNumber value={metricNumber(metric.get(row),metric)} /></td><td className="p-2">{row.reportedAt?.slice(0,10)??'Publication date unknown'}{row.sourceUrls?.filter(url=>url.startsWith('https://')).map((url,i)=><a className="block text-primary" key={url} href={url} target="_blank" rel="noreferrer">Source <RollingNumber value={i+1} /></a>)}</td></tr>)}</tbody></table></div><p className="text-xs text-muted-foreground">Ratios use the displayed same-period inputs. Missing inputs and nonpositive denominators withhold ratios. ROE uses closing equity, not average equity. Compare matching fiscal periods, currencies and sectors; no peer average is invented when comparable inputs are unavailable.</p></div>}</div>}
   </>;
 }
 export function StatementTable({history,metrics,yoy}: {history:FinancialHistoryEntry[];metrics:FinancialMetric[];yoy:boolean}) {
   const rows=[...history].sort((a,b)=>b.fiscalYear-a.fiscalYear||(b.fiscalQuarter??0)-(a.fiscalQuarter??0));
   return <div className="overflow-x-auto" tabIndex={0} aria-label="Scrollable financial statement"><table className="financial-statement text-sm w-full"><thead><tr><th className="sticky left-0 z-10 bg-background min-w-[160px] text-left p-2">Metric</th>{rows.map(row=><th key={financialPeriod(row)} className="min-w-[125px] p-2 text-right whitespace-nowrap">{financialPeriod(row)}</th>)}</tr></thead><tbody>{metrics.map(metric=><tr key={metric.label} className="border-t border-border"><th className="sticky left-0 z-10 bg-background p-2 text-left font-medium">{metric.label}</th>{rows.map(row=>{const prev=history.find(p=>p.fiscalYear===row.fiscalYear-1&&(p.fiscalQuarter??null)===(row.fiscalQuarter??null));const growth=growthPercent(metric.get(row),prev?metric.get(prev):null);return <td key={financialPeriod(row)} className="p-2 text-right whitespace-nowrap tabular-nums"><RollingNumber value={metricNumber(metric.get(row),metric)} />{yoy&&<span className={`block text-xs ${growth==null?"text-muted-foreground":growth>=0?"text-bull":"text-bear"}`}><RollingNumber value={financialPercent(growth)} /></span>}</td>;})}</tr>)}</tbody></table>{!rows.length&&<p className="py-3 text-sm text-muted-foreground">No statements for this period type. Try Annual; quarterly data is never interpolated.</p>}</div>;
 }
-export function FinancialStatementExplorer({title,history,currency,periodType,symbol}: {title:string;history:FinancialHistoryEntry[];currency:string;periodType:FiscalPeriodType;symbol:string}) {
+export function FinancialStatementExplorer({title,history,currency,periodType,symbol,onPeriodTypeChange}: {title:string;history:FinancialHistoryEntry[];currency:string;periodType:FiscalPeriodType;symbol:string;onPeriodTypeChange?:(next:FiscalPeriodType)=>void}) {
   const [selected,setSelected]=useState(0), [open,setOpen]=useState(false);
   const metrics=statementMetrics[title], metric=metrics[selected]??metrics[0];
-  return <section className="border-t border-border/70 py-3 space-y-2">
+  const isIndicatorsGrid = title === "Financial indicators";
+  return <section className="border-t border-border/70 py-3.5 space-y-2.5">
     <FundamentalHeading title={title} onOpen={()=>setOpen(true)}/>
-    <div className="flex gap-1 overflow-x-auto scrollbar-hide" role="tablist" aria-label={`${title} metric`}>{metrics.map((m,i)=><button key={m.label} role="tab" aria-selected={selected===i} onClick={()=>setSelected(i)} className={financialTab(selected===i)}>{m.label}</button>)}</div>
-    <p className="text-xs text-muted-foreground">{periodType==="annual"?"Annual":"Quarterly"} · {currency}</p>
+    {isIndicatorsGrid ? (
+      <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label={`${title} metric`}>
+        {metrics.map((m,i)=>(
+          <button
+            key={m.label}
+            type="button"
+            role="tab"
+            aria-selected={selected===i}
+            onClick={()=>setSelected(i)}
+            className={`truncate rounded-lg border px-2 py-2 text-center text-[0.72rem] font-semibold transition-colors ${
+              selected===i
+                ? "border-primary bg-primary/14 text-primary"
+                : "border-border/60 bg-card text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+    ) : (
+      <div className="flex gap-1.5 overflow-x-auto scrollbar-hide" role="tablist" aria-label={`${title} metric`}>
+        {metrics.map((m,i)=><button key={m.label} type="button" role="tab" aria-selected={selected===i} onClick={()=>setSelected(i)} className={financialTab(selected===i)}>{m.label}</button>)}
+      </div>
+    )}
+    <div className="flex items-center justify-between text-xs text-muted-foreground">
+      {onPeriodTypeChange ? (
+        <select
+          aria-label={`${title} period`}
+          value={periodType}
+          onChange={(e) => onPeriodTypeChange(e.target.value as FiscalPeriodType)}
+          className="rounded-md border border-border/60 bg-card px-2 py-1 text-xs font-medium text-foreground"
+        >
+          <option value="annual">Annual</option>
+          <option value="quarterly">Quarterly</option>
+        </select>
+      ) : (
+        <span>{periodType==="annual"?"Annual":"Quarterly"}</span>
+      )}
+      <span>{currency}</span>
+    </div>
     <FinancialTrend history={history} metric={metric} title={title} balance={title==="Balance sheet"&&selected===0}/>
     <FundamentalDetail title="Financial detail" symbol={symbol} currency={currency} open={open} onOpenChange={setOpen}>{open&&<FinancialDetailBody symbol={symbol} currency={currency} initial={title} initialMetric={selected} initialPeriod={periodType}/>}</FundamentalDetail>
   </section>;

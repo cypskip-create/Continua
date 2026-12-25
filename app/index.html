@@ -46,48 +46,20 @@
     <style>
       body{margin:0;background:#fff;color:#14161a}
       html.dark body{background:#0f1112;color:#f3f5f8}
-      @keyframes cb-pulse{0%,100%{opacity:1}50%{opacity:.5}}
-      .continua-boot{box-sizing:border-box;min-height:100dvh;margin:auto;padding:14px 16px 104px;max-width:1080px;font:16px system-ui,sans-serif;background:#fff;color:#14161a}
+      .continua-boot{box-sizing:border-box;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:env(safe-area-inset-top,24px) 24px max(env(safe-area-inset-bottom,24px),32px);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;background:#fff;color:#14161a}
       html.dark .continua-boot{background:#0f1112;color:#f3f5f8}
-      .continua-boot .cb-top{display:flex;align-items:center;justify-content:space-between;height:44px;margin-bottom:14px}
-      .continua-boot .cb-brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;letter-spacing:-.02em}
-      .continua-boot i{display:block;background:#eceef2;border-radius:6px;animation:cb-pulse 1.5s ease-in-out infinite}
-      html.dark .continua-boot i{background:#1c2026}
-      .continua-boot .cb-brand i{width:26px;height:26px;border-radius:7px;background:#5d21f7;animation:none}
-      html.dark .continua-boot .cb-brand i{background:#a490f4}
-      .continua-boot .cb-actions{display:flex;align-items:center;gap:8px}
-      .continua-boot .cb-actions i{width:64px;height:26px;border-radius:999px}
-      .continua-boot .cb-actions i+i{width:28px;height:28px;border-radius:999px}
-      .continua-boot .cb-session{display:flex;align-items:center;justify-content:space-between;margin:6px 0 18px}
-      .continua-boot .cb-session i{width:116px;height:12px}
-      .continua-boot .cb-session i+i{width:56px;height:20px;border-radius:999px}
-      .continua-boot .cb-hero{display:grid;gap:10px;margin-bottom:12px}
-      .continua-boot .cb-bar-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-      .continua-boot .cb-ticks{display:flex;gap:10px}
-      .continua-boot .cb-ticks i{width:22px;height:10px}
-      .continua-boot .cb-hero .cb-lbl{width:96px;height:12px}
-      .continua-boot .cb-hero .cb-val{width:208px;height:36px;border-radius:8px}
-      .continua-boot .cb-hero .cb-sub{width:152px;height:12px}
-      .continua-boot .cb-chart{height:178px;border-radius:10px;background:#f4f5f7;border-bottom:1px solid rgba(20,22,26,.08);margin:10px 0 14px;animation:cb-pulse 1.5s ease-in-out infinite}
-      html.dark .continua-boot .cb-chart{background:#16191d;border-bottom-color:rgba(60,67,79,.45)}
-      .continua-boot .cb-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px 0;border-bottom:1px solid rgba(20,22,26,.08);margin-bottom:16px}
-      html.dark .continua-boot .cb-metrics{border-bottom-color:rgba(60,67,79,.45)}
-      .continua-boot .cb-metrics div{display:grid;gap:8px}
-      .continua-boot .cb-metrics i{height:10px;width:62%}
-      .continua-boot .cb-metrics i+i{height:14px;width:82%}
-      .continua-boot .cb-list{display:grid;gap:12px}
-      .continua-boot .cb-item{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(20,22,26,.06)}
-      html.dark .continua-boot .cb-item{border-bottom-color:rgba(60,67,79,.35)}
-      .continua-boot .cb-item div{display:grid;gap:6px;width:54%}
-      .continua-boot .cb-item div i{height:13px;width:58%}
-      .continua-boot .cb-item div i+i{height:10px;width:88%}
-      .continua-boot .cb-item > i{width:64px;height:14px}
-      .continua-boot .cb-dock{position:fixed;left:50%;bottom:max(env(safe-area-inset-bottom,0px),12px);transform:translateX(-50%);width:min(calc(100% - 24px),420px);height:60px;border-radius:999px;background:rgba(255,255,255,.94);border:1px solid rgba(0,0,0,.08);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:6px;box-sizing:border-box}
-      html.dark .continua-boot .cb-dock{background:rgba(22,25,29,.96);border-color:rgba(60,67,79,.65)}
-      .continua-boot .cb-dock i{width:22px;height:22px;margin:auto;border-radius:7px}
-      @media(prefers-reduced-motion:reduce){.continua-boot i,.continua-boot .cb-chart{animation:none}}
+      .continua-boot .cb-spacer{height:24px}
+      .continua-boot .cb-center{display:flex;align-items:center;justify-content:center;gap:14px}
+      .continua-boot .cb-mark{width:54px;height:54px;border-radius:14px;display:block;object-fit:cover}
+      .continua-boot .cb-mark-dark{display:none}
+      html.dark .continua-boot .cb-mark-light{display:none}
+      html.dark .continua-boot .cb-mark-dark{display:block}
+      .continua-boot .cb-wordmark{font-size:32px;font-weight:700;letter-spacing:-0.03em;line-height:1;color:#14161a}
+      html.dark .continua-boot .cb-wordmark{color:#f3f5f8}
+      .continua-boot .cb-foot{text-align:center;font-size:12px;letter-spacing:0.01em;color:#737b87;margin:0}
+      html.dark .continua-boot .cb-foot{color:#6e7681}
     </style>
-    <div id="root"><main class="continua-boot" role="status" aria-label="Opening Continua"><div class="cb-top"><div class="cb-brand"><i aria-hidden="true"></i>Continua</div><div class="cb-actions" aria-hidden="true"><i></i><i></i></div></div><p style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Connecting securely…</p><div class="cb-session" aria-hidden="true"><i></i><i></i></div><section class="cb-hero" aria-hidden="true"><div class="cb-bar-head"><i class="cb-lbl"></i><div class="cb-ticks"><i></i><i></i><i></i><i></i><i></i></div></div><i class="cb-val"></i><i class="cb-sub"></i></section><div class="cb-chart" aria-hidden="true"></div><div class="cb-metrics" aria-hidden="true"><div><i></i><i></i></div><div><i></i><i></i></div><div><i></i><i></i></div></div><div class="cb-list" aria-hidden="true"><div class="cb-item"><div><i></i><i></i></div><i></i></div><div class="cb-item"><div><i></i><i></i></div><i></i></div><div class="cb-item"><div><i></i><i></i></div><i></i></div></div><div class="cb-dock" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></main></div>
+    <div id="root"><main class="continua-boot" role="status" aria-label="Opening Continua"><div class="cb-spacer" aria-hidden="true"></div><div class="cb-center"><img class="cb-mark cb-mark-light" src="/brand/logo-light.png" alt="" width="54" height="54" /><img class="cb-mark cb-mark-dark" src="/brand/logo-dark.png" alt="" width="54" height="54" /><span class="cb-wordmark">continua</span></div><p class="cb-foot">Nairobi Securities Exchange · Market Research &amp; Portfolio</p></main></div>
     <script type="module" src="/src/bootstrap.js"></script>
   </body>
 </html>

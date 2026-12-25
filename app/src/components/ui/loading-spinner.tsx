@@ -32,7 +32,7 @@ export function LoadingState({ message = "Loading...", className }: LoadingState
   return (
     <div className={cn("flex flex-col items-center justify-center py-12", className)}>
       <LoadingSpinner size="lg" />
-      <p className="mt-4 text-sm text-muted-foreground animate-pulse">{message}</p>
+      <p className="mt-4 text-sm text-muted-foreground">{message}</p>
     </div>
   );
 }

@@ -367,25 +367,39 @@ export default function Markets() {
     <span className="text-xs text-muted-foreground">{isHostOrSubdomain(new URL(r.sourceUrl).hostname,'centralbank.go.ke')?'CBK':isHostOrSubdomain(new URL(r.sourceUrl).hostname,'nse.co.ke')?'NSE':isHostOrSubdomain(new URL(r.sourceUrl).hostname,'cma.or.ke')?'CMA':'KNBS'} · {dateLabel(r.observedAt)}</span>
   );
   const indexStrip = (
-    <div className="market-index-strip">
-      {indices.map((i) => (
-        <div key={i.code}>
-          <p className="text-sm text-muted-foreground">{i.code}</p>
-          <p className="text-2xl my-2 tabular-nums"><RollingNumber value={fmt(i.value)} /></p>
-          <Change value={i.changePercent} />
-          <p className="text-xs text-muted-foreground mt-2">
-            Closing data · {dateLabel(i.timestamp)}
-          </p>
+    <div className="space-y-3">
+      {indices.length > 0 && (
+        <div className="grid grid-cols-3 gap-2">
+          {indices.slice(0, 3).map((i) => {
+            const up = (i.changePercent ?? 0) >= 0;
+            return (
+              <div
+                key={i.code}
+                className="rounded-xl border border-border/60 bg-card p-2.5 space-y-1 min-w-0"
+              >
+                <p className="text-[0.6875rem] font-semibold text-muted-foreground truncate">{i.code}</p>
+                <p className={`text-base font-extrabold tabular-nums leading-tight ${up ? "text-bull" : "text-bear"}`}>
+                  <RollingNumber value={fmt(i.value)} />
+                </p>
+                <p className="text-[0.6875rem] font-semibold tabular-nums">
+                  <Change value={i.changePercent} />
+                </p>
+                <p className="text-[0.58rem] text-muted-foreground truncate">
+                  {dateLabel(i.timestamp)}
+                </p>
+              </div>
+            );
+          })}
         </div>
-      ))}
-      <NseActivityCards/>
+      )}
+      <NseActivityCards />
       {!indices.length && indicesLoading && (
-        <div className="grid grid-cols-3 gap-3 w-full" aria-busy="true" aria-label="Loading NSE indices">
+        <div className="grid grid-cols-3 gap-2 w-full" aria-busy="true" aria-label="Loading NSE indices">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="space-y-2 rounded-xl border border-border/50 bg-muted/20 p-3">
+            <div key={i} className="space-y-2 rounded-xl border border-border/50 bg-card p-3">
               <div className="skeleton h-3 w-12" />
-              <div className="skeleton h-6 w-20" />
-              <div className="skeleton h-3 w-14" />
+              <div className="skeleton h-5 w-16" />
+              <div className="skeleton h-3 w-12" />
             </div>
           ))}
         </div>

@@ -733,16 +733,16 @@ export default function Engine() {
                 <div className="rounded-2xl border border-border/60 bg-card p-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="space-y-1.5 flex-1">
-                      <div className="h-3.5 w-28 rounded bg-muted animate-pulse" />
-                      <div className="h-6 w-44 rounded bg-muted animate-pulse" />
+                      <div className="h-3.5 w-28 rounded bg-muted/65" />
+                      <div className="h-6 w-44 rounded bg-muted/65" />
                     </div>
-                    <div className="h-10 w-24 rounded-xl bg-muted animate-pulse" />
+                    <div className="h-10 w-24 rounded-xl bg-muted/65" />
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
                     {[0, 1, 2, 3].map((k) => (
                       <div key={k} className="rounded-xl border border-border/50 bg-background p-3 space-y-1.5">
-                        <div className="h-2.5 w-14 rounded bg-muted animate-pulse" />
-                        <div className="h-4 w-20 rounded bg-muted animate-pulse" />
+                        <div className="h-2.5 w-14 rounded bg-muted/65" />
+                        <div className="h-4 w-20 rounded bg-muted/65" />
                       </div>
                     ))}
                   </div>
@@ -750,10 +750,10 @@ export default function Engine() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[0, 1].map((k) => (
                     <div key={k} className="rounded-2xl border border-border/60 bg-card p-4 space-y-2.5">
-                      <div className="h-3.5 w-32 rounded bg-muted animate-pulse" />
-                      <div className="h-3 w-full rounded bg-muted/80 animate-pulse" />
-                      <div className="h-3 w-5/6 rounded bg-muted/80 animate-pulse" />
-                      <div className="h-3 w-2/3 rounded bg-muted/80 animate-pulse" />
+                      <div className="h-3.5 w-32 rounded bg-muted/65" />
+                      <div className="h-3 w-full rounded bg-muted/55" />
+                      <div className="h-3 w-5/6 rounded bg-muted/55" />
+                      <div className="h-3 w-2/3 rounded bg-muted/55" />
                     </div>
                   ))}
                 </div>
