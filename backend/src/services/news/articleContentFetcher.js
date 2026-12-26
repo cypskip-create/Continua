@@ -23,6 +23,12 @@ const FETCH_HEADERS = {
     Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-KE,en-GB;q=0.9,en;q=0.8",
 };
+const BROWSER_FALLBACK_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "en-KE,en-GB;q=0.9,en;q=0.8",
+    "Cache-Control": "no-cache",
+};
 
 const BOILERPLATE_PATTERNS = [
     /^(read also|also read|related|more on this|see also|trending now|recommended)\s*[:\-–]/i,
@@ -315,25 +321,34 @@ async function fetchWordPressRestFallback(articleUrl, headline) {
         const parsed = new URL(articleUrl);
         const segments = parsed.pathname.split("/").filter(Boolean);
         const slug = segments[segments.length - 1]?.replace(/\.html?$/i, "");
-        if (!slug || !/^[a-z0-9][a-z0-9-]{2,120}$/i.test(slug)) return null;
-        const apiUrl = `${parsed.origin}/wp-json/wp/v2/posts?slug=${encodeURIComponent(slug)}&_fields=content,jetpack_featured_media_url`;
-        const response = await fetchPublicWithSafeRedirects(apiUrl, {
-            ...FETCH_HEADERS,
-            Accept: "application/json",
-        });
-        if (!response || !response.ok) return null;
-        const ctype = response.headers.get("content-type") ?? "";
-        if (!ctype.includes("json")) return null;
-        const posts = JSON.parse((await response.text()).slice(0, 512_000));
-        const post = Array.isArray(posts) ? posts[0] : null;
-        const rendered = post?.content?.rendered;
-        if (typeof rendered !== "string" || rendered.length < 120) return null;
-        const content = htmlFragmentToProse(rendered, headline);
-        if (!content || content.length < 300) return null;
-        const imageUrl = typeof post?.jetpack_featured_media_url === "string" && /^https?:\/\//i.test(post.jetpack_featured_media_url)
-            ? post.jetpack_featured_media_url
-            : null;
-        return { content, imageUrl };
+        const endpoints = [];
+        if (slug && /^[a-z0-9][a-z0-9-]{2,120}$/i.test(slug)) {
+            endpoints.push(`${parsed.origin}/wp-json/wp/v2/posts?slug=${encodeURIComponent(slug)}&_fields=content,jetpack_featured_media_url`);
+        }
+        const searchTerms = String(headline ?? "").trim().split(/\s+/).slice(0, 6).join(" ");
+        if (searchTerms.length >= 8) {
+            endpoints.push(`${parsed.origin}/wp-json/wp/v2/posts?search=${encodeURIComponent(searchTerms)}&per_page=1&_fields=content,jetpack_featured_media_url`);
+        }
+        for (const apiUrl of endpoints) {
+            const response = await fetchPublicWithSafeRedirects(apiUrl, {
+                ...BROWSER_FALLBACK_HEADERS,
+                Accept: "application/json",
+            });
+            if (!response || !response.ok) continue;
+            const ctype = response.headers.get("content-type") ?? "";
+            if (!ctype.includes("json")) continue;
+            const posts = JSON.parse((await response.text()).slice(0, 512_000));
+            const post = Array.isArray(posts) ? posts[0] : null;
+            const rendered = post?.content?.rendered;
+            if (typeof rendered !== "string" || rendered.length < 120) continue;
+            const content = htmlFragmentToProse(rendered, headline);
+            if (!content || content.length < 300) continue;
+            const imageUrl = typeof post?.jetpack_featured_media_url === "string" && /^https?:\/\//i.test(post.jetpack_featured_media_url)
+                ? post.jetpack_featured_media_url
+                : null;
+            return { content, imageUrl };
+        }
+        return null;
     } catch {
         return null;
     }
@@ -376,8 +391,8 @@ export async function resolveFullArticleContent(item, { forceRefresh = false } =
         return item;
     }
 
-    const cacheKey = `news:full-article:v3:${item.id}`;
-    const cooldownKey = `news:full-article-miss:v3:${item.id}`;
+    const cacheKey = `news:full-article:v4:${item.id}`;
+    const cooldownKey = `news:full-article-miss:v4:${item.id}`;
     if (!forceRefresh) {
         const cached = await cache.get(cacheKey).catch(() => null);
         if (cached?.content) {
@@ -395,7 +410,10 @@ export async function resolveFullArticleContent(item, { forceRefresh = false } =
 
     let resolved = { content: null, imageUrl: null };
     try {
-        const response = await fetchPublicWithSafeRedirects(item.articleUrl, FETCH_HEADERS);
+        let response = await fetchPublicWithSafeRedirects(item.articleUrl, FETCH_HEADERS);
+        if (!response || response.status === 403 || response.status === 406 || response.status === 429) {
+            response = await fetchPublicWithSafeRedirects(item.articleUrl, BROWSER_FALLBACK_HEADERS);
+        }
         if (response && response.ok) {
             const contentType = response.headers.get("content-type") ?? "";
             if (/html|xml/i.test(contentType)) {

@@ -8,6 +8,35 @@ async function invalidateFinancialCache() {
     trackedFinancialKeys.clear();
     await Promise.all(keys.map((k) => cache.del(k).catch(() => {})));
 }
+const isFiniteNum = (v) => typeof v === 'number' && Number.isFinite(v);
+function enrichFinancialPeriod(row) {
+    if (!row || typeof row !== 'object') return row;
+    const out = { ...row };
+    if (out.totalEquity == null && isFiniteNum(out.totalAssets) && isFiniteNum(out.totalLiabilities)) {
+        out.totalEquity = out.totalAssets - out.totalLiabilities;
+    } else if (out.totalLiabilities == null && isFiniteNum(out.totalAssets) && isFiniteNum(out.totalEquity)) {
+        out.totalLiabilities = out.totalAssets - out.totalEquity;
+    }
+    if (out.sharesOutstanding == null && isFiniteNum(out.netIncome) && out.netIncome > 0 && isFiniteNum(out.eps) && out.eps > 0) {
+        out.sharesOutstanding = Math.round(out.netIncome / out.eps);
+    } else if (out.eps == null && isFiniteNum(out.netIncome) && isFiniteNum(out.sharesOutstanding) && out.sharesOutstanding > 0) {
+        out.eps = Math.round((out.netIncome / out.sharesOutstanding) * 10000) / 10000;
+    }
+    if (out.freeCashFlow == null && isFiniteNum(out.operatingCashFlow) && isFiniteNum(out.capex)) {
+        out.freeCashFlow = out.operatingCashFlow - Math.abs(out.capex);
+    }
+    const baseRatios = (out.ratios && typeof out.ratios === 'object') ? { ...out.ratios } : {};
+    const div = (n, d) => (isFiniteNum(n) && isFiniteNum(d) && d > 0 ? n / d : null);
+    if (baseRatios.netMargin == null) baseRatios.netMargin = div(out.netIncome, out.revenue);
+    if (baseRatios.grossMargin == null) baseRatios.grossMargin = div(out.grossProfit, out.revenue);
+    if (baseRatios.operatingMargin == null) baseRatios.operatingMargin = div(out.operatingIncome, out.revenue);
+    if (baseRatios.roe == null) baseRatios.roe = div(out.netIncome, out.totalEquity);
+    if (baseRatios.roa == null) baseRatios.roa = div(out.netIncome, out.totalAssets);
+    if (baseRatios.debtToEquity == null) baseRatios.debtToEquity = div(out.totalDebt, out.totalEquity);
+    if (baseRatios.currentRatio == null) baseRatios.currentRatio = div(out.currentAssets, out.currentLiabilities);
+    out.ratios = baseRatios;
+    return out;
+}
 export const financialsRepository = {
     async upsertPeriod(period, db = {query}) {
         await db.query(`INSERT INTO market.financial_periods (id, security_id, period_type, fiscal_year, fiscal_quarter, period_end, reported_at, currency)
@@ -62,12 +91,12 @@ export const financialsRepository = {
     async getHistoricalPeriods(securityId, periodType, limit = 5) {
         if (!['annual', 'quarterly'].includes(periodType) || !Number.isInteger(limit) || limit < 1 || limit > 100)
             throw new Error('Invalid financial history request');
-        const cacheKey = `fin:hist:${securityId}:${periodType}:${limit}`;
+        const cacheKey = `fin:hist:v2:${securityId}:${periodType}:${limit}`;
         trackedFinancialKeys.add(cacheKey);
         return cache.getOrSet(cacheKey, 10 * 60_000, async () => {
             const res = await query(`SELECT payload FROM market.canonical_financial_history($1,$2,$3,$4) payload`,
                 [securityId, periodType, limit, env.NODE_ENV !== 'production']);
-            return res.rows.map(row => row.payload);
+            return res.rows.map(row => enrichFinancialPeriod(row.payload));
         });
     },
 };

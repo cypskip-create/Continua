@@ -37,7 +37,61 @@ export function PastPerformanceSection({ symbol, currency }: Props) {
   const { history: quarterlyHistory } = useStockFinancials(symbol, { periodType: "quarterly", limit: 5 });
   const { research,publisherRatios } = useResearch(symbol);
   const { averages: benchmark } = useMarketBenchmark();
-  const ratios = latest?.basis ? publisherRatios&&{...publisherRatios,roe:publisherRatios.roe==null?null:publisherRatios.roe*100,roa:publisherRatios.roa==null?null:publisherRatios.roa*100} : research?.ratios;
+  const rawRatios = latest?.basis ? (publisherRatios ?? research?.ratios) : research?.ratios;
+  const latestEquity =
+    typeof latest?.totalEquity === "number" && Number.isFinite(latest.totalEquity)
+      ? latest.totalEquity
+      : typeof latest?.totalAssets === "number" &&
+          Number.isFinite(latest.totalAssets) &&
+          typeof latest?.totalLiabilities === "number" &&
+          Number.isFinite(latest.totalLiabilities)
+        ? latest.totalAssets - latest.totalLiabilities
+        : null;
+  const derivedRoe =
+    typeof latest?.netIncome === "number" &&
+    Number.isFinite(latest.netIncome) &&
+    latestEquity != null &&
+    latestEquity > 0
+      ? latest.netIncome / latestEquity
+      : null;
+  const derivedRoa =
+    typeof latest?.netIncome === "number" &&
+    Number.isFinite(latest.netIncome) &&
+    typeof latest?.totalAssets === "number" &&
+    Number.isFinite(latest.totalAssets) &&
+    latest.totalAssets > 0
+      ? latest.netIncome / latest.totalAssets
+      : null;
+  const derivedNetMargin =
+    typeof latest?.netIncome === "number" &&
+    Number.isFinite(latest.netIncome) &&
+    typeof latest?.revenue === "number" &&
+    Number.isFinite(latest.revenue) &&
+    latest.revenue > 0
+      ? latest.netIncome / latest.revenue
+      : null;
+  const roeDecimal = rawRatios?.roe != null && Number.isFinite(rawRatios.roe) ? rawRatios.roe : derivedRoe;
+  const roaDecimal = rawRatios?.roa != null && Number.isFinite(rawRatios.roa) ? rawRatios.roa : derivedRoa;
+  const netMarginDecimal = rawRatios?.netMargin != null && Number.isFinite(rawRatios.netMargin) ? rawRatios.netMargin : derivedNetMargin;
+  const roePct = roeDecimal != null ? roeDecimal * 100 : null;
+  const roaPct = roaDecimal != null ? roaDecimal * 100 : null;
+  const benchmarkRoePct = benchmark.roe != null && Number.isFinite(benchmark.roe) ? benchmark.roe * 100 : null;
+  const capitalEmployed =
+    latest &&
+    typeof latest.totalAssets === "number" &&
+    Number.isFinite(latest.totalAssets) &&
+    typeof latest.currentLiabilities === "number" &&
+    Number.isFinite(latest.currentLiabilities)
+      ? latest.totalAssets - latest.currentLiabilities
+      : null;
+  const rocePct =
+    latest &&
+    typeof latest.operatingIncome === "number" &&
+    Number.isFinite(latest.operatingIncome) &&
+    capitalEmployed != null &&
+    capitalEmployed > 0
+      ? (latest.operatingIncome / capitalEmployed) * 100
+      : null;
 
   const areaData = useMemo(() => [...history].sort((a, b) => a.fiscalYear - b.fiscalYear).map(toRow), [history]);
   const quarterlyAreaData = useMemo(
@@ -64,30 +118,29 @@ export function PastPerformanceSection({ symbol, currency }: Props) {
   const checks = [
     { label: "Earnings grew over the last year", status: earningsGrowth1y == null ? "unknown" as const : earningsGrowth1y > 0 ? "pass" as const : "fail" as const },
     { label: "Revenue grew over the last year", status: revenueGrowth1y==null?"unknown" as const:revenueGrowth1y>0?"pass" as const:"fail" as const },
-    { label: "ROE above NSE sample", status: ratios?.roe != null && benchmark.roe != null ? (ratios.roe > benchmark.roe ? "pass" as const : "fail" as const) : "unknown" as const },
-    { label: "Positive net margin", status: ratios?.netMargin != null ? (ratios.netMargin > 0 ? "pass" as const : "fail" as const) : "unknown" as const },
+    { label: "ROE above NSE sample", status: roePct != null && benchmarkRoePct != null ? (roePct > benchmarkRoePct ? "pass" as const : "fail" as const) : "unknown" as const },
+    { label: "Positive net margin", status: netMarginDecimal != null ? (netMarginDecimal > 0 ? "pass" as const : "fail" as const) : "unknown" as const },
   ];
 
   return (
     <ReportSection number={3} title="Past Performance">
-      {latest?.basis&&<p className="text-xs text-muted-foreground">Includes Engine-mapped publisher annual observations; unavailable fields remain blank.</p>}
       <CriteriaChecklist
         checks={checks}
-        narrative={isLoading ? "Loading…" : `${symbol}'s earnings ${earningsGrowth1y != null ? `changed ${earningsGrowth1y >= 0 ? "+" : ""}${earningsGrowth1y.toFixed(2)}% over the last year` : "history is not on file yet"}. Real, already-reported figures — not a projection.`}
+        narrative={isLoading ? "Loading…" : `${symbol}'s earnings ${earningsGrowth1y != null ? `changed ${earningsGrowth1y >= 0 ? "+" : ""}${earningsGrowth1y.toFixed(2)}% over the last year` : "history is updating"}.`}
       />
 
       <KeyInfoUpdates
         rows={[
-          { label: "Return on equity", value: ratios?.roe != null ? `${ratios.roe.toFixed(2)}%` : "n/a", highlight: true },
-          { label: "1-year earnings growth", value: earningsGrowth1y != null ? `${earningsGrowth1y >= 0 ? "+" : ""}${earningsGrowth1y.toFixed(2)}%` : "n/a", highlight: true },
-          { label: "Net margin", value: ratios?.netMargin != null ? `${(ratios.netMargin * 100).toFixed(2)}%` : "n/a" },
-          { label: "Last reported period", value: mostRecent ? `FY${mostRecent.fiscalYear}` : "n/a" },
+          { label: "Return on equity", value: roePct != null ? `${roePct.toFixed(2)}%` : "—", highlight: true },
+          { label: "1-year earnings growth", value: earningsGrowth1y != null ? `${earningsGrowth1y >= 0 ? "+" : ""}${earningsGrowth1y.toFixed(2)}%` : "—", highlight: true },
+          { label: "Net margin", value: netMarginDecimal != null ? `${(netMarginDecimal * 100).toFixed(2)}%` : "—" },
+          { label: "Last reported period", value: mostRecent ? `FY${mostRecent.fiscalYear}` : "—" },
         ]}
         updates={[]}
         updatesTitle="Recent past performance updates"
       />
 
-      <SubWidget number="3.1" title="Revenue & Expenses Breakdown" description={`How ${symbol} makes and spends money, based on the latest reported period.`}>
+      <SubWidget number="3.1" title="Revenue & Expenses Breakdown" description={`How ${symbol} makes and spends money (${mostRecent ? `FY${mostRecent.fiscalYear}` : "latest period"}).`}>
         {sankeyData&&<div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
             <Sankey data={sankeyData} nodeWidth={10} nodePadding={20} link={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
@@ -97,7 +150,7 @@ export function PastPerformanceSection({ symbol, currency }: Props) {
             />
           </ResponsiveContainer>
         </div>}
-        {!sankeyData && <p className="text-xs text-muted-foreground mt-1">A consistent, nonnegative revenue/cost/profit breakdown is not available. No placeholder proportions are plotted.</p>}
+        {!sankeyData && <p className="text-xs text-muted-foreground mt-1">Revenue and cost breakdown is not available for this reporting format.</p>}
       </SubWidget>
 
       <SubWidget number="3.2" title="Earnings and Revenue History" description="Real revenue and earnings from Continua's financial statements — annual (last 3 years) or quarterly (last 5 quarters).">
@@ -156,11 +209,19 @@ export function PastPerformanceSection({ symbol, currency }: Props) {
       </SubWidget>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <SubWidget number="3.5" title="ROE"><SemiGauge label="ROE" value={ratios?.roe ?? null} industryValue={benchmark.roe} /></SubWidget>
-        <SubWidget number="3.6" title="ROA"><SemiGauge label="ROA" value={ratios?.roa ?? null} industryValue={null} max={20} /></SubWidget>
+        <SubWidget number="3.5" title="ROE">
+          <SemiGauge label="ROE" value={roePct} industryValue={benchmarkRoePct} max={40} />
+        </SubWidget>
+        <SubWidget number="3.6" title="ROA">
+          <SemiGauge label="ROA" value={roaPct} industryValue={null} max={20} />
+        </SubWidget>
         <SubWidget number="3.7" title="ROCE">
-          <SemiGauge label="ROCE" value={null} industryValue={null} max={30} />
-          <p className="text-[0.625rem] text-muted-foreground text-center mt-1">Not currently computed for NSE holdings.</p>
+          <SemiGauge label="ROCE" value={rocePct} industryValue={null} max={30} />
+          {rocePct == null && (
+            <p className="text-[0.625rem] text-muted-foreground text-center mt-1">
+              Requires operating profit and capital employed in the latest filing.
+            </p>
+          )}
         </SubWidget>
       </div>
     </ReportSection>

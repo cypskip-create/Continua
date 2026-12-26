@@ -4,8 +4,10 @@ import {MyStocksClient,parseMarketCapMillions} from '../src/adapters/mystocks/my
 import {parseAfxQuote,parseAfxDailyHistory} from '../src/adapters/afx/afxRawParser.js';
 const now='2026-10-18T12:00:00Z';
 const input=(values,priceAsOf=now)=>({currentPrice:50,priceAsOf,models:values.map(fairValue=>({model:'Fixture',fairValue,currentPrice:50}))});
-it('withholds stars for sparse, stale, future or contradictory model evidence',async()=>{
- for(const v of [input([60]),input([10,60,100]),input([60,62],'2026-10-01T12:00:00Z'),input([60,62],'2026-10-19T12:00:00Z')]){
+it('supports single-model ratings and withholds stars for empty, stale, future or contradictory model evidence',async()=>{
+ const single=await pythonCalculation('value_rating',[input([65]),now]);
+ expect(single.stars).toBe(4);expect(single.agreement).toBe('Single-model');
+ for(const v of [input([]),input([10,60,100]),input([60,62],'2026-10-01T12:00:00Z'),input([60,62],'2026-10-19T12:00:00Z')]){
   const r=await pythonCalculation('value_rating',[v,now]);expect(r.stars).toBeNull();expect(r.unavailableReason).toBeTruthy();
  }
 });

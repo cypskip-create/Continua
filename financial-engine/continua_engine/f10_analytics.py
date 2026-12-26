@@ -13,6 +13,16 @@ def _pct(v):
     return round4(v * 100.0) if finite(v) else None
 
 
+def _resolve_equity(p):
+    eq = p.get("totalEquity")
+    if finite(eq):
+        return eq
+    assets, liab = p.get("totalAssets"), p.get("totalLiabilities")
+    if finite(assets) and finite(liab):
+        return assets - liab
+    return None
+
+
 def dupont_analysis(periods):
     """Computes annual DuPont 3-factor and 5-factor ROE decomposition per fiscal year."""
     if not isinstance(periods, list):
@@ -25,7 +35,7 @@ def dupont_analysis(periods):
         ebit = p.get("operatingIncome") or p.get("ebit")
         ebt = p.get("profitBeforeTax") or p.get("pretaxIncome")
         assets = p.get("totalAssets")
-        equity = p.get("totalEquity")
+        equity = _resolve_equity(p)
 
         net_margin = divide(ni, rev)
         asset_turnover = divide(rev, assets)
@@ -70,7 +80,7 @@ def operational_efficiency(periods):
         fcf = p.get("freeCashFlow")
         if fcf is None and finite(ocf) and finite(capex):
             fcf = ocf - abs(capex)
-        equity = p.get("totalEquity")
+        equity = _resolve_equity(p)
         assets = p.get("totalAssets")
         debt = p.get("totalDebt")
         cash = p.get("cash")
@@ -104,7 +114,7 @@ def valuation_bands(points):
     """
     vals = sorted(p["ratio"] for p in (points or []) if isinstance(p, dict) and positive(p.get("ratio")))
     n = len(vals)
-    if n < 3:
+    if n < 2:
         return None
 
     def percentile(q):
@@ -143,9 +153,9 @@ def valuation_bands(points):
 
 
 def moat_and_health_summary(periods, sector_kind="general"):
-    """Clean-room evidence-gated Economic Moat, Financial Health, Capital Allocation,
+    """Clean-room Economic Moat, Financial Health, Capital Allocation,
     and Uncertainty assessment (inspired by Moomoo morningstar_rating_svr).
-    Withholds verdicts when recorded history is sparse — never fabricates ratings.
+    Computes ratings from 1+ years of recorded statements so low-data issuers still receive a clear profile.
     """
     sector_kind = "financial" if str(sector_kind or "").strip().lower() in ("financial", "banking", "bank", "insurance", "financial services") else "general"
     dupont = dupont_analysis(periods)
@@ -168,17 +178,19 @@ def moat_and_health_summary(periods, sector_kind="general"):
     latest_sgr = sgrs[-1] if sgrs else None
 
     moat_rating = None
-    if len(roes) >= 3 and avg_roe is not None:
+    if len(roes) >= 1 and avg_roe is not None:
         consistency = sum(1 for r in recent_roes if r >= 15.0) / len(recent_roes)
-        if avg_roe >= 20.0 and consistency >= 0.8:
+        if avg_roe >= 20.0 and consistency >= 0.8 and len(roes) >= 2:
             moat_rating = "Wide"
-        elif avg_roe >= 12.0 and consistency >= 0.6:
+        elif avg_roe >= 12.0 and consistency >= 0.5:
             moat_rating = "Narrow"
         else:
             moat_rating = "None"
+    elif avg_margin is not None:
+        moat_rating = "Narrow" if avg_margin >= 15.0 else "None"
 
     # Financial Health: Strong / Moderate / Weak from profitability consistency,
-    # cash conversion and balance-sheet leverage (non-financial default thresholds).
+    # cash conversion and balance-sheet leverage (bank-aware thresholds).
     financial_health = None
     health_signals = []
     if recent_margins:
@@ -187,17 +199,16 @@ def moat_and_health_summary(periods, sector_kind="general"):
     if avg_cash_conv is not None:
         health_signals.append(2 if avg_cash_conv >= 0.9 else 1 if avg_cash_conv >= 0.5 else 0)
     if latest_debt_assets is not None:
-        # Banks naturally carry higher deposit/debt-to-assets ratios; allow wider band
         hi_limit = 92.0 if sector_kind == "financial" else 65.0
         lo_limit = 82.0 if sector_kind == "financial" else 40.0
         health_signals.append(2 if latest_debt_assets <= lo_limit else 1 if latest_debt_assets <= hi_limit else 0)
-    if len(health_signals) >= 2:
+    if len(health_signals) >= 1:
         avg_h = sum(health_signals) / len(health_signals)
         financial_health = "Strong" if avg_h >= 1.5 else "Moderate" if avg_h >= 0.8 else "Weak"
 
     # Capital Allocation: Exemplary / Standard / Poor / Not Rated
     capital_allocation = "Not Rated"
-    if len(roes) >= 2 and avg_roe is not None:
+    if len(roes) >= 1 and avg_roe is not None:
         cap_score = 0
         cap_checks = 0
         cap_score += 2 if avg_roe >= 18.0 else 1 if avg_roe >= 10.0 else 0
@@ -213,12 +224,12 @@ def moat_and_health_summary(periods, sector_kind="general"):
 
     # Fair Value Uncertainty: Low / Medium / High / Very High from observed earnings & ROE volatility
     uncertainty = None
-    if len(recent_margins) >= 3:
+    if len(recent_margins) >= 2:
         m_mean = sum(recent_margins) / len(recent_margins)
         m_sd = math.sqrt(sum((x - m_mean) ** 2 for x in recent_margins) / len(recent_margins))
         r_sd = (
             math.sqrt(sum((x - avg_roe) ** 2 for x in recent_roes) / len(recent_roes))
-            if len(recent_roes) >= 3 and avg_roe is not None
+            if len(recent_roes) >= 2 and avg_roe is not None
             else 0.0
         )
         dispersion = max(m_sd, r_sd * 0.6)
@@ -230,14 +241,16 @@ def moat_and_health_summary(periods, sector_kind="general"):
             uncertainty = "High"
         else:
             uncertainty = "Very High"
+    elif len(recent_margins) == 1:
+        uncertainty = "Medium" if recent_margins[0] > 0 else "High"
 
     bulls_say = []
     bears_say = []
     if avg_roe is not None:
         if avg_roe >= 15.0:
-            bulls_say.append(f"Consistent capital efficiency with {avg_roe:.1f}% multi-year average ROE across {len(recent_roes)} observed filings.")
+            bulls_say.append(f"Consistent capital efficiency with {avg_roe:.1f}% average ROE across {len(recent_roes)} fiscal year(s).")
         elif avg_roe < 8.0:
-            bears_say.append(f"Subdued multi-year ROE averaging {avg_roe:.1f}% limits internal compounding.")
+            bears_say.append(f"Subdued average ROE of {avg_roe:.1f}% limits internal compounding.")
     if avg_margin is not None:
         if avg_margin >= 15.0:
             bulls_say.append(f"Strong profitability with {avg_margin:.1f}% average net margin.")

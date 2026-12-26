@@ -48,12 +48,12 @@ export function ResearchNumber({
 
 export function ResearchTable({ headers, rows }: { headers: string[]; rows: (string | number)[][] }) {
   return (
-    <div className="max-w-full overflow-x-auto">
-      <table className="w-full text-xs sm:text-sm tabular-nums">
+    <div className="max-w-full overflow-x-auto pb-1">
+      <table className="min-w-full w-max text-xs sm:text-sm tabular-nums">
         <thead>
           <tr>
             {headers.map((h, i) => (
-              <th key={h} className={`p-2 whitespace-nowrap font-semibold text-muted-foreground ${i ? "text-right" : "text-left"}`}>
+              <th key={h} className={`px-3 py-2 whitespace-nowrap font-semibold text-muted-foreground ${i ? "text-right" : "text-left"}`}>
                 {h}
               </th>
             ))}
@@ -63,7 +63,7 @@ export function ResearchTable({ headers, rows }: { headers: string[]; rows: (str
           {rows.map((row, i) => (
             <tr key={i} className="border-t border-border/70">
               {row.map((v, j) => (
-                <td key={j} className={`p-2 ${j ? "text-right whitespace-nowrap" : "text-left"}`}>
+                <td key={j} className={`px-3 py-2 whitespace-nowrap ${j ? "text-right font-medium" : "text-left"}`}>
                   {v}
                 </td>
               ))}

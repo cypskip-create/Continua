@@ -6,14 +6,32 @@ def annual_ratio_at(periods, price, at, ratio):
     if ratio not in ("pe","pb","ps"):
         raise ValueError("invalid_ratio")
     date = at[:10]
-    eligible = [p for p in periods if p.get("periodEnd") and p["periodEnd"]<=date and p.get("reportedAt") and p["reportedAt"][:10]<=date]
-    eligible.sort(key=lambda p:(p["fiscalYear"],p["reportedAt"]),reverse=True)
+    eligible = []
+    for p in periods:
+        fy = p.get("fiscalYear")
+        if fy is None:
+            continue
+        end_date = (p.get("periodEnd") or f"{fy}-12-31")[:10]
+        if end_date > date:
+            continue
+        rep = p.get("reportedAt")
+        if rep:
+            if rep[:10] <= date:
+                eligible.append(p)
+        elif f"{int(fy) + 1}-04-01" <= date:
+            eligible.append(p)
+    eligible.sort(key=lambda p:(p["fiscalYear"], p.get("reportedAt") or ""),reverse=True)
     p = eligible[0] if eligible else None
-    shares = p.get("sharesOutstanding") if p else None
     eps = p.get("eps") if p else None
-    if eps is None and positive(shares):
+    shares = p.get("sharesOutstanding") if p else None
+    if eps is None and p and positive(shares):
         eps = divide(p.get("netIncome"),shares)
-    denominator = eps if ratio=="pe" else divide(p.get("totalEquity") if ratio=="pb" else p.get("revenue"),shares) if p and positive(shares) else None
+    if not positive(shares) and p and positive(p.get("netIncome")) and positive(eps):
+        shares = divide(p.get("netIncome"), eps)
+    equity = p.get("totalEquity") if p else None
+    if equity is None and p and p.get("totalAssets") is not None and p.get("totalLiabilities") is not None:
+        equity = p["totalAssets"] - p["totalLiabilities"]
+    denominator = eps if ratio=="pe" else divide(equity if ratio=="pb" else p.get("revenue"),shares) if p and positive(shares) else None
     return {"ratio":price/denominator if p and positive(price) and positive(denominator) else None,
             "price":price,"fiscalYear":p.get("fiscalYear") if p else None,"reportedAt":p.get("reportedAt") if p else None,
             "denominator":denominator if positive(denominator) else None,"sourceUrls":(p.get("sourceUrls") or []) if p else []}

@@ -45,6 +45,12 @@ def company_context(observations):
     for year, metric in conflicts: periods[year][metric] = None
     history = [periods[y] for y in sorted(periods)]
     for period in history:
+        if period.get('totalEquity') is None and period.get('totalAssets') is not None and period.get('totalLiabilities') is not None:
+            period['totalEquity'] = float(Decimal(str(period['totalAssets'])) - Decimal(str(period['totalLiabilities'])))
+        elif period.get('totalLiabilities') is None and period.get('totalAssets') is not None and period.get('totalEquity') is not None:
+            period['totalLiabilities'] = float(Decimal(str(period['totalAssets'])) - Decimal(str(period['totalEquity'])))
+        if period.get('sharesOutstanding') is None and period.get('netIncome') is not None and period.get('eps') is not None and period['netIncome'] > 0 and period['eps'] > 0:
+            period['sharesOutstanding'] = round(period['netIncome'] / period['eps'])
         ratios = {}
         for name, numerator, denominator in (
             ('netMargin', 'netIncome', 'revenue'), ('grossMargin', 'grossProfit', 'revenue'),

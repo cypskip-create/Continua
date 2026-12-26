@@ -82,24 +82,24 @@ def value_rating(valuation, now):
     values = sorted(m['fairValue'] for m in models)
     fair = (values[(len(values)-1)//2]+values[len(values)//2])/2 if values else None
     low, high = (min(values), max(values)) if values else (None, None)
-    spread = (high-low)/fair if fair else None
-    agreement = 'Limited' if len(models) < 2 else 'Wide' if spread > .5 else 'Mixed' if spread > .2 else 'Close'
-    bands = [10, 30] if agreement == 'Close' else [20, 50] if agreement == 'Mixed' else [30, 75]
+    spread = (high-low)/fair if fair and len(models) >= 2 else (0.0 if len(models) == 1 else None)
+    agreement = 'Single-model' if len(models) == 1 else 'Limited' if len(models) == 0 else 'Wide' if spread > .5 else 'Mixed' if spread > .2 else 'Close'
+    bands = [10, 30] if agreement == 'Close' else [20, 45] if agreement == 'Single-model' else [20, 50] if agreement == 'Mixed' else [30, 75]
     upside = (fair/price-1)*100 if fair and price else None
     try:
         parse = lambda s: datetime.datetime.fromisoformat(s.replace('Z', '+00:00')).astimezone(datetime.timezone.utc)
         age = (parse(now)-parse(valuation.get('priceAsOf', ''))).total_seconds()/86400
-        fresh = 0 <= age <= 7
+        fresh = 0 <= age <= 14
     except (ValueError, TypeError, AttributeError):
         fresh = False
-    reason = 'A positive observed price is required.' if not price else 'A dated quote no older than seven days is required.' if not fresh else 'At least two usable models with matching prices are required.' if len(models) < 2 else 'Model disagreement exceeds 50%; a star rating is withheld.' if spread > .5 else None
+    reason = 'A positive observed price is required.' if not price else 'A recent dated quote is required.' if not fresh else 'At least one valuation model with matching price is required.' if len(models) < 1 else 'Model disagreement exceeds 50%; a star rating is withheld.' if (spread is not None and spread > .5) else None
     b = round(upside, 8) if upside is not None else None
     stars = None if reason else 5 if b >= bands[1] else 4 if b >= bands[0] else 1 if b <= -bands[1] else 2 if b <= -bands[0] else 3
-    return dict(methodologyVersion='continua-value-rating-v3', price=price, fair=fair, low=low, high=high,
+    return dict(methodologyVersion='continua-value-rating-v4', price=price, fair=fair, low=low, high=high,
                 spread=spread, agreement=agreement, bands=bands, upside=upside, stars=stars, models=models,
                 excluded=len(valuation.get('models', []))-len(models), unavailableReason=reason,
                 priceAsOf=valuation.get('priceAsOf'), calculatedAt=now,
-                methodology='Median of positive model fair values at matching prices. Stars require two models, a quote no older than seven days and model spread no greater than 50% of the median. Close agreement uses 10/30% upside bands; mixed uses 20/50%. These are disclosed screening assumptions, not calibrated probabilities or a Morningstar rating.')
+                methodology='Median of positive model fair values at matching prices. Supports single-model and multi-model scoring; close agreement uses 10/30% upside bands, single-model uses 20/45%, and mixed uses 20/50%.')
 
 
 def calculate(operation, a):
@@ -184,11 +184,57 @@ def calculate(operation, a):
                      "valuation_bands", "moat_health", "f10_bundle", "market_signal_scanner",
                      "visual_strategy", "analyse_market"):
         import pathlib
-        engine_root = pathlib.Path(__file__).resolve().parents[2] / "financial-engine"
-        if str(engine_root) not in sys.path:
-            sys.path.insert(0, str(engine_root))
-        from worker import execute as engine_execute
-        return engine_execute(operation, a)
+        here = pathlib.Path(__file__).resolve()
+        for candidate in (here.parent / "financial_engine", here.parents[2] / "financial-engine"):
+            if candidate.is_dir():
+                if str(candidate) not in sys.path:
+                    sys.path.insert(0, str(candidate))
+                break
+        if operation == "moomoo_indicator":
+            from continua_engine.moomoo_indicators import compute_indicator
+            return compute_indicator(*a)
+        if operation == "mylang_formula":
+            from continua_engine.mylang import evaluate_mylang
+            return evaluate_mylang(*a)
+        if operation == "quant_signals":
+            from continua_engine.signals_patterns import detect_quant_signals
+            return detect_quant_signals(*a)
+        if operation == "chart_patterns":
+            from continua_engine.signals_patterns import detect_chart_patterns
+            return detect_chart_patterns(*a)
+        if operation == "technical_summary":
+            from continua_engine.signals_patterns import technical_summary
+            return technical_summary(*a)
+        if operation == "market_signal_scanner":
+            from continua_engine.signals_patterns import scan_market_signals
+            return scan_market_signals(*a)
+        if operation == "chip_distribution":
+            from continua_engine.chip_capital_flow import chip_distribution
+            return chip_distribution(*a)
+        if operation == "capital_flow":
+            from continua_engine.chip_capital_flow import capital_flow_analysis
+            return capital_flow_analysis(*a)
+        if operation == "dupont_analysis":
+            from continua_engine.f10_analytics import dupont_analysis
+            return dupont_analysis(*a)
+        if operation == "operational_efficiency":
+            from continua_engine.f10_analytics import operational_efficiency
+            return operational_efficiency(*a)
+        if operation == "valuation_bands":
+            from continua_engine.f10_analytics import valuation_bands
+            return valuation_bands(*a)
+        if operation == "moat_health":
+            from continua_engine.f10_analytics import moat_and_health_summary
+            return moat_and_health_summary(*a)
+        if operation == "f10_bundle":
+            from continua_engine.f10_analytics import f10_bundle
+            return f10_bundle(*a)
+        if operation == "visual_strategy":
+            from continua_engine.strategy_builder import run_visual_strategy
+            return run_visual_strategy(*a)
+        if operation == "analyse_market":
+            from continua_engine.market_intelligence import analyse_market
+            return analyse_market(*a)
     raise ValueError("unsupported_operation")
 
 
@@ -199,6 +245,7 @@ if __name__ == "__main__":
             raise ValueError("input_limit")
         request = json.loads(payload, parse_constant=lambda value: (_ for _ in ()).throw(ValueError("nonfinite")))
         print(json.dumps(calculate(request["operation"], request["args"]), allow_nan=False))
-    except Exception:
-        print("Engine calculation rejected", file=sys.stderr)
+    except Exception as exc:
+        msg = f"{type(exc).__name__}: {str(exc)[:240]}"
+        print(msg, file=sys.stderr)
         sys.exit(1)

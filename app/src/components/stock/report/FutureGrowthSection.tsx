@@ -39,7 +39,6 @@ export function FutureGrowthSection({ symbol, currency="KES", basic=false }: Pro
 
   return (
     <ReportSection number={2} title="Future Growth">
-      {history.some(r=>r.basis)&&<p className="text-xs text-muted-foreground">Trailing history includes publisher observations. Analyst estimates remain separate and are not inferred from historical growth.</p>}
       <CriteriaChecklist
         checks={[{ label: "Analyst forecast coverage", status: "unknown" }]}
         narrative={`Forward growth rates and analyst coverage counts are not supplied for ${symbol}. Any sourced revenue/EPS estimates appear in Financial estimates. The trailing figures below are already-reported numbers, not a forecast.`}
@@ -63,7 +62,22 @@ export function FutureGrowthSection({ symbol, currency="KES", basic=false }: Pro
       )}
 
       <SubWidget number="2.1" title="Trailing Growth History" description="Reported revenue, earnings and EPS for the last five available periods. YoY needs the matching period one year earlier; gaps are not annual growth.">
-        <div className="flex flex-wrap items-center justify-between gap-2 py-2"><div role="tablist" aria-label="Trailing history metric">{(['revenue','earnings','eps'] as const).map(value => <button key={value} role="tab" aria-selected={metric===value} className={financialTab(metric===value)} onClick={()=>setMetric(value)}>{value==='eps'?'EPS':value==='earnings'?'Earnings':'Revenue'}</button>)}</div><div role="tablist" aria-label="Trailing history period">{(['annual','quarterly'] as const).map(value=><button key={value} role="tab" aria-selected={period===value} className={financialTab(period===value)} onClick={()=>setPeriod(value)}>{value==='annual'?'Annual':'Quarterly'}</button>)}</div></div>
+        <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <div className="flex items-center gap-1.5" role="tablist" aria-label="Trailing history metric">
+            {(["revenue", "earnings", "eps"] as const).map((value) => (
+              <button key={value} type="button" role="tab" aria-selected={metric === value} className={financialTab(metric === value)} onClick={() => setMetric(value)}>
+                {value === "eps" ? "EPS" : value === "earnings" ? "Earnings" : "Revenue"}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5" role="tablist" aria-label="Trailing history period">
+            {(["annual", "quarterly"] as const).map((value) => (
+              <button key={value} type="button" role="tab" aria-selected={period === value} className={financialTab(period === value)} onClick={() => setPeriod(value)}>
+                {value === "annual" ? "Annual" : "Quarterly"}
+              </button>
+            ))}
+          </div>
+        </div>
         <FinancialTrend history={period==='annual'?history:quarterlyHistory} metric={statementMetrics['Income statement'][metric==='revenue'?0:metric==='earnings'?5:7]} title="Trailing growth history"/>
       </SubWidget>
 

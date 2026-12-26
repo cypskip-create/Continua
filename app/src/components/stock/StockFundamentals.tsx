@@ -17,7 +17,6 @@ import { ResearchPreview, ValuationPreview } from "./FundamentalResearch";
 import { MoomooF10Desk } from "@/components/engine/MoomooF10Desk";
 import { CompanyForecast } from "@/components/engine/CompanyFocus";
 import { OperationalEfficiency, SegmentDisclosure, ShareholderDisclosures } from "./FundamentalDisclosures";
-import { PublisherFinancialTables, usePublisherFinancialCharts } from "./PublisherFinancialTables";
 import { investmentThemes } from "@/data/investmentThemes";
 import { industryChains } from "@/data/industryChains";
 
@@ -69,7 +68,6 @@ export function StockFundamentals({
   const { profile } = useCompanyProfile(symbol);
   const { actions } = useCorporateActions(symbol);
   const { research } = useResearch(symbol);
-  const publisherCharts = usePublisherFinancialCharts(symbol);
   const sorted = useMemo(
     () => [...history].sort((a, b) => a.fiscalYear - b.fiscalYear || (a.fiscalQuarter ?? 0) - (b.fiscalQuarter ?? 0)),
     [history],
@@ -268,7 +266,7 @@ export function StockFundamentals({
             </section>
           )}
 
-          {(!publisherCharts.data?.length || recent) &&
+          {recent &&
             (["Financial indicators", "Income statement", "Balance sheet", "Cash flows"] as const).map((title) => (
               <FinancialStatementExplorer
                 key={`${title}-${periodType}`}
@@ -281,15 +279,12 @@ export function StockFundamentals({
               />
             ))}
 
-          <PublisherFinancialTables symbol={symbol} />
-          <section className="border-t border-border/70 py-5">
-            <h3 className="text-base font-semibold mb-4">Financial health &amp; liquidity</h3>
+          <div className="border-t border-border/70 py-5">
             <FinancialHealthSection symbol={symbol} currency={currency} />
-          </section>
-          <section className="border-t border-border/70 py-5">
-            <h3 className="text-base font-semibold mb-4">Past performance</h3>
+          </div>
+          <div className="border-t border-border/70 py-5">
             <PastPerformanceSection symbol={symbol} currency={currency} />
-          </section>
+          </div>
           <button
             type="button"
             onClick={() => setPanel("forecast")}

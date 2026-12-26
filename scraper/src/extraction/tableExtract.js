@@ -24,23 +24,43 @@
 // require a currency symbol — most rows in these PDFs are bare numbers
 // under a currency/unit heading stated once above the table (§35).
 const NUMERIC_TOKEN = /^\(?-?\d[\d,]*(\.\d+)?\)?%?$/;
+const VALUE_CELL_TOKEN = /^(?:\(?-?\d[\d,]*(\.\d+)?\)?%?|[-–—])$/;
 const MIN_ROWS_TO_COUNT_AS_TABLE = 2;
-// A run of 3+ dots/periods (with optional spaces between) is the classic
-// "leader" pattern in a table of contents ("1.4.1 PURPOSE .......... 5")
-// — that shape otherwise matches the row heuristic perfectly (label +
-// trailing small number), so it must be excluded explicitly. Caught by
-// testing against a real NSE strategy document with a TOC page.
 const TOC_LEADER = /\.\s*\.\s*\./;
+
+function detectUnitScale(contextLines) {
+    const joined = contextLines.join(" ").toLowerCase();
+    if (/(?:kshs?|kes|shs?)\s*['’]?\s*(?:billion|bn|b\b)/.test(joined) || /\bin\s+billions\b/.test(joined)) return 1e9;
+    if (/(?:kshs?|kes|shs?)\s*['’]?\s*(?:million|mn|m\b)/.test(joined) || /\bin\s+millions\b/.test(joined)) return 1e6;
+    if (/(?:kshs?|kes|shs?)\s*['’]?\s*000\b/.test(joined) || /\bin\s+thousands\b/.test(joined) || /\(\s*(?:kes|kshs?|shs?)?\s*['’]?000\s*\)/.test(joined)) return 1e3;
+    return null;
+}
+
+function detectYears(contextLines) {
+    const found = [];
+    for (const line of contextLines) {
+        const matches = line.match(/\b20[0-3]\d\b/g);
+        if (matches && matches.length >= 1) {
+            for (const m of matches) {
+                const yr = Number(m);
+                if (!found.includes(yr)) found.push(yr);
+            }
+            if (found.length >= 2) break;
+        }
+    }
+    return found.length ? found : null;
+}
+
 function parseRowCandidate(line) {
     if (TOC_LEADER.test(line))
         return null;
     const tokens = line.trim().split(/\s+/);
     if (tokens.length < 2)
         return null;
-    // Peel numeric tokens off the end; everything before them is the label.
+    // Peel numeric/placeholder tokens off the end; everything before them is the label.
     let splitIndex = tokens.length;
     for (let i = tokens.length - 1; i >= 0; i--) {
-        if (NUMERIC_TOKEN.test(tokens[i])) {
+        if (VALUE_CELL_TOKEN.test(tokens[i])) {
             splitIndex = i;
         }
         else {
@@ -50,6 +70,9 @@ function parseRowCandidate(line) {
     const values = tokens.slice(splitIndex);
     const labelTokens = tokens.slice(0, splitIndex);
     if (values.length === 0 || labelTokens.length === 0)
+        return null;
+    // Require at least one genuine numeric value (not all dashes).
+    if (!values.some((v) => NUMERIC_TOKEN.test(v)))
         return null;
     // A genuine row label shouldn't itself contain numeric-looking tokens
     // (e.g. a bare year). If it does, this is more likely a header line
@@ -69,27 +92,28 @@ export function extractTablesFromText(text) {
             const precedingLine = blockStartIndex > 0 ? lines[blockStartIndex - 1] : "";
             const isPrecedingLineARow = precedingLine ? parseRowCandidate(precedingLine) !== null : true;
             const headerLine = precedingLine && !isPrecedingLineARow ? precedingLine : null;
-            // Title: look a bit further up for a heading-like line (short,
-            // no numbers, not immediately adjacent) — best-effort only.
+            const contextLines = [];
             let title = null;
             for (let i = blockStartIndex - 1; i >= Math.max(0, blockStartIndex - 4); i--) {
                 const candidate = lines[i];
                 if (!candidate)
                     continue;
                 if (parseRowCandidate(candidate))
-                    break; // hit another table's row, stop
-                if (/[A-Z]{4,}/.test(candidate) && candidate.length < 120) {
-                    title = candidate;
                     break;
+                contextLines.push(candidate);
+                if (!title && /[A-Z]{4,}/.test(candidate) && candidate.length < 120) {
+                    title = candidate;
                 }
             }
-            // Confidence scales with row count and column consistency —
-            // capped conservatively since this is a text heuristic, not a
-            // verified structural parse.
             const columnCounts = new Set(currentRows.map((r) => r.values.length));
             const consistentColumns = columnCounts.size === 1;
             const confidence = Math.min(0.85, (consistentColumns ? 0.5 : 0.3) + currentRows.length * 0.03);
-            tables.push({ title, headerLine, rows: currentRows, method: "line_heuristic_v1", confidence });
+            const unitScale = detectUnitScale(contextLines);
+            const detectedYears = detectYears(contextLines);
+            const entry = { title, headerLine, rows: currentRows, method: "line_heuristic_v1", confidence };
+            if (unitScale != null) entry.unitScale = unitScale;
+            if (detectedYears != null) entry.detectedYears = detectedYears;
+            tables.push(entry);
         }
         currentRows = [];
         blockStartIndex = -1;

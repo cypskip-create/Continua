@@ -521,29 +521,29 @@ export function MoomooStrategyBuilder({ symbol, exchange = "NSE", currency = "KE
           )}
 
           {result.trades.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs tabular">
+            <div className="overflow-x-auto pb-1">
+              <table className="min-w-[540px] w-full text-xs tabular">
                 <thead>
                   <tr className="border-b border-border text-muted-foreground text-left">
-                    <th className="py-1.5 pr-3">Entry</th>
-                    <th className="py-1.5 pr-3">Exit</th>
-                    <th className="py-1.5 pr-3 text-right">Entry Px</th>
-                    <th className="py-1.5 pr-3 text-right">Exit Px</th>
-                    <th className="py-1.5 pr-3 text-right">Return</th>
-                    <th className="py-1.5 text-right">Reason</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Entry</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Exit</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Entry Px</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Exit Px</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Return</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Reason</th>
                   </tr>
                 </thead>
                 <tbody>
                   {result.trades.slice(-10).reverse().map((t, idx) => (
                     <tr key={idx} className="border-b border-border/50">
-                      <td className="py-1.5 pr-3">{t.entryDate?.slice(0, 10) ?? "—"}</td>
-                      <td className="py-1.5 pr-3">{t.exitDate?.slice(0, 10) ?? "—"}</td>
-                      <td className="py-1.5 pr-3 text-right">{t.entryPrice.toFixed(2)}</td>
-                      <td className="py-1.5 pr-3 text-right">{t.exitPrice.toFixed(2)}</td>
-                      <td className={`py-1.5 pr-3 text-right font-semibold ${t.returnPercent >= 0 ? "text-bull" : "text-bear"}`}>
+                      <td className="py-2 px-3 whitespace-nowrap">{t.entryDate?.slice(0, 10) ?? "—"}</td>
+                      <td className="py-2 px-3 whitespace-nowrap">{t.exitDate?.slice(0, 10) ?? "—"}</td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">{t.entryPrice.toFixed(2)}</td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">{t.exitPrice.toFixed(2)}</td>
+                      <td className={`py-2 px-3 text-right font-semibold whitespace-nowrap ${t.returnPercent >= 0 ? "text-bull" : "text-bear"}`}>
                         {t.returnPercent >= 0 ? "+" : ""}{t.returnPercent.toFixed(2)}%
                       </td>
-                      <td className="py-1.5 text-right text-muted-foreground">{t.reason}</td>
+                      <td className="py-2 px-3 text-right text-muted-foreground whitespace-nowrap">{t.reason}</td>
                     </tr>
                   ))}
                 </tbody>

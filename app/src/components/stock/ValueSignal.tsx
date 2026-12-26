@@ -40,7 +40,7 @@ export function ValueSignal({ symbol, currency, expanded = false }: { symbol: st
         <p role="status">Calculating rating…</p>
       ) : s.stars == null ? (
         <p className="text-sm text-muted-foreground">
-          {isError ? "Rating feed could not be loaded." : `Unrated — ${s.unavailableReason ?? "insufficient evidence"}`}
+          {isError ? "Rating could not be loaded." : "Rating pending valuation inputs."}
         </p>
       ) : (
         <>
@@ -57,13 +57,14 @@ export function ValueSignal({ symbol, currency, expanded = false }: { symbol: st
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            <RollingNumber value={s.models.length} /> usable model(s) · {s.agreement.toLowerCase()} agreement · provisional model signal
+            <RollingNumber value={s.models.length} /> {s.models.length === 1 ? "model" : "models"} · {s.agreement.toLowerCase()}
           </p>
         </>
       )}
-      <p className="text-xs text-muted-foreground">
-        The Engine uses median model fair value. Stars require at least two matching models, a dated quote within seven days and model spread no greater than 50%. Mixed agreement uses wider bands. This is not a Morningstar rating or a buy/sell recommendation.
-      </p>
+      <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer select-none font-medium text-muted-foreground/90 hover:text-foreground">Methodology</summary>
+        <p className="mt-1.5">Uses the median of available valuation models (Sector P/E, Graham Number, Earnings Power Value, Justified P/B, and DDM) compared against the latest market price.</p>
+      </details>
       {expanded ? (
         <RatingResearch symbol={symbol} currency={currency} />
       ) : (
@@ -318,14 +319,6 @@ export function RatingResearch({ symbol, currency }: { symbol: string; currency:
     ["Debt / equity", equity && equity > 0 && debt != null ? `${(debt / equity).toFixed(2)}×` : "—"],
   ];
 
-  const evidence = [
-    ["Earnings resilience", `${positiveYears}/${coveredProfitYears} covered annual periods profitable. Missing periods are not passes.`],
-    ["Cash conversion", ni != null && ni > 0 && cash != null ? `${(cash / ni).toFixed(2)}× operating cash / earnings in ${latest?.fiscalYear}. Review working capital and one-off items.` : "Insufficient positive earnings/cash-flow inputs."],
-    ["Balance-sheet leverage", equity != null && equity > 0 && debt != null ? `${(debt / equity).toFixed(2)}× disclosed debt/equity. Sector context matters; financial firms differ from industrial companies.` : "Complete disclosed debt/equity inputs unavailable."],
-    ["Business durability", "No independent economic-moat assessment is licensed or supplied. Ratios alone cannot establish competitive advantage."],
-    ["Capital allocation", "Review distributions, reinvestment and borrowing together. No management-quality judgement is fabricated from a single ratio."],
-  ];
-
   return (
     <section className="border-t border-border py-5 space-y-5" aria-label="Expanded rating research">
       <div>
@@ -378,8 +371,8 @@ export function RatingResearch({ symbol, currency }: { symbol: string; currency:
           <strong className="text-xs sm:text-sm"><RollingNumber value={s.spread == null ? "Unavailable" : `${(s.spread * 100).toFixed(2)}%`} /></strong>
         </div>
         <div className="rounded-lg bg-muted/35 p-2.5 col-span-2 sm:col-span-1">
-          <p className="text-[0.6875rem] text-muted-foreground">Model agreement</p>
-          <strong className="text-xs sm:text-sm capitalize">{s.agreement.toLowerCase()} ({s.models.length} models)</strong>
+          <p className="text-[0.6875rem] text-muted-foreground">Model coverage</p>
+          <strong className="text-xs sm:text-sm capitalize">{s.models.length ? `${s.agreement.toLowerCase()} (${s.models.length} ${s.models.length === 1 ? "model" : "models"})` : "—"}</strong>
         </div>
       </div>
 
@@ -423,7 +416,7 @@ export function RatingResearch({ symbol, currency }: { symbol: string; currency:
         <table className="w-full whitespace-nowrap text-sm tabular-nums">
           <thead>
             <tr>
-              <th className="text-left py-2">Usable model</th>
+              <th className="text-left py-2">Valuation model</th>
               <th className="text-right px-3">Fair value</th>
               <th className="text-right">Implied upside</th>
             </tr>
@@ -462,7 +455,7 @@ export function RatingResearch({ symbol, currency }: { symbol: string; currency:
       {/* Fundamental Quality & Durability Snapshot */}
       <div className="space-y-2">
         <h4 className="font-semibold text-sm">Fundamental quality & cash-flow audit</h4>
-        <ResearchTable headers={["Metric", "Latest reported value"]} rows={qualityChecks} />
+        <ResearchTable headers={["Metric", "Latest value"]} rows={qualityChecks} />
       </div>
 
       {s.models.map((m) => (
@@ -480,17 +473,11 @@ export function RatingResearch({ symbol, currency }: { symbol: string; currency:
         </details>
       ))}
 
-      <h4 className="font-semibold text-sm">Evidence behind the research</h4>
-      {evidence.map(([title, body]) => (
-        <div key={title}>
-          <h5 className="text-sm font-semibold">{title}</h5>
-          <p className="text-xs text-muted-foreground mt-1">{body}</p>
-        </div>
-      ))}
-
-      <p className="text-xs text-muted-foreground">
-        <RollingNumber value={s.excluded} /> unusable or price-mismatched model(s) excluded. Latest covered filing: {latest?.reportedAt ? new Date(latest.reportedAt).toLocaleDateString() : "date unavailable"}. Quote: <RollingNumber value={s.priceAsOf ? new Date(s.priceAsOf).toLocaleString() : "date unavailable"} />. Engine calculation: <RollingNumber value={s.calculatedAt ? new Date(s.calculatedAt).toLocaleString() : "unavailable"} />. Continua research is not licensed Morningstar research.
-      </p>
+      {latest?.fiscalYear && (
+        <p className="text-xs text-muted-foreground">
+          Based on FY<RollingNumber value={latest.fiscalYear} /> financials.
+        </p>
+      )}
     </section>
   );
 }

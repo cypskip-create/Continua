@@ -450,13 +450,13 @@ export default function StockDetail() {
                   <p className={`absolute inset-0 text-[0.6875rem] text-muted-foreground truncate transition-opacity duration-150 ${showCompactHeaderPrice ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
                     {stock.name}
                   </p>
-                  <div className={`absolute inset-0 flex items-center gap-1.5 text-xs font-bold tabular leading-tight transition-opacity duration-150 ${showCompactHeaderPrice ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
+                  <div className={`absolute inset-0 flex items-center gap-1.5 text-xs font-bold tabular leading-tight whitespace-nowrap transition-opacity duration-150 ${showCompactHeaderPrice ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
                     {stock.isLive ? (
                       <>
-                        <span className={dayChangeIsUp ? "text-bull" : "text-bear"}>
+                        <span className={`whitespace-nowrap shrink-0 ${dayChangeIsUp ? "text-bull" : "text-bear"}`}>
                           <RollingNumber value={stock.price.toFixed(2)} />
                         </span>
-                        <span className={`text-[0.6875rem] font-semibold ${dayChangeIsUp ? "text-bull" : "text-bear"}`}>
+                        <span className={`text-[0.6875rem] font-semibold whitespace-nowrap shrink-0 ${dayChangeIsUp ? "text-bull" : "text-bear"}`}>
                           {dayChangeIsUp ? "+" : ""}{stock.changePercent}%
                         </span>
                       </>

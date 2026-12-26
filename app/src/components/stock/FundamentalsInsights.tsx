@@ -105,7 +105,6 @@ export function FundamentalsInsights({
 
   return (
     <div className="space-y-0">
-      {history.some(r=>r.basis==='publisher_observation')&&<p className="py-2 text-xs text-muted-foreground">Includes Engine-mapped publisher annual observations. Scenario paths use your assumptions, not analyst estimates.</p>}
       <ValueSignal symbol={symbol} currency={currency}/>
       <section className="border-t border-border/70 py-6 space-y-4">
         <div className="flex items-center gap-2"><h3 className="text-lg font-semibold">Return on capital</h3> <ToolHelp tool="Return on capital"/></div>

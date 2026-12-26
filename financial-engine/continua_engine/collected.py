@@ -58,11 +58,21 @@ def clean(value, limit=500):
 
 
 def _extract_column_year(raw_col, current_year):
-    text = re.sub(r'^FY\s*', '', str(raw_col or '').strip(), flags=re.I)
-    if re.fullmatch(r'20\d{2}', text):
-        yr = int(text)
+    cleaned = str(raw_col or '').strip()
+    if not cleaned:
+        return None
+    direct = re.sub(r'^FY\s*', '', cleaned, flags=re.I)
+    if re.fullmatch(r'20\d{2}', direct):
+        yr = int(direct)
         if 2000 <= yr <= current_year:
             return yr
+    # Match Kenyan/IFRS report headers like "31 Dec 2025", "Dec 2025", "2025 Shs'000", "FY 2025 (KES M)"
+    if re.fullmatch(r'(?:(?:3[01]|[12]?\d)\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|fy)?\.?\s*(20\d{2})(?:\s*(?:\(?(?:kes|kshs?|shs?|usd)?\s*[\'’]?(?:000|m|mn|million|b|bn|billion)\)?))?', cleaned, flags=re.I):
+        m = re.search(r'(20\d{2})', cleaned)
+        if m:
+            yr = int(m.group(1))
+            if 2000 <= yr <= current_year:
+                return yr
     return None
 
 
@@ -146,7 +156,44 @@ def history_view(table, today):
     return [by_date[d] for d in sorted(by_date) if d not in conflicts], rejected + len(conflicts)
 
 
-def document_view(row):
+def _extract_pdf_metrics(tables, current_year):
+    from .publisher_context import LABELS, key as norm_key
+    metrics = []
+    for table in tables or []:
+        if not isinstance(table, dict):
+            continue
+        scale = table.get('unitScale')
+        multiplier = float(scale) if isinstance(scale, (int, float)) and scale in (1e3, 1e6, 1e9) else 1.0
+        years = table.get('detectedYears')
+        if not isinstance(years, list) or not years:
+            cols = table.get('columns')
+            if not isinstance(cols, list) and isinstance(table.get('headerLine'), str):
+                cols = [c.strip() for c in table['headerLine'].split('|')] if '|' in table['headerLine'] else []
+            years = [_extract_column_year(c, current_year) for c in (cols[1:] if cols else [])]
+            years = [y for y in years if y is not None]
+        if not years:
+            continue
+        for row in table.get('rows') or []:
+            if not isinstance(row, dict):
+                continue
+            metric = LABELS.get(norm_key(clean(row.get('label'))))
+            if not metric:
+                continue
+            vals = row.get('values') or row.get('cells') or []
+            if len(vals) != len(years):
+                continue
+            for yr, raw_val in zip(years, vals):
+                raw_str = raw_val.get('raw') if isinstance(raw_val, dict) else raw_val
+                parsed = number(clean(raw_str, 100))
+                if parsed is None or parsed['unit'] == 'percent':
+                    continue
+                val = parsed['value'] * (1.0 if metric == 'eps' else multiplier)
+                metrics.append({'metric': metric, 'year': int(yr), 'value': val, 'raw': parsed['raw'], 'unitScale': multiplier})
+    return metrics[:500]
+
+
+def document_view(row, current_year=None):
+    current_year = current_year or date.today().year
     text = row.get('text') or ''
     pages = text.rstrip('\f\n\r ').split('\f')
     sections = []
@@ -164,8 +211,10 @@ def document_view(row):
         ('financialStatements', r'statement of|financial results|financial statements'),
         ('annualReport', r'annual report|integrated report'), ('corporateActions', r'dividend|rights issue|share split|bonus issue'),
         ('ownership', r'shareholders|shareholding'), ('governance', r'board of directors|corporate governance|auditor')) if re.search(pattern, text_lower)]
+    extracted_metrics = _extract_pdf_metrics(row.get('tables'), current_year)
     return {'title': clean(row.get('title'), 300), 'url': public_url(row.get('sourceUrl')), 'kinds': kinds or ['document'],
             'pageCount': len(pages), 'sections': sections, 'method': row.get('method'),
+            'extractedMetrics': extracted_metrics,
             'status': 'review_required', 'reason': 'Canonical financial publication requires issuer, period, units and accounting validation',
             'truncated': len(pages) > 500 or row.get('needsReview') is True}
 
@@ -257,7 +306,7 @@ def _process_evidence(row, today=None):
                 if not is_pdf:
                     result['charts'].extend(charts)
     if is_pdf:
-        result['documents'] = [document_view(row)]
+        result['documents'] = [document_view(row, current_year)]
         result['status'] = 'review_required'
     elif not any(result[k] for k in ('tables', 'charts', 'history', 'news', 'files', 'facts')) and not result.get('blocks'):
         result['status'] = 'empty'

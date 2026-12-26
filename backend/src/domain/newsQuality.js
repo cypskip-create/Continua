@@ -18,7 +18,10 @@ export function cleanArticleContent(headline, value) {
     if (!value)
         return null;
     const normalizedHeadline = normalizeNewsHeadline(headline);
-    const lines = value.split(/\n+/).map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => {
+    const sanitized = String(value)
+        .replace(/\s*The post\b[\s\S]*?\bappeared first on\b[^\n]*/gi, "")
+        .replace(/\s*(?:\.{3}|…)\s*The\s+pos(?:t\b[^\n]*)?$/i, "…");
+    const lines = sanitized.split(/\n+/).map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => {
         if (line.length < 20 || normalizeNewsHeadline(line) === normalizedHeadline)
             return false;
         const menuMatches = line.match(MENU_TERMS)?.length ?? 0;

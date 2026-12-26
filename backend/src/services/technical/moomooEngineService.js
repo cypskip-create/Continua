@@ -39,8 +39,10 @@ export const moomooEngineService = {
         try {
             return await pythonCalculation("mylang_formula", [candles, formula, params]);
         } catch (err) {
-            if (err instanceof ApiError && err.statusCode === 503) {
-                throw new ApiError(400, "Invalid or unsupported MyLang formula syntax. Check variable names (C, O, H, L, V, VOLUME), operators (:=, :, ==, AND, OR), and function arguments.");
+            const detail = typeof err?.workerDetail === "string" ? err.workerDetail : "";
+            if (err instanceof ApiError && err.statusCode === 503 && /ValueError|SyntaxError/i.test(detail)) {
+                const clean = detail.replace(/^(ValueError|SyntaxError):\s*/i, "").trim();
+                throw new ApiError(400, clean ? `Formula error: ${clean}` : "Invalid or unsupported MyLang formula syntax. Check variable names (C, O, H, L, V, VOLUME), operators (:=, :, ==, AND, OR), and function arguments.");
             }
             throw err;
         }

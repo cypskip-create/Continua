@@ -161,8 +161,8 @@ function NewsReaderContent({ item, open, onOpenChange, navigate }: NewsReaderShe
               <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
                 <span>
                   {detail.isError
-                    ? "Could not load the full article body."
-                    : "Showing publisher summary. Tap retry to fetch the full story."}
+                    ? "Could not load the full article."
+                    : "Showing summary. Tap retry to load the full story."}
                 </span>
                 <button
                   type="button"

@@ -65,6 +65,7 @@ export async function loadTechnicalBars(exchange, symbol, from, to) {
                 low: close,
                 close,
                 volume,
+                ...(typeof row?.sourceUrl === "string" ? { sourceUrl: row.sourceUrl } : {}),
             });
         }
     }

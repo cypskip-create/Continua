@@ -617,7 +617,7 @@ body { overflow-x: clip; }
 .home-developments > div > div > .px-4 { padding-left: 0; padding-right: 0; }
 .home-developments .section-eyebrow { text-transform: none; letter-spacing: 0; font-size: .75rem; font-weight: 600; }
 @media (max-width: 390px) { .home-quick-quote { flex-direction: column; align-items: flex-start; } .home-engine-intro nav { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (min-width: 360px) { .home-developments { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); } .home-developments aside { border-left: 1px solid var(--home-rule); padding-left: .85rem; } }
+@media (min-width: 640px) { .home-developments { grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); } .home-developments aside { border-left: 1px solid var(--home-rule); padding-left: .85rem; } }
 @media (min-width: 768px) {
   .app-shell .home-flow > .home-session-row,
   .app-shell .home-flow > .home-portfolio,
@@ -651,9 +651,9 @@ body { overflow-x: clip; }
 .engine-workbench .engine-tool-context > p + p { font-size: .75rem; line-height: 1.55; max-width: 64ch; margin-top: .2rem; }
 .engine-headline-metrics { width: 100%; }
 .engine-metric-basis { font-size: .625rem; line-height: 1.5; color: hsl(var(--muted-foreground)); }
-.engine-segmented { display: flex; gap: .9rem; overflow-x: auto; border-bottom: 1px solid hsl(var(--border) / .5); padding-bottom: .25rem; scrollbar-width: none; }
-.engine-segmented button { min-height: 40px; flex-shrink: 0; font-size: .6875rem; color: hsl(var(--muted-foreground)); border-bottom: 2px solid transparent; }
-.engine-segmented [aria-selected="true"], .engine-segmented [aria-pressed="true"] { border-color: hsl(var(--primary)); color: hsl(var(--primary)); font-weight: 600; }
+.engine-segmented { display: flex; gap: .375rem; overflow-x: auto; padding-block: .25rem; scrollbar-width: none; }
+.engine-segmented button { flex-shrink: 0; min-height: 34px; padding: .375rem .75rem; border-radius: .5rem; border: 1px solid hsl(var(--border) / .65); background: hsl(var(--card)); font-size: .75rem; font-weight: 600; color: hsl(var(--muted-foreground)); white-space: nowrap; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.engine-segmented [aria-selected="true"], .engine-segmented [aria-pressed="true"] { border-color: hsl(var(--primary) / .45); background: hsl(var(--primary) / .14); color: hsl(var(--primary)); font-weight: 600; }
 .engine-news-row { display: flex; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid hsl(var(--border) / .5); }
 .engine-workbench summary:focus-visible, .engine-workbench button:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 3px; }
 
@@ -663,19 +663,31 @@ body { overflow-x: clip; }
 .research-detail-header > h2 { font-size: 1.125rem; letter-spacing: -.025em; }
 .research-detail-body { width: 100%; max-width: 1040px; margin-inline: auto; padding-top: .75rem; }
 .research-detail-body h3, .company-focus-research h3 { letter-spacing: -.025em; }
-.fundamental-detail [role="tablist"], .company-focus-research [role="tablist"] { display: flex; overflow-x: auto; gap: .8rem; border-bottom: 1px solid hsl(var(--border) / .5); padding-block: .25rem; }
-.fundamental-detail [role="tab"], .company-focus-research [role="tab"] { flex-shrink: 0; min-height: 40px; padding: .5rem .15rem; border-radius: 0; border-bottom: 2px solid transparent; background: transparent; color: hsl(var(--muted-foreground)); font-size: .6875rem; white-space: nowrap; }
-.fundamental-detail [role="tab"][aria-selected="true"], .company-focus-research [role="tab"][aria-selected="true"] { border-bottom-color: hsl(var(--primary)); color: hsl(var(--primary)); font-weight: 600; box-shadow: none; }
+.fundamental-detail [role="tablist"], .company-focus-research [role="tablist"] { display: flex; overflow-x: auto; gap: .375rem; padding-block: .25rem; scrollbar-width: none; }
+.fundamental-detail [role="tab"], .company-focus-research [role="tab"] { flex-shrink: 0; min-height: 34px; padding: .375rem .75rem; border-radius: .5rem; border: 1px solid hsl(var(--border) / .65); background: hsl(var(--card)); color: hsl(var(--muted-foreground)); font-size: .75rem; font-weight: 600; white-space: nowrap; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.fundamental-detail [role="tab"][aria-selected="true"], .company-focus-research [role="tab"][aria-selected="true"] { border-color: hsl(var(--primary) / .45); background: hsl(var(--primary) / .14); color: hsl(var(--primary)); font-weight: 600; box-shadow: none; }
 .fundamental-detail table { font-variant-numeric: tabular-nums; }
-.fundamental-detail th, .fundamental-detail td { padding-block: .75rem; }
 .fundamental-detail dd { font-variant-numeric: tabular-nums; }
 .fundamental-detail button:focus-visible, .company-focus-research button:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 3px; }
 @media (min-width: 768px) { .research-detail-body { padding-inline: 2rem; } .research-detail-header { padding-left: max(2rem, calc((100vw - 976px) / 2)); } }
 
-/* Research tables retain legible column widths on phones. */
-.engine-workspace table, .institutional-workbench table { min-width: 720px; table-layout: auto; }
-.engine-workspace th, .engine-workspace td, .institutional-workbench th, .institutional-workbench td { padding: 12px; min-width: 100px; word-break: normal; overflow-wrap: normal; vertical-align: top; }
-.engine-workspace th, .institutional-workbench th { white-space: nowrap; }
+/* Research & Engine tables retain generous column widths and scroll cleanly horizontally on phones. */
+.engine-workbench table:not(.financial-values),
+.research-detail-body table:not(.financial-values),
+.engine-workspace table,
+.institutional-workbench table { min-width: max-content; width: 100%; table-layout: auto; border-collapse: collapse; }
+.engine-workbench table:not(.financial-values) th,
+.engine-workbench table:not(.financial-values) td,
+.research-detail-body table:not(.financial-values) th,
+.research-detail-body table:not(.financial-values) td,
+.engine-workspace th,
+.engine-workspace td,
+.institutional-workbench th,
+.institutional-workbench td { padding: .6rem .75rem; min-width: 88px; word-break: normal; overflow-wrap: normal; vertical-align: top; }
+.engine-workbench table:not(.financial-values) th,
+.research-detail-body table:not(.financial-values) th,
+.engine-workspace th,
+.institutional-workbench th { white-space: nowrap; }
 
 .keyboard-aware-panel { top:var(--composer-top); bottom:auto!important; max-height:var(--composer-height); transform:translateY(-50%); overflow-y:auto; scroll-padding-block:24px; }
 .engine-workspace { min-width:0; }
