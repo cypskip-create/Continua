@@ -13,23 +13,44 @@ def _validate_period(period, *, lo=1, hi=500):
     return period
 
 
+_isfinite = math.isfinite
+_sqrt = math.sqrt
+_NUM_TYPES = (int, float)
+
+
+def _is_num(x):
+    return type(x) in _NUM_TYPES and _isfinite(x)
+
+
 def _extract_ohlcv(candles):
     if not isinstance(candles, list) or len(candles) > 50000:
         raise ValueError("invalid_candle_count")
-    o, h, l, c, v = [], [], [], [], []
-    for bar in candles:
+    isfinite = _isfinite
+    num_types = _NUM_TYPES
+    n = len(candles)
+    o = [0.0] * n
+    h = [0.0] * n
+    l = [0.0] * n
+    c = [0.0] * n
+    v = [0.0] * n
+    for i, bar in enumerate(candles):
         close = bar.get("close")
-        if not finite(close):
+        if type(close) not in num_types or not isfinite(close):
             raise ValueError("invalid_candle_close")
-        op = bar.get("open") if finite(bar.get("open")) else close
-        hi = bar.get("high") if finite(bar.get("high")) else max(op, close)
-        lo = bar.get("low") if finite(bar.get("low")) else min(op, close)
-        vol = bar.get("volume") if finite(bar.get("volume")) and bar.get("volume") >= 0 else 0.0
-        o.append(float(op))
-        h.append(float(hi))
-        l.append(float(lo))
-        c.append(float(close))
-        v.append(float(vol))
+        cf = float(close)
+        raw_o = bar.get("open")
+        op = float(raw_o) if type(raw_o) in num_types and isfinite(raw_o) else cf
+        raw_h = bar.get("high")
+        hi = float(raw_h) if type(raw_h) in num_types and isfinite(raw_h) else (op if op > cf else cf)
+        raw_l = bar.get("low")
+        lo = float(raw_l) if type(raw_l) in num_types and isfinite(raw_l) else (op if op < cf else cf)
+        raw_v = bar.get("volume")
+        vol = float(raw_v) if type(raw_v) in num_types and isfinite(raw_v) and raw_v >= 0 else 0.0
+        o[i] = op
+        h[i] = hi
+        l[i] = lo
+        c[i] = cf
+        v[i] = vol
     return o, h, l, c, v
 
 
@@ -37,11 +58,29 @@ def _sma_series(values, period):
     _validate_period(period)
     n = len(values)
     out = [None] * n
-    for i in range(period - 1, n):
-        window = values[i - period + 1 : i + 1]
-        if any(x is None or not finite(x) for x in window):
+    if n < period:
+        return out
+    isfinite = _isfinite
+    num_types = _NUM_TYPES
+    running = 0.0
+    valid = 0
+    inv_p = 1.0 / period
+    for i, x in enumerate(values):
+        if x is not None and type(x) in num_types and isfinite(x):
+            running += x
+            valid += 1
+        else:
+            running = 0.0
+            valid = 0
             continue
-        out[i] = round4(sum(window) / period)
+        if valid > period:
+            running -= values[i - period]
+            valid = period
+        if valid == period:
+            # Periodic resync eliminates floating drift on very long series
+            if (i & 63) == 0:
+                running = sum(values[i - period + 1 : i + 1])
+            out[i] = round(running * inv_p, 4)
     return out
 
 
@@ -49,29 +88,36 @@ def _ema_series(values, period):
     _validate_period(period)
     n = len(values)
     out = [None] * n
+    if n < period:
+        return out
+    isfinite = _isfinite
+    num_types = _NUM_TYPES
     k = 2.0 / (period + 1)
-    # Find first contiguous non-None run of length `period`
-    run = []
-    start_idx = None
+    one_minus_k = 1.0 - k
+    run_sum = 0.0
+    run_len = 0
+    start_idx = -1
     for i, val in enumerate(values):
-        if val is not None and finite(val):
-            run.append(val)
-            if len(run) == period:
+        if val is not None and type(val) in num_types and isfinite(val):
+            run_sum += val
+            run_len += 1
+            if run_len == period:
                 start_idx = i
                 break
         else:
-            run = []
-    if start_idx is None:
+            run_sum = 0.0
+            run_len = 0
+    if start_idx < 0:
         return out
-    prev = sum(run) / period
-    out[start_idx] = round4(prev)
+    prev = run_sum / period
+    out[start_idx] = round(prev, 4)
     for i in range(start_idx + 1, n):
         val = values[i]
-        if val is None or not finite(val):
+        if val is None or type(val) not in num_types or not isfinite(val):
             out[i] = None
             continue
-        prev = val * k + prev * (1.0 - k)
-        out[i] = round4(prev)
+        prev = val * k + prev * one_minus_k
+        out[i] = round(prev, 4)
     return out
 
 
@@ -80,26 +126,35 @@ def _rma_series(values, period):
     _validate_period(period)
     n = len(values)
     out = [None] * n
-    run = []
-    start_idx = None
+    if n < period:
+        return out
+    isfinite = _isfinite
+    num_types = _NUM_TYPES
+    run_sum = 0.0
+    run_len = 0
+    start_idx = -1
     for i, val in enumerate(values):
-        if val is not None and finite(val):
-            run.append(val)
-            if len(run) == period:
+        if val is not None and type(val) in num_types and isfinite(val):
+            run_sum += val
+            run_len += 1
+            if run_len == period:
                 start_idx = i
                 break
         else:
-            run = []
-    if start_idx is None:
+            run_sum = 0.0
+            run_len = 0
+    if start_idx < 0:
         return out
-    prev = sum(run) / period
-    out[start_idx] = round4(prev)
+    prev = run_sum / period
+    out[start_idx] = round(prev, 4)
+    p_minus_1 = period - 1
+    inv_p = 1.0 / period
     for i in range(start_idx + 1, n):
         val = values[i]
-        if val is None or not finite(val):
+        if val is None or type(val) not in num_types or not isfinite(val):
             continue
-        prev = (prev * (period - 1) + val) / period
-        out[i] = round4(prev)
+        prev = (prev * p_minus_1 + val) * inv_p
+        out[i] = round(prev, 4)
     return out
 
 
@@ -107,30 +162,86 @@ def _wma_series(values, period):
     _validate_period(period)
     n = len(values)
     out = [None] * n
-    denom = period * (period + 1) / 2.0
-    for i in range(period - 1, n):
-        window = values[i - period + 1 : i + 1]
-        if any(x is None or not finite(x) for x in window):
-            continue
-        weighted = sum(val * (idx + 1) for idx, val in enumerate(window))
-        out[i] = round4(weighted / denom)
+    if n < period:
+        return out
+    isfinite = _isfinite
+    num_types = _NUM_TYPES
+    inv_denom = 2.0 / (period * (period + 1))
+    win_sum = 0.0
+    weighted = 0.0
+    valid = 0
+    for i, x in enumerate(values):
+        if x is not None and type(x) in num_types and isfinite(x):
+            if valid < period:
+                valid += 1
+                win_sum += x
+                weighted += valid * x
+            else:
+                old = values[i - period]
+                weighted = weighted - win_sum + period * x
+                win_sum = win_sum - old + x
+                if (i & 63) == 0:
+                    w = values[i - period + 1 : i + 1]
+                    win_sum = sum(w)
+                    weighted = sum(val * (idx + 1) for idx, val in enumerate(w))
+            if valid == period:
+                out[i] = round(weighted * inv_denom, 4)
+        else:
+            win_sum = 0.0
+            weighted = 0.0
+            valid = 0
     return out
 
 
 def _std_series(values, period, *, ddof=0):
     _validate_period(period)
+    denom = period - ddof
     n = len(values)
     out = [None] * n
-    for i in range(period - 1, n):
-        window = values[i - period + 1 : i + 1]
-        if any(x is None or not finite(x) for x in window):
-            continue
-        mean = sum(window) / period
-        denom = period - ddof
-        if denom <= 0:
-            continue
-        var = sum((x - mean) ** 2 for x in window) / denom
-        out[i] = round4(math.sqrt(max(0.0, var)))
+    if denom <= 0 or n < period:
+        return out
+    isfinite = _isfinite
+    num_types = _NUM_TYPES
+    sqrt = _sqrt
+    inv_p = 1.0 / period
+    inv_d = 1.0 / denom
+    # Shift by anchor value to avoid catastrophic cancellation in running sum of squares
+    s1 = 0.0
+    s2 = 0.0
+    anchor = 0.0
+    valid = 0
+    for i, x in enumerate(values):
+        if x is not None and type(x) in num_types and isfinite(x):
+            if valid == 0:
+                anchor = x
+                s1 = 0.0
+                s2 = 0.0
+                valid = 1
+            elif valid < period:
+                d = x - anchor
+                s1 += d
+                s2 += d * d
+                valid += 1
+            else:
+                d_new = x - anchor
+                d_old = values[i - period] - anchor
+                s1 += d_new - d_old
+                s2 += d_new * d_new - d_old * d_old
+                if (i & 63) == 0:
+                    anchor = x
+                    s1 = 0.0
+                    s2 = 0.0
+                    for j in range(i - period + 1, i + 1):
+                        dj = values[j] - anchor
+                        s1 += dj
+                        s2 += dj * dj
+            if valid == period:
+                var = (s2 - s1 * s1 * inv_p) * inv_d
+                out[i] = round(sqrt(var if var > 0.0 else 0.0), 4)
+        else:
+            s1 = 0.0
+            s2 = 0.0
+            valid = 0
     return out
 
 
@@ -196,28 +307,33 @@ def bbi(candles, periods=(3, 6, 12, 24)):
     return out
 
 
+def _boll_c(c, period=20, width=2.0):
+    mid = _sma_series(c, period)
+    sd = _std_series(c, period, ddof=0)
+    n = len(c)
+    upper = [None] * n
+    lower = [None] * n
+    bbw = [None] * n
+    pct_b = [None] * n
+    for i in range(n):
+        m = mid[i]
+        s = sd[i]
+        if m is not None and s is not None:
+            u = m + width * s
+            lo = m - width * s
+            upper[i] = round(u, 4)
+            lower[i] = round(lo, 4)
+            bbw[i] = round((u - lo) / m * 100.0, 4) if m != 0 else None
+            pct_b[i] = round((c[i] - lo) / (u - lo), 4) if u != lo else 0.5
+    return {"upper": upper, "middle": mid, "lower": lower, "bandwidth": bbw, "percentB": pct_b}
+
+
 def boll(candles, period=20, width=2.0):
     _validate_period(period)
     if not finite(width) or width <= 0 or width > 10:
         raise ValueError("invalid_boll_width")
     _, _, _, c, _ = _extract_ohlcv(candles)
-    mid = _sma_series(c, period)
-    sd = _std_series(c, period, ddof=0)
-    upper, lower, bbw, pct_b = [], [], [], []
-    for price, m, s in zip(c, mid, sd):
-        if m is None or s is None:
-            upper.append(None)
-            lower.append(None)
-            bbw.append(None)
-            pct_b.append(None)
-        else:
-            u = m + width * s
-            lo = m - width * s
-            upper.append(round4(u))
-            lower.append(round4(lo))
-            bbw.append(round4((u - lo) / m * 100) if m != 0 else None)
-            pct_b.append(round4((price - lo) / (u - lo)) if u != lo else 0.5)
-    return {"upper": upper, "middle": mid, "lower": lower, "bandwidth": bbw, "percentB": pct_b}
+    return _boll_c(c, period, width)
 
 
 def keltner_channel(candles, period=20, mult=2.0):
@@ -343,9 +459,7 @@ def vwap(candles):
     return out
 
 
-def td_sequential_nine(candles):
-    """Moomoo NINE indicator (TD Sequential 9-count up/down setup)."""
-    _, _, _, c, _ = _extract_ohlcv(candles)
+def _td_nine_c(c):
     n = len(c)
     up = [0] * n
     down = [0] * n
@@ -359,27 +473,40 @@ def td_sequential_nine(candles):
     return {"upCount": up, "downCount": down}
 
 
+def td_sequential_nine(candles):
+    """Moomoo NINE indicator (TD Sequential 9-count up/down setup)."""
+    _, _, _, c, _ = _extract_ohlcv(candles)
+    return _td_nine_c(c)
+
+
 # ── Momentum & Oscillators ───────────────────────────────────────────────────
+
+def _kdj_hlc(h, l, c, n_period=9, m1=3, m2=3):
+    n = len(c)
+    k_vals, d_vals, j_vals = [None] * n, [None] * n, [None] * n
+    k_prev, d_prev = 50.0, 50.0
+    m1_minus = m1 - 1
+    m2_minus = m2 - 1
+    inv_m1 = 1.0 / m1
+    inv_m2 = 1.0 / m2
+    for i in range(n_period - 1, n):
+        hh = max(h[i - n_period + 1 : i + 1])
+        ll = min(l[i - n_period + 1 : i + 1])
+        rsv = 50.0 if hh == ll else (c[i] - ll) / (hh - ll) * 100.0
+        k_prev = (k_prev * m1_minus + rsv) * inv_m1
+        d_prev = (d_prev * m2_minus + k_prev) * inv_m2
+        k_vals[i] = round(k_prev, 4)
+        d_vals[i] = round(d_prev, 4)
+        j_vals[i] = round(3.0 * k_prev - 2.0 * d_prev, 4)
+    return {"k": k_vals, "d": d_vals, "j": j_vals}
+
 
 def kdj(candles, n_period=9, m1=3, m2=3):
     _validate_period(n_period)
     _validate_period(m1)
     _validate_period(m2)
     _, h, l, c, _ = _extract_ohlcv(candles)
-    n = len(c)
-    k_vals, d_vals, j_vals = [None] * n, [None] * n, [None] * n
-    k_prev, d_prev = 50.0, 50.0
-    for i in range(n_period - 1, n):
-        hh = max(h[i - n_period + 1 : i + 1])
-        ll = min(l[i - n_period + 1 : i + 1])
-        rsv = 50.0 if hh == ll else (c[i] - ll) / (hh - ll) * 100.0
-        k_prev = (k_prev * (m1 - 1) + rsv) / m1
-        d_prev = (d_prev * (m2 - 1) + k_prev) / m2
-        j_val = 3.0 * k_prev - 2.0 * d_prev
-        k_vals[i] = round4(k_prev)
-        d_vals[i] = round4(d_prev)
-        j_vals[i] = round4(j_val)
-    return {"k": k_vals, "d": d_vals, "j": j_vals}
+    return _kdj_hlc(h, l, c, n_period, m1, m2)
 
 
 def stoch_rsi(candles, rsi_period=14, stoch_period=14, k_smooth=3, d_smooth=3):
@@ -391,36 +518,53 @@ def stoch_rsi(candles, rsi_period=14, stoch_period=14, k_smooth=3, d_smooth=3):
         if any(x is None for x in window):
             continue
         hi, lo = max(window), min(window)
-        raw_k[i] = round4(50.0 if hi == lo else (r[i] - lo) / (hi - lo) * 100.0)
+        raw_k[i] = round(50.0 if hi == lo else (r[i] - lo) / (hi - lo) * 100.0, 4)
     k_line = _sma_series(raw_k, k_smooth)
     d_line = _sma_series(k_line, d_smooth)
     return {"k": k_line, "d": d_line}
 
 
+def _cci_hlc(h, l, c, period=14):
+    n = len(c)
+    tp = [(h[i] + l[i] + c[i]) / 3.0 for i in range(n)]
+    out = [None] * n
+    if n < period:
+        return out
+    inv_p = 1.0 / period
+    running = sum(tp[:period])
+    for i in range(period - 1, n):
+        if i >= period:
+            running += tp[i] - tp[i - period]
+        mean = running * inv_p
+        mad_sum = 0.0
+        for j in range(i - period + 1, i + 1):
+            d = tp[j] - mean
+            mad_sum += d if d >= 0.0 else -d
+        mad = mad_sum * inv_p
+        out[i] = 0.0 if mad == 0 else round((tp[i] - mean) / (0.015 * mad), 4)
+    return out
+
+
 def cci(candles, period=14):
     _validate_period(period)
     _, h, l, c, _ = _extract_ohlcv(candles)
-    tp = [(hi + lo + cl) / 3.0 for hi, lo, cl in zip(h, l, c)]
-    n = len(tp)
+    return _cci_hlc(h, l, c, period)
+
+
+def _williams_r_hlc(h, l, c, period=14):
+    n = len(c)
     out = [None] * n
     for i in range(period - 1, n):
-        win = tp[i - period + 1 : i + 1]
-        mean = sum(win) / period
-        mad = sum(abs(x - mean) for x in win) / period
-        out[i] = round4(0.0 if mad == 0 else (tp[i] - mean) / (0.015 * mad))
+        hh = max(h[i - period + 1 : i + 1])
+        ll = min(l[i - period + 1 : i + 1])
+        out[i] = -50.0 if hh == ll else round(-100.0 * (hh - c[i]) / (hh - ll), 4)
     return out
 
 
 def williams_r(candles, period=14):
     _validate_period(period)
     _, h, l, c, _ = _extract_ohlcv(candles)
-    n = len(c)
-    out = [None] * n
-    for i in range(period - 1, n):
-        hh = max(h[i - period + 1 : i + 1])
-        ll = min(l[i - period + 1 : i + 1])
-        out[i] = round4(-50.0 if hh == ll else -100.0 * (hh - c[i]) / (hh - ll))
-    return out
+    return _williams_r_hlc(h, l, c, period)
 
 
 def atr(candles, period=14):
@@ -430,17 +574,14 @@ def atr(candles, period=14):
     tr = [None] * n
     for i in range(n):
         if i == 0:
-            tr[i] = round4(h[i] - l[i])
+            tr[i] = round(h[i] - l[i], 4)
         else:
-            tr[i] = round4(max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])))
+            tr[i] = round(max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])), 4)
     atr_line = _rma_series(tr, period)
     return {"tr": tr, "atr": atr_line}
 
 
-def dmi(candles, period=14, adx_period=14):
-    _validate_period(period)
-    _validate_period(adx_period)
-    _, h, l, c, _ = _extract_ohlcv(candles)
+def _dmi_hlc(h, l, c, period=14, adx_period=14):
     n = len(c)
     tr = [None] * n
     plus_dm = [None] * n
@@ -456,15 +597,16 @@ def dmi(candles, period=14, adx_period=14):
     sm_minus = _rma_series(minus_dm, period)
     pdi, mdi, dx = [None] * n, [None] * n, [None] * n
     for i in range(n):
-        if sm_tr[i] is not None and sm_tr[i] > 0:
-            p = 100.0 * sm_plus[i] / sm_tr[i]
-            m = 100.0 * sm_minus[i] / sm_tr[i]
-            pdi[i] = round4(p)
-            mdi[i] = round4(m)
-            dx[i] = round4(100.0 * abs(p - m) / (p + m)) if (p + m) > 0 else 0.0
+        st = sm_tr[i]
+        if st is not None and st > 0:
+            p = 100.0 * sm_plus[i] / st
+            m = 100.0 * sm_minus[i] / st
+            pdi[i] = round(p, 4)
+            mdi[i] = round(m, 4)
+            dx[i] = round(100.0 * abs(p - m) / (p + m), 4) if (p + m) > 0 else 0.0
     adx = _rma_series(dx, adx_period)
     adxr = [
-        round4((adx[i] + adx[i - adx_period]) / 2.0)
+        round((adx[i] + adx[i - adx_period]) * 0.5, 4)
         if i >= adx_period and adx[i] is not None and adx[i - adx_period] is not None
         else None
         for i in range(n)
@@ -472,13 +614,24 @@ def dmi(candles, period=14, adx_period=14):
     return {"pdi": pdi, "mdi": mdi, "adx": adx, "adxr": adxr}
 
 
+def dmi(candles, period=14, adx_period=14):
+    _validate_period(period)
+    _validate_period(adx_period)
+    _, h, l, c, _ = _extract_ohlcv(candles)
+    return _dmi_hlc(h, l, c, period, adx_period)
+
+
+def _roc_c(c, period=12):
+    return [
+        round((c[i] - c[i - period]) / c[i - period] * 100.0, 4) if i >= period and c[i - period] != 0 else None
+        for i in range(len(c))
+    ]
+
+
 def roc(candles, period=12):
     _validate_period(period)
     _, _, _, c, _ = _extract_ohlcv(candles)
-    return [
-        round4((c[i] - c[i - period]) / c[i - period] * 100.0) if i >= period and c[i - period] != 0 else None
-        for i in range(len(c))
-    ]
+    return _roc_c(c, period)
 
 
 def mtm(candles, period=12, ma_period=6):
@@ -618,27 +771,39 @@ def obv(candles):
     return [round4(x) for x in out]
 
 
+def _mfi_hlcv(h, l, c, v, period=14):
+    n = len(c)
+    out = [None] * n
+    if n <= period:
+        return out
+    tp = [(h[i] + l[i] + c[i]) / 3.0 for i in range(n)]
+    pos_arr = [0.0] * n
+    neg_arr = [0.0] * n
+    for i in range(1, n):
+        rmf = tp[i] * v[i]
+        if tp[i] > tp[i - 1]:
+            pos_arr[i] = rmf
+        elif tp[i] < tp[i - 1]:
+            neg_arr[i] = rmf
+    pos = sum(pos_arr[1 : period + 1])
+    neg = sum(neg_arr[1 : period + 1])
+    for i in range(period, n):
+        if i > period:
+            pos += pos_arr[i] - pos_arr[i - period]
+            neg += neg_arr[i] - neg_arr[i - period]
+        if pos + neg == 0.0:
+            out[i] = 50.0
+        elif neg <= 0.0:
+            out[i] = 100.0
+        else:
+            out[i] = round(100.0 - 100.0 / (1.0 + pos / neg), 4)
+    return out
+
+
 def mfi(candles, period=14):
     _validate_period(period)
     _, h, l, c, v = _extract_ohlcv(candles)
-    tp = [(hi + lo + cl) / 3.0 for hi, lo, cl in zip(h, l, c)]
-    n = len(c)
-    out = [None] * n
-    for i in range(period, n):
-        pos, neg = 0.0, 0.0
-        for j in range(i - period + 1, i + 1):
-            rmf = tp[j] * v[j]
-            if tp[j] > tp[j - 1]:
-                pos += rmf
-            elif tp[j] < tp[j - 1]:
-                neg += rmf
-        if pos + neg == 0:
-            out[i] = 50.0
-        elif neg == 0:
-            out[i] = 100.0
-        else:
-            out[i] = round4(100.0 - 100.0 / (1.0 + pos / neg))
-    return out
+    return _mfi_hlcv(h, l, c, v, period)
 
 
 def vr(candles, period=26):

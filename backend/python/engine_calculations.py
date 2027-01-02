@@ -102,6 +102,27 @@ def value_rating(valuation, now):
                 methodology='Median of positive model fair values at matching prices. Supports single-model and multi-model scoring; close agreement uses 10/30% upside bands, single-model uses 20/45%, and mixed uses 20/50%.')
 
 
+_ENGINE_PATH_READY = False
+
+
+def _ensure_engine_path():
+    global _ENGINE_PATH_READY
+    if _ENGINE_PATH_READY:
+        return
+    import pathlib
+    here = pathlib.Path(__file__).resolve()
+    for candidate in (here.parent / "financial_engine", here.parents[2] / "financial-engine"):
+        if candidate.is_dir():
+            if str(candidate) not in sys.path:
+                sys.path.insert(0, str(candidate))
+            break
+    _ENGINE_PATH_READY = True
+
+
+def _reject_nonfinite(_value):
+    raise ValueError("nonfinite")
+
+
 def calculate(operation, a):
     if operation == 'investment_research':
         from investment_intelligence import run_investment
@@ -183,13 +204,7 @@ def calculate(operation, a):
                      "chip_distribution", "capital_flow", "dupont_analysis", "operational_efficiency",
                      "valuation_bands", "moat_health", "f10_bundle", "market_signal_scanner",
                      "visual_strategy", "analyse_market"):
-        import pathlib
-        here = pathlib.Path(__file__).resolve()
-        for candidate in (here.parent / "financial_engine", here.parents[2] / "financial-engine"):
-            if candidate.is_dir():
-                if str(candidate) not in sys.path:
-                    sys.path.insert(0, str(candidate))
-                break
+        _ensure_engine_path()
         if operation == "moomoo_indicator":
             from continua_engine.moomoo_indicators import compute_indicator
             return compute_indicator(*a)
@@ -238,14 +253,48 @@ def calculate(operation, a):
     raise ValueError("unsupported_operation")
 
 
+def _run_daemon():
+    _ensure_engine_path()
+    stdin_buf = sys.stdin.buffer
+    stdout_buf = sys.stdout.buffer
+    while True:
+        raw_line = stdin_buf.readline(2097154)
+        if not raw_line:
+            break
+        if len(raw_line) > 2097153:
+            # Drain remainder of oversized line and report error
+            while not raw_line.endswith(b"\n"):
+                chunk = stdin_buf.readline(65536)
+                if not chunk:
+                    break
+                raw_line = chunk
+            stdout_buf.write(b'{"id":null,"ok":false,"error":"ValueError: input_limit"}\n')
+            stdout_buf.flush()
+            continue
+        req_id = None
+        try:
+            request = json.loads(raw_line, parse_constant=_reject_nonfinite)
+            req_id = request.get("id")
+            result = calculate(request["operation"], request["args"])
+            out = json.dumps({"id": req_id, "ok": True, "result": result}, allow_nan=False, separators=(",", ":")).encode("utf-8") + b"\n"
+        except Exception as exc:
+            msg = f"{type(exc).__name__}: {str(exc)[:240]}"
+            out = json.dumps({"id": req_id, "ok": False, "error": msg}, separators=(",", ":")).encode("utf-8") + b"\n"
+        stdout_buf.write(out)
+        stdout_buf.flush()
+
+
 if __name__ == "__main__":
-    try:
-        payload = sys.stdin.buffer.read(2097153)
-        if len(payload) > 2097152:
-            raise ValueError("input_limit")
-        request = json.loads(payload, parse_constant=lambda value: (_ for _ in ()).throw(ValueError("nonfinite")))
-        print(json.dumps(calculate(request["operation"], request["args"]), allow_nan=False))
-    except Exception as exc:
-        msg = f"{type(exc).__name__}: {str(exc)[:240]}"
-        print(msg, file=sys.stderr)
-        sys.exit(1)
+    if "--daemon" in sys.argv[1:]:
+        _run_daemon()
+    else:
+        try:
+            payload = sys.stdin.buffer.read(2097153)
+            if len(payload) > 2097152:
+                raise ValueError("input_limit")
+            request = json.loads(payload, parse_constant=_reject_nonfinite)
+            print(json.dumps(calculate(request["operation"], request["args"]), allow_nan=False))
+        except Exception as exc:
+            msg = f"{type(exc).__name__}: {str(exc)[:240]}"
+            print(msg, file=sys.stderr)
+            sys.exit(1)

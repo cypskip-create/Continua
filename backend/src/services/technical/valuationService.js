@@ -24,18 +24,26 @@ const CAVEAT = "Illustrative starting points, not price targets or investment ad
     "model relies on simplifying assumptions (see each model's methodology) and " +
     "on the most recent annual financials on file, which may lag the current fiscal year.";
 export const valuationService = {
-    async compute(exchange, symbol) {
+    async compute(exchange, symbol, prefetched = null) {
         const securityId = `${exchange}:${symbol}`;
-        const profile = await securitiesRepository.getCompanyProfile(exchange, symbol);
+        const profile = prefetched && "profile" in prefetched
+            ? prefetched.profile
+            : await securitiesRepository.getCompanyProfile(exchange, symbol);
         if (!profile)
             return null;
-        const quote = await pricesRepository.getQuote(securityId);
+        const quote = prefetched && "quote" in prefetched
+            ? prefetched.quote
+            : await pricesRepository.getQuote(securityId);
         if (!quote)
             return null;
         const currentPrice = quote.lastPrice;
         const [history, dividends] = await Promise.all([
-            financialsRepository.getHistoricalPeriods(securityId, "annual", 10),
-            corporateActionsRepository.getDividendsBySecurity(securityId),
+            prefetched && "history" in prefetched
+                ? prefetched.history
+                : financialsRepository.getHistoricalPeriods(securityId, "annual", 10),
+            prefetched && "dividends" in prefetched
+                ? prefetched.dividends
+                : corporateActionsRepository.getDividendsBySecurity(securityId),
         ]);
         const quoteDay = quote.timestamp.slice(0, 10);
         const eligibleFinancials = (history || [])

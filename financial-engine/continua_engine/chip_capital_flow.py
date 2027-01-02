@@ -45,31 +45,50 @@ def chip_distribution(candles, options=None, *, buckets=50, decay_rate=0.05):
     width = (overall_hi - overall_lo) / buckets
     dist = [0.0] * buckets
 
-    # Exponentially decay older holdings as newer daily volume trades hands
-    for i in range(n):
-        vol = v[i]
-        if vol <= 0:
+    inv_width = 1.0 / width
+    retain = 1.0 - decay_rate
+    # Closed-form exponential decay: bar k's exact surviving weight after all later
+    # active bars is vol * (1 - decay_rate) ** remaining_active_bars (zero bucket copies).
+    active_indices = [i for i in range(n) if v[i] > 0]
+    m_active = len(active_indices)
+    for pos, i in enumerate(active_indices):
+        remaining = m_active - 1 - pos
+        eff_vol = v[i] * (retain ** remaining)
+        if eff_vol < 1e-18:
             continue
-        retain = 1.0 - decay_rate
-        dist = [x * retain for x in dist]
         lo_i, hi_i, cl_i = l[i], h[i], c[i]
         span = hi_i - lo_i
         if span <= 0:
-            idx = min(buckets - 1, max(0, int((cl_i - overall_lo) / width)))
-            dist[idx] += vol
+            idx = int((cl_i - overall_lo) * inv_width)
+            if idx < 0:
+                idx = 0
+            elif idx >= buckets:
+                idx = buckets - 1
+            dist[idx] += eff_vol
         else:
-            b0 = max(0, int((lo_i - overall_lo) / width))
-            b1 = min(buckets - 1, int((hi_i - overall_lo) / width))
-            # Triangular weighting centered on close/typical price (more realistic than flat)
+            b0 = int((lo_i - overall_lo) * inv_width)
+            if b0 < 0:
+                b0 = 0
+            b1 = int((hi_i - overall_lo) * inv_width)
+            if b1 >= buckets:
+                b1 = buckets - 1
             tp = (hi_i + lo_i + cl_i) / 3.0
-            weights = []
-            for b in range(b0, b1 + 1):
-                mid = overall_lo + (b + 0.5) * width
-                w = max(0.05, 1.0 - abs(mid - tp) / max(span, width))
-                weights.append((b, w))
-            wsum = sum(w for _, w in weights) or 1.0
-            for b, w in weights:
-                dist[b] += vol * (w / wsum)
+            inv_denom = 1.0 / (span if span > width else width)
+            if b0 == b1:
+                dist[b0] += eff_vol
+            else:
+                weights = [0.0] * (b1 - b0 + 1)
+                wsum = 0.0
+                for off, b in enumerate(range(b0, b1 + 1)):
+                    mid = overall_lo + (b + 0.5) * width
+                    w = 1.0 - abs(mid - tp) * inv_denom
+                    if w < 0.05:
+                        w = 0.05
+                    weights[off] = w
+                    wsum += w
+                scale = eff_vol / (wsum or 1.0)
+                for off, b in enumerate(range(b0, b1 + 1)):
+                    dist[b] += weights[off] * scale
 
     total_mass = sum(dist)
     if total_mass <= 0:

@@ -117,16 +117,27 @@ export default function TrackInvestments() {
   const [selectedSlice, setSelectedSlice] = useState<string | null>(null);
   const [privacyPanelOpen, setPrivacyPanelOpen] = useState(false);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const initialUrlTab = searchParams.get("tab") as PortfolioTab | null;
+  const validInitialUrlTab =
+    initialUrlTab && PORTFOLIO_TABS.some((t) => t.id === initialUrlTab)
+      ? initialUrlTab
+      : "holdings";
   const [activeTab, setActiveTab] = usePageState<PortfolioTab>(
     "portfolio:tab",
-    "holdings",
+    validInitialUrlTab,
   );
+  const urlTabParam = searchParams.get("tab") as PortfolioTab | null;
   useEffect(() => {
-    const tabParam = searchParams.get("tab") as PortfolioTab | null;
-    if (tabParam && PORTFOLIO_TABS.some((t) => t.id === tabParam)) {
-      setActiveTab(tabParam);
+    if (urlTabParam && PORTFOLIO_TABS.some((t) => t.id === urlTabParam)) {
+      setActiveTab(urlTabParam);
+      const raf = requestAnimationFrame(() =>
+        document
+          .getElementById("portfolio-workspace")
+          ?.scrollIntoView({ block: "start", behavior: "auto" }),
+      );
+      return () => cancelAnimationFrame(raf);
     }
-  }, [searchParams, setActiveTab]);
+  }, [urlTabParam, setActiveTab]);
   const isPremiumPlus = profile?.subscription_plan === "premium_plus";
   const engine = usePortfolioEngine(isPremium, activeTab === "analysis", isPremiumPlus,activeTab);
   const {
@@ -143,9 +154,6 @@ export default function TrackInvestments() {
   // with what the individual holding rows show. A position with no live quote yet is
   // excluded from `holdings` (and every derived chart/widget below) rather than priced
   // from a fabricated fallback — see `pricingCount` for a "pricing N more…" note.
-  const getLivePrice = (symbol: string): number | undefined =>
-    liveQuotes[symbol.toUpperCase()]?.price;
-
   const pricingCount = portfolio.length - stats.pricedCount;
 
   const holdings = useMemo(() => {
@@ -239,6 +247,67 @@ export default function TrackInvestments() {
   }, [holdings, stats.totalValue]);
 
   const activeAlloc = allocationMode === "asset" ? assetAlloc : sectorAlloc;
+
+  const portfolioSymbols = useMemo(() => portfolio.map((h) => h.symbol), [portfolio]);
+  const insightsPrices = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const h of portfolio) {
+      const p = liveQuotes[h.symbol.toUpperCase()]?.price;
+      if (p != null) out[h.symbol] = p;
+    }
+    return out;
+  }, [portfolio, liveQuotes]);
+
+  const holdingViews = useMemo(() => ({
+    chartSeed: holdings.map((h) => h.symbol).join(","),
+    chart: holdings.map((h) => ({ symbol: h.symbol, shares: h.shares, avg_cost: h.avg_cost })),
+    risksRewards: holdings.map((h) => ({ symbol: h.symbol, name: h.name })),
+    scorecard: holdings.map((h) => ({ symbol: h.symbol, name: h.name, weight: h.weight })),
+    keyMetrics: holdings.map((h) => ({
+      symbol: h.symbol,
+      name: h.name,
+      value: h.value,
+      weight: h.weight,
+      price: h.price,
+      avgCost: h.avg_cost,
+      shares: h.shares,
+    })),
+    diversification: holdings.map((h) => ({ symbol: h.symbol, name: h.name, sector: h.sector, value: h.value })),
+    dilution: holdings.map((h) => ({ symbol: h.symbol, weight: h.weight })),
+    dividendBasic: holdings.map((h) => ({ symbol: h.symbol, name: h.name, shares: h.shares })),
+    dividendQuality: holdings.map((h) => ({
+      id: h.id,
+      symbol: h.symbol,
+      name: h.name,
+      shares: h.shares,
+      price: h.price,
+      avgCost: h.avg_cost,
+    })),
+    dividendCalendar: holdings.map((h) => ({ symbol: h.symbol, shares: h.shares })),
+    valuations: holdings.map((h) => ({
+      id: h.id,
+      symbol: h.symbol,
+      name: h.name,
+      shares: h.shares,
+      price: h.price,
+      value: h.value,
+    })),
+    returnsContributors: holdings.map((h) => ({
+      symbol: h.symbol,
+      name: h.name,
+      amount: h.gain,
+      gainPct: h.gainPct,
+    })),
+    share: holdings.map((h) => ({
+      symbol: h.symbol,
+      name: h.name || h.symbol,
+      shares: h.shares,
+      currentPrice: h.price,
+      avgCost: h.avg_cost,
+      dayChangePct: h.dayChangePct,
+      gainPct: h.gainPct,
+    })),
+  }), [holdings]);
 
   // ── VALUATIONS ──
   // Real, per-symbol model-based fair values (see usePortfolioValuations),
@@ -546,12 +615,8 @@ export default function TrackInvestments() {
               dayStartValue={stats.totalValue - stats.todayGain}
               mode={chartMode}
               hideValue={!showBalance}
-              seed={holdings.map((h) => h.symbol).join(",")}
-              holdings={holdings.map((h) => ({
-                symbol: h.symbol,
-                shares: h.shares,
-                avg_cost: h.avg_cost,
-              }))}
+              seed={holdingViews.chartSeed}
+              holdings={holdingViews.chart}
             />
           </div>
         </div>
@@ -573,7 +638,7 @@ export default function TrackInvestments() {
         />
 
         <PortfolioRisksRewards
-          holdings={holdings.map((h) => ({ symbol: h.symbol, name: h.name }))}
+          holdings={holdingViews.risksRewards}
           research={research}
           valuations={valuations}
           benchmark={marketBenchmark}
@@ -582,11 +647,7 @@ export default function TrackInvestments() {
 
         <PortfolioInsights
           holdings={portfolio}
-          prices={Object.fromEntries(
-            portfolio
-              .map((h) => [h.symbol, getLivePrice(h.symbol)])
-              .filter(([, p]) => p != null) as [string, number][],
-          )}
+          prices={insightsPrices}
         />
 
         {/* ── HOLDINGS / RETURNS ── */}
@@ -646,30 +707,18 @@ export default function TrackInvestments() {
                     data={engine.intelligence.data}
                     showValues={showBalance}
                     exchange={engine.exchange}
-                    symbols={portfolio.map((h) => h.symbol)}
+                    symbols={portfolioSymbols}
                   />
                 )}
                 <PortfolioScorecard
-                  holdings={holdings.map((h) => ({
-                    symbol: h.symbol,
-                    name: h.name,
-                    weight: h.weight,
-                  }))}
+                  holdings={holdingViews.scorecard}
                   research={research}
                   valuations={valuations}
                   benchmark={marketBenchmark}
                   dividendData={dividendData}
                 />
                 <KeyMetricsBenchmarks
-                  holdings={holdings.map((h) => ({
-                    symbol: h.symbol,
-                    name: h.name,
-                    value: h.value,
-                    weight: h.weight,
-                    price: h.price,
-                    avgCost: h.avg_cost,
-                    shares: h.shares,
-                  }))}
+                  holdings={holdingViews.keyMetrics}
                   research={research}
                   valuations={valuations}
                   growth={growth}
@@ -678,20 +727,12 @@ export default function TrackInvestments() {
                   isLoading={researchLoading || benchmarkLoading}
                 />
                 <PortfolioDiversification
-                  holdings={holdings.map((h) => ({
-                    symbol: h.symbol,
-                    name: h.name,
-                    sector: h.sector,
-                    value: h.value,
-                  }))}
+                  holdings={holdingViews.diversification}
                   showValues={showBalance}
                 />
                 <RiskIntelligence exchange={engine.exchange}/>
                 <ShareDilution
-                  holdings={holdings.map((h) => ({
-                    symbol: h.symbol,
-                    weight: h.weight,
-                  }))}
+                  holdings={holdingViews.dilution}
                 />
               </>
             )}
@@ -708,53 +749,31 @@ export default function TrackInvestments() {
             ) : (
               <>
                 <DividendHistory
-                  holdings={holdings.map((h) => ({
-                    symbol: h.symbol,
-                    name: h.name,
-                    shares: h.shares,
-                  }))}
+                  holdings={holdingViews.dividendBasic}
                   dividendData={dividendData}
                   isPremium={isPremium}
                   showValues={showBalance}
                 />
                 <DividendContributors
-                  holdings={holdings.map((h) => ({
-                    symbol: h.symbol,
-                    name: h.name,
-                    shares: h.shares,
-                  }))}
+                  holdings={holdingViews.dividendBasic}
                   dividendData={dividendData}
                   isPremium={isPremium}
                   showValues={showBalance}
                 />
                 <DividendQuality
-                  holdings={holdings.map((h) => ({
-                    id: h.id,
-                    symbol: h.symbol,
-                    name: h.name,
-                    shares: h.shares,
-                    price: h.price,
-                    avgCost: h.avg_cost,
-                  }))}
+                  holdings={holdingViews.dividendQuality}
                   dividendData={dividendData}
                   isPremium={isPremium}
                   showValues={showBalance}
                 />
                 <DividendForecast
-                  holdings={holdings.map((h) => ({
-                    symbol: h.symbol,
-                    name: h.name,
-                    shares: h.shares,
-                  }))}
+                  holdings={holdingViews.dividendBasic}
                   dividendData={dividendData}
                   isPremium={isPremium}
                   showValues={showBalance}
                 />
                 <DividendCalendar
-                  holdings={holdings.map((h) => ({
-                    symbol: h.symbol,
-                    shares: h.shares,
-                  }))}
+                  holdings={holdingViews.dividendCalendar}
                   dividendData={dividendData}
                   showValues={showBalance}
                 />
@@ -772,14 +791,7 @@ export default function TrackInvestments() {
               </div>
             ) : (
               <PortfolioValuations
-                holdings={holdings.map((h) => ({
-                  id: h.id,
-                  symbol: h.symbol,
-                  name: h.name,
-                  shares: h.shares,
-                  price: h.price,
-                  value: h.value,
-                }))}
+                holdings={holdingViews.valuations}
                 valuations={valuations}
                 isLoading={valuationsLoading}
                 isPremium={isPremium}
@@ -806,12 +818,7 @@ export default function TrackInvestments() {
                   showValues={showBalance}
                 />
                 <ReturnsContributors
-                  holdings={holdings.map((h) => ({
-                    symbol: h.symbol,
-                    name: h.name,
-                    amount: h.gain,
-                    gainPct: h.gainPct,
-                  }))}
+                  holdings={holdingViews.returnsContributors}
                   showValues={showBalance}
                 />
                 <PortfolioPnlDesk
@@ -1132,15 +1139,7 @@ export default function TrackInvestments() {
             <SharePortfolioDialog
               open={shareDialogOpen}
               onOpenChange={setShareDialogOpen}
-              holdings={holdings.map((h) => ({
-                symbol: h.symbol,
-                name: h.name || h.symbol,
-                shares: h.shares,
-                currentPrice: h.price,
-                avgCost: h.avg_cost,
-                dayChangePct: h.dayChangePct,
-                gainPct: h.gainPct,
-              }))}
+              holdings={holdingViews.share}
               totalValue={stats.totalValue}
               totalGain={stats.totalGain}
               gainPercent={stats.gainPct}

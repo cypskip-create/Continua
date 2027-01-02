@@ -186,6 +186,11 @@ class MoomooEngineTests(unittest.TestCase):
         self.assertEqual(bundle["moatHealth"]["sectorKind"], "financial")
         self.assertEqual(bundle["moatHealth"]["financialHealth"], "Strong")
         self.assertFalse(any("Elevated leverage" in b for b in bundle["moatHealth"]["bearsSay"]))
+        multi = worker.execute("f10_bundle", [bank_periods, {"pe": [5.5, 6.2, 5.8], "pb": [0.9, 1.1, 1.0], "ps": [2.0, 2.4, 2.2]}, "Banking"])
+        self.assertEqual(multi["valuationBands"], bundle["valuationBands"])
+        self.assertEqual(multi["valuationBandsByRatio"]["pe"], bundle["valuationBands"])
+        self.assertEqual(multi["valuationBandsByRatio"]["pb"]["current"], 1.0)
+        self.assertEqual(multi["valuationBandsByRatio"]["ps"]["observations"], 3)
 
     def test_market_signal_scanner_and_visual_strategy_builder(self):
         c1 = _sample_candles(90)

@@ -55,21 +55,24 @@ def _divergence(prices, osc, window=45):
     return top_div, bot_div
 
 
-def detect_quant_signals(candles):
-    """Evaluates all 26 Moomoo QuantPB technical signals on recorded OHLCV candles."""
-    o, h, l, c, v = mi._extract_ohlcv(candles)
+def _detect_quant_signals_core(candles, o, h, l, c, v, pre=None):
     n = len(c)
     if n < 5:
         return {"activeSignals": [], "signals": {}, "timestamp": candles[-1].get("timestamp") if candles else None}
 
-    ma5, ma10, ma20 = base_ind.sma(candles, 5), base_ind.sma(candles, 10), base_ind.sma(candles, 20)
-    ema5, ema10, ema20 = base_ind.ema(candles, 5), base_ind.ema(candles, 10), base_ind.ema(candles, 20)
-    macd_r = base_ind.macd(candles, 12, 26, 9)
-    kdj_r = mi.kdj(candles, 9, 3, 3)
-    rsi6, rsi12 = base_ind.rsi(candles, 6), base_ind.rsi(candles, 12)
-    boll_r = mi.boll(candles, 20, 2.0)
+    pre = pre or {}
+    ma5 = pre.get("ma5") if "ma5" in pre else base_ind._sma_vals(c, 5)
+    ma10 = pre.get("ma10") if "ma10" in pre else base_ind._sma_vals(c, 10)
+    ma20 = pre.get("ma20") if "ma20" in pre else base_ind._sma_vals(c, 20)
+    ema5 = pre.get("ema5") if "ema5" in pre else base_ind._ema_vals(c, 5)
+    ema10 = pre.get("ema10") if "ema10" in pre else base_ind._ema_vals(c, 10)
+    ema20 = pre.get("ema20") if "ema20" in pre else base_ind._ema_vals(c, 20)
+    macd_r = pre.get("macd") if "macd" in pre else base_ind._macd_vals(c, 12, 26, 9)
+    kdj_r = pre.get("kdj") if "kdj" in pre else mi._kdj_hlc(h, l, c, 9, 3, 3)
+    rsi6, rsi12 = base_ind._rsi_vals(c, 6), base_ind._rsi_vals(c, 12)
+    boll_r = mi._boll_c(c, 20, 2.0)
     sar_r = mi.parabolic_sar(candles, 0.02, 0.2)
-    nine_r = mi.td_sequential_nine(candles)
+    nine_r = mi._td_nine_c(c)
 
     def cross_up(a, b):
         return (
@@ -163,9 +166,13 @@ def detect_quant_signals(candles):
     }
 
 
-def detect_chart_patterns(candles, lookback=60):
-    """Detects Moomoo-style candlestick patterns and classical chart structures."""
-    o, h, l, c, _ = mi._extract_ohlcv(candles)
+def detect_quant_signals(candles):
+    """Evaluates all 26 Moomoo QuantPB technical signals on recorded OHLCV candles."""
+    o, h, l, c, v = mi._extract_ohlcv(candles)
+    return _detect_quant_signals_core(candles, o, h, l, c, v)
+
+
+def _detect_chart_patterns_core(candles, o, h, l, c, lookback=60):
     n = len(c)
     patterns = []
     if n < 3:
@@ -281,31 +288,48 @@ def detect_chart_patterns(candles, lookback=60):
     return {"patterns": patterns, "candlestickPatterns": candle_hits[-8:], "chartPatterns": chart_hits}
 
 
+def detect_chart_patterns(candles, lookback=60):
+    """Detects Moomoo-style candlestick patterns and classical chart structures."""
+    o, h, l, c, _ = mi._extract_ohlcv(candles)
+    return _detect_chart_patterns_core(candles, o, h, l, c, lookback)
+
+
 def technical_summary(candles):
     """Moomoo-style Technical Analysis Gauge combining Moving Averages & Oscillators."""
-    _, _, _, c, _ = mi._extract_ohlcv(candles)
+    o, h, l, c, v = mi._extract_ohlcv(candles)
     n = len(c)
     if n < 5:
         return None
     price = c[-1]
     ma_votes = []
+    pre = {}
     for p in (5, 10, 20, 50, 100, 200):
-        for kind, fn in (("SMA", base_ind.sma), ("EMA", base_ind.ema)):
-            val = fn(candles, p)[-1]
+        if p in (5, 10, 20):
+            sma_s = base_ind._sma_vals(c, p)
+            ema_s = base_ind._ema_vals(c, p)
+            pre[f"ma{p}"] = sma_s
+            pre[f"ema{p}"] = ema_s
+            sma_last, ema_last = sma_s[-1], ema_s[-1]
+        else:
+            sma_last = round(sum(c[n - p :]) / p, 4) if n >= p else None
+            ema_last = base_ind._ema_vals(c, p)[-1]
+        for kind, val in (("SMA", sma_last), ("EMA", ema_last)):
             if val is None:
                 continue
             action = "buy" if price > val else "sell" if price < val else "neutral"
             ma_votes.append({"name": f"{kind}({p})", "value": val, "action": action})
 
     osc_votes = []
-    rsi14 = base_ind.rsi(candles, 14)[-1]
+    rsi14 = base_ind._rsi_vals(c, 14)[-1]
     if rsi14 is not None:
         osc_votes.append({"name": "RSI(14)", "value": rsi14, "action": "buy" if rsi14 < 30 else "sell" if rsi14 > 70 else "neutral"})
-    macd_r = base_ind.macd(candles, 12, 26, 9)
+    macd_r = base_ind._macd_vals(c, 12, 26, 9)
+    pre["macd"] = macd_r
     if macd_r["histogram"][-1] is not None:
         hval = macd_r["histogram"][-1]
         osc_votes.append({"name": "MACD(12,26,9)", "value": macd_r["macd"][-1], "action": "buy" if hval > 0 else "sell" if hval < 0 else "neutral"})
-    kdj_r = mi.kdj(candles, 9, 3, 3)
+    kdj_r = mi._kdj_hlc(h, l, c, 9, 3, 3)
+    pre["kdj"] = kdj_r
     if kdj_r["k"][-1] is not None and kdj_r["d"][-1] is not None:
         kv, dv = kdj_r["k"][-1], kdj_r["d"][-1]
         if kv > 80:
@@ -319,20 +343,20 @@ def technical_summary(candles):
         else:
             act = "neutral"
         osc_votes.append({"name": "KDJ(9,3,3)", "value": kv, "action": act})
-    cci14 = mi.cci(candles, 14)[-1]
+    cci14 = mi._cci_hlc(h, l, c, 14)[-1]
     if cci14 is not None:
         osc_votes.append({"name": "CCI(14)", "value": cci14, "action": "buy" if cci14 < -100 else "sell" if cci14 > 100 else "neutral"})
-    wr14 = mi.williams_r(candles, 14)[-1]
+    wr14 = mi._williams_r_hlc(h, l, c, 14)[-1]
     if wr14 is not None:
         osc_votes.append({"name": "Williams %R(14)", "value": wr14, "action": "buy" if wr14 < -80 else "sell" if wr14 > -20 else "neutral"})
-    dmi_r = mi.dmi(candles, 14, 14)
+    dmi_r = mi._dmi_hlc(h, l, c, 14, 14)
     if dmi_r["pdi"][-1] is not None and dmi_r["mdi"][-1] is not None:
         pdi, mdi = dmi_r["pdi"][-1], dmi_r["mdi"][-1]
         osc_votes.append({"name": "DMI(14)", "value": dmi_r["adx"][-1], "action": "buy" if pdi > mdi else "sell" if mdi > pdi else "neutral"})
-    roc12 = mi.roc(candles, 12)[-1]
+    roc12 = mi._roc_c(c, 12)[-1]
     if roc12 is not None:
         osc_votes.append({"name": "ROC(12)", "value": roc12, "action": "buy" if roc12 > 0 else "sell" if roc12 < 0 else "neutral"})
-    mfi14 = mi.mfi(candles, 14)[-1]
+    mfi14 = mi._mfi_hlcv(h, l, c, v, 14)[-1]
     if mfi14 is not None:
         osc_votes.append({"name": "MFI(14)", "value": mfi14, "action": "buy" if mfi14 < 20 else "sell" if mfi14 > 80 else "neutral"})
 
@@ -361,8 +385,8 @@ def technical_summary(candles):
         "counts": {"buy": overall["buy"], "sell": overall["sell"], "neutral": overall["neutral"]},
         "movingAverages": tally(ma_votes),
         "oscillators": tally(osc_votes),
-        "signals": detect_quant_signals(candles),
-        "patterns": detect_chart_patterns(candles),
+        "signals": _detect_quant_signals_core(candles, o, h, l, c, v, pre=pre),
+        "patterns": _detect_chart_patterns_core(candles, o, h, l, c),
     }
 
 

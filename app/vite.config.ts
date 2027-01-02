@@ -33,18 +33,42 @@ export default defineConfig(({mode}) => {
   },
   build: {
     chunkSizeWarningLimit: 450,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (!id.includes("node_modules")) return;
-          if (id.includes("react-dom") || id.includes("react-router") || /node_modules[\\/]react[\\/]/.test(id)) {
-            return "vendor-react";
-          }
-          if (id.includes("@tanstack/react-query")) return "vendor-query";
-          if (id.includes("@radix-ui")) return "vendor-radix";
-          if (id.includes("recharts") || id.includes("d3-")) return "vendor-charts";
-          if (id.includes("framer-motion")) return "vendor-motion";
-          if (id.includes("lucide-react")) return "vendor-icons";
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {
+              name: "vendor-react",
+              priority: 30,
+              test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+            },
+            {
+              name: "vendor-query",
+              priority: 20,
+              test: /node_modules[\\/]@tanstack[\\/]/,
+            },
+            {
+              name: "vendor-radix",
+              priority: 20,
+              test: /node_modules[\\/]@radix-ui[\\/]/,
+            },
+            {
+              name: "vendor-icons",
+              priority: 20,
+              test: /node_modules[\\/]lucide-react[\\/]/,
+            },
+            {
+              name: "vendor-charts",
+              priority: 15,
+              test: /node_modules[\\/](recharts|d3-|victory-vendor)[\\/]/,
+            },
+            {
+              name: "vendor-motion",
+              priority: 15,
+              test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/,
+            },
+          ],
         },
       },
     },

@@ -110,12 +110,21 @@ def operational_efficiency(periods):
 
 def valuation_bands(points):
     """Computes Moomoo-style PE/PB/PS valuation bands (min, p20, median, p80, max,
-    mean, std, and current percentile rank) from historical ratio observations.
+    mean, std, and current percentile rank) from historical ratio observations
+    (either dicts with 'ratio' or compact numeric lists).
     """
-    vals = sorted(p["ratio"] for p in (points or []) if isinstance(p, dict) and positive(p.get("ratio")))
+    vals = []
+    current = None
+    for p in (points or ()):
+        r = p.get("ratio") if isinstance(p, dict) else p
+        if positive(r):
+            rf = float(r)
+            vals.append(rf)
+            current = rf
     n = len(vals)
     if n < 2:
         return None
+    vals.sort()
 
     def percentile(q):
         pos = q * (n - 1)
@@ -125,7 +134,6 @@ def valuation_bands(points):
             return vals[lo]
         return vals[lo] + (vals[hi] - vals[lo]) * (pos - lo)
 
-    current = next((p["ratio"] for p in reversed(points) if isinstance(p, dict) and positive(p.get("ratio"))), None)
     mean = sum(vals) / n
     sd = math.sqrt(sum((x - mean) ** 2 for x in vals) / n)
     rank = (sum(1 for x in vals if x <= current) / n * 100.0) if current is not None else None
@@ -297,8 +305,19 @@ def moat_and_health_summary(periods, sector_kind="general"):
 
 
 def f10_bundle(periods, prices=None, sector_kind="general"):
-    """Single-subprocess F10 bundle combining DuPont, efficiency, 5Y valuation bands, and sector-aware moat/health."""
+    """Single-RPC F10 bundle combining DuPont, efficiency, 5Y valuation bands
+    (either a single list or a dict of ratio -> series), and sector-aware moat/health.
+    """
     moat = moat_and_health_summary(periods, sector_kind=sector_kind)
+    if isinstance(prices, dict):
+        bands_by_ratio = {k: valuation_bands(v) for k, v in prices.items()}
+        return {
+            "dupont": moat["dupont"],
+            "efficiency": moat["efficiency"],
+            "valuationBands": bands_by_ratio.get("pe"),
+            "valuationBandsByRatio": bands_by_ratio,
+            "moatHealth": moat,
+        }
     bands = valuation_bands(prices or [])
     return {
         "dupont": moat["dupont"],

@@ -3,7 +3,7 @@
  *  through the bounded Python financial-engine worker. */
 import { financialsRepository } from "../../storage/repositories/financialsRepository.js";
 import { securitiesRepository } from "../../storage/repositories/securitiesRepository.js";
-import { valuationHistory } from "../technical/valuationHistoryService.js";
+import { valuationHistoryMulti } from "../technical/valuationHistoryService.js";
 import { moomooEngineService } from "../technical/moomooEngineService.js";
 import { ApiError } from "../../api/middleware/errorHandler.js";
 
@@ -15,26 +15,32 @@ export async function getF10Analytics(symbol, exchange = "NSE") {
     const securityId = security.id;
     const rawSector = String(profile?.sector?.name ?? profile?.company?.sectorName ?? "").toLowerCase();
     const sectorKind = /bank|insur|financ/.test(rawSector) ? "financial" : "general";
-    const [periods, peHist, pbHist, psHist] = await Promise.all([
-        financialsRepository.getHistoricalPeriods(securityId, "annual", 15),
-        valuationHistory(exchange, symbol, "pe", 5).catch(() => null),
-        valuationHistory(exchange, symbol, "pb", 5).catch(() => null),
-        valuationHistory(exchange, symbol, "ps", 5).catch(() => null),
-    ]);
-    const [bundle, pbBands, psBands] = await Promise.all([
-        moomooEngineService.f10Bundle(periods, peHist?.points ?? [], sectorKind),
-        pbHist?.points?.length ? moomooEngineService.valuationBands(pbHist.points) : null,
-        psHist?.points?.length ? moomooEngineService.valuationBands(psHist.points) : null,
-    ]);
+    // Single DB pass for annual periods + 5Y candles across all three valuation ratios
+    // (cuts 10 Postgres queries down to 2, and 3 Python RPCs down to 1).
+    let periods;
+    let ratioSeries = { pe: [], pb: [], ps: [] };
+    try {
+        const multi = await valuationHistoryMulti(exchange, symbol, ["pe", "pb", "ps"], 5, {
+            ratiosOnly: true,
+            skipQuote: true,
+        });
+        periods = Array.isArray(multi.periods) ? multi.periods.slice(-15) : [];
+        ratioSeries = multi.ratioSeries;
+    } catch {
+        periods = await financialsRepository.getHistoricalPeriods(securityId, "annual", 15);
+    }
+    const bundle = await moomooEngineService.f10Bundle(periods, ratioSeries, sectorKind);
+    const bandsByRatio = bundle.valuationBandsByRatio ?? { pe: bundle.valuationBands ?? null, pb: null, ps: null };
     return {
         symbol,
         exchange,
         generatedAt: new Date().toISOString(),
         ...bundle.moatHealth,
         valuationBands: {
-            pe: peHist?.points?.length ? bundle.valuationBands : null,
-            pb: pbBands,
-            ps: psBands,
+            pe: ratioSeries.pe.length ? (bandsByRatio.pe ?? null) : null,
+            pb: ratioSeries.pb.length ? (bandsByRatio.pb ?? null) : null,
+            ps: ratioSeries.ps.length ? (bandsByRatio.ps ?? null) : null,
         },
     };
 }
+

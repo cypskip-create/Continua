@@ -87,12 +87,11 @@ async function loadEngineBundle(symbol, exchange, policyRevision) {
                     clearTimeout(timer);
             }
         };
-        const [quote, history, earnings, ownership, valuation, news, technicals, actions, quarterly, publisherResearch] = await Promise.all([
+        const [quote, history, earnings, ownership, news, technicals, actions, quarterly, publisherResearch] = await Promise.all([
             optional("Quote", pricesRepository.getQuote(profile.id), null),
             optional("Financial statements", financialsRepository.getHistoricalPeriods(profile.id, "annual", 20), []),
             optional("Earnings", corporateActionsRepository.getEarningsBySecurity(profile.id), []),
             optional("Ownership", corporateActionsRepository.getOwnership(profile.id), []),
-            optional("Valuation", valuationService.compute(exchange, symbol), null),
             optional("News", newsRepository.listBySecurity(profile.id, 12), []),
             optional("Technicals", indicatorsService.computeMany(["SMA", "RSI", "MACD"].map((type) => ({
                 exchange,
@@ -107,41 +106,44 @@ async function loadEngineBundle(symbol, exchange, policyRevision) {
             optional("Quarterly statements", financialsRepository.getHistoricalPeriods(profile.id, "quarterly", 20), []),
             exchange === 'NSE' ? optional('Collected research', collectedResearchRepository.get(symbol), []) : [],
         ]);
-        // Only fetch full article rows when an item has no usable excerpt yet;
-        // avoids up to 6 extra sequential DB round-trips per Engine load.
-        let fullFetchBudget = 2;
-        const digest = await Promise.all(news
-            .filter((item) => !item.needsReview)
-            .slice(0, 6)
-            .map(async (item) => {
-            let content = item.content ?? null;
-            if (!content && (!item.excerpt || item.excerpt.trim().length < 60) && fullFetchBudget > 0) {
-                fullFetchBudget -= 1;
-                const article = await optional("Article text", newsRepository.getById(item.id), null, 1_500);
-                content = article?.content ?? null;
-            }
-            return {
-                id: item.id,
-                headline: item.headline,
-                ...summarizeNews(item.headline, content, item.excerpt),
-                source: item.sourceName,
-                url: item.articleUrl,
-                publishedAt: item.publishedAt,
-                impact: item.impact,
-            };
-        }));
         const sorted = [...history].sort((a, b) => a.fiscalYear - b.fiscalYear);
         const latest = sorted.at(-1), prior = sorted.at(-2);
         // Derive headline metrics from this bundle's dated, reviewed inputs,
         // never a previously cached ratio whose filing/quote basis is unknown.
         const ratios = reportedResearchRatios(profile.id, quote, sorted, quote ? trailingDividendPerShare(actions, new Date(quote.timestamp)) ?? null : null);
-        const scoringHistory=reportedResearchRows(quote,sorted);
-        const latestScore=scoringHistory.at(-1),priorScore=scoringHistory.at(-2);
-        const adjacent = latestScore && priorScore && latestScore.fiscalYear === priorScore.fiscalYear + 1 && (!latestScore.currency || !priorScore.currency || latestScore.currency===priorScore.currency);
-        const score = ratios ? { ...await computeAfriScore(profile.id, { ratios,
-            sector: profile.company.sectorName, basis: latestScore?.basis ?? 'reviewed_filing', fiscalYear: latestScore?.fiscalYear,
-            filingDateKnown: Boolean(latestScore?.reportedAt), sourceUrls: latestScore?.sourceUrls ?? [], calculatedAt: new Date().toISOString(),
-            revenueGrowthYoy: adjacent ? yoyGrowth(latestScore.revenue, priorScore.revenue) : undefined, epsGrowthYoy: adjacent ? yoyGrowth(latestScore.eps, priorScore.eps) : undefined }), asOf: quote.timestamp } : null;
+        const scoringHistory = reportedResearchRows(quote, sorted);
+        const latestScore = scoringHistory.at(-1), priorScore = scoringHistory.at(-2);
+        const adjacent = latestScore && priorScore && latestScore.fiscalYear === priorScore.fiscalYear + 1 && (!latestScore.currency || !priorScore.currency || latestScore.currency === priorScore.currency);
+        // Run valuation (reusing already-fetched profile/quote/history/actions to save 4 DB queries),
+        // news digest, and AfriScore concurrently instead of sequentially.
+        let fullFetchBudget = 2;
+        const [valuation, digest, score] = await Promise.all([
+            optional("Valuation", valuationService.compute(exchange, symbol, { profile, quote, history, dividends: actions }), null),
+            Promise.all(news
+                .filter((item) => !item.needsReview)
+                .slice(0, 6)
+                .map(async (item) => {
+                let content = item.content ?? null;
+                if (!content && (!item.excerpt || item.excerpt.trim().length < 60) && fullFetchBudget > 0) {
+                    fullFetchBudget -= 1;
+                    const article = await optional("Article text", newsRepository.getById(item.id), null, 1_500);
+                    content = article?.content ?? null;
+                }
+                return {
+                    id: item.id,
+                    headline: item.headline,
+                    ...summarizeNews(item.headline, content, item.excerpt),
+                    source: item.sourceName,
+                    url: item.articleUrl,
+                    publishedAt: item.publishedAt,
+                    impact: item.impact,
+                };
+            })),
+            ratios ? computeAfriScore(profile.id, { ratios,
+                sector: profile.company.sectorName, basis: latestScore?.basis ?? 'reviewed_filing', fiscalYear: latestScore?.fiscalYear,
+                filingDateKnown: Boolean(latestScore?.reportedAt), sourceUrls: latestScore?.sourceUrls ?? [], calculatedAt: new Date().toISOString(),
+                revenueGrowthYoy: adjacent ? yoyGrowth(latestScore.revenue, priorScore.revenue) : undefined, epsGrowthYoy: adjacent ? yoyGrowth(latestScore.eps, priorScore.eps) : undefined }).then((s) => ({ ...s, asOf: quote.timestamp })) : Promise.resolve(null),
+        ]);
         const financialAnalysis = analyzeFinancials(sorted, profile.company.sectorName ?? "");
         const quality = dataQuality(quote, sorted);
         const state = {

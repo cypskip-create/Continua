@@ -17,9 +17,12 @@ import { engineWorkspaceApi } from "@/api/engineWorkspaceApi";
 /** One portfolio coordinator preserves existing free feeds and gates advanced research. */
 export function usePortfolioEngine(isPremium: boolean, analysisOpen: boolean, isPremiumPlus = false,activeTab='holdings') {
   const portfolio = usePortfolio(), { user } = useAuth(), { exchange } = useExchange();
-  const symbols = portfolio.portfolio.map(h => h.symbol);
+  const symbols = useMemo(() => portfolio.portfolio.map(h => h.symbol), [portfolio.portfolio]);
   const { liveQuotes } = useLivePortfolioQuotes(symbols);
-  const pricedSymbols = symbols.filter(symbol => liveQuotes[symbol.toUpperCase()]?.price > 0);
+  const pricedSymbols = useMemo(
+    () => symbols.filter(symbol => liveQuotes[symbol.toUpperCase()]?.price > 0),
+    [symbols, liveQuotes],
+  );
   const stats = useMemo(() => computePortfolioStats(portfolio.portfolio, liveQuotes), [portfolio.portfolio, liveQuotes]);
   const valuations = usePortfolioValuations(analysisOpen||activeTab==='valuations'?pricedSymbols:[]);
   const dividends = usePortfolioDividends(analysisOpen||['returns','dividends'].includes(activeTab)?pricedSymbols:[]);
@@ -40,3 +43,4 @@ export function usePortfolioEngine(isPremium: boolean, analysisOpen: boolean, is
   });
   return { ...portfolio, exchange, liveQuotes, stats, valuations, dividends, research, updates, growth, benchmark, overview, intelligence };
 }
+
